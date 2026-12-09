@@ -7,6 +7,8 @@ import { registerHealthRoutes } from './src/app/routes/healthRoutes';
 import { registerSystemRoutes } from './src/app/routes/systemRoutes';
 import { setAuthenticatedRequestActor } from './src/app/requestContext';
 import { registerApiErrorHandlers } from './src/app/errors';
+import { listenHttpServer } from './src/app/httpServer';
+import { registerGracefulShutdown } from './src/app/shutdown';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -11164,8 +11166,6 @@ app.post('/api/revenue/recommendations/:id/transition', authenticate, async (req
   }
 });
 
-registerApiErrorHandlers(app);
-
 // ─── SERVER STARTUP & BACKGROUND WORKERS ───────────────────────────────
 
 async function startServer() {
@@ -13712,15 +13712,11 @@ async function startServer() {
   });
 
 
-  // ─── API CATCH-ALL (Guarantees NO HTML is ever returned for API routes) ───
-  app.all('/api/*', (req, res) => {
-    res.status(404).json({
-      success: false,
-      error: `API endpoint not found: ${req.method} ${req.path}`
-    });
-  });
+  // The shared API 404 and error handlers sit after all domain routes and before SPA middleware.
+  registerApiErrorHandlers(app);
 
   // ─── VITE DEV SERVER & STATIC FILES MIDDLEWARE ───────────────────────────
+  let closeVite: () => Promise<void> = async () => {};
   if (process.env.NODE_ENV !== 'production') {
     // Development Mode: Mount Vite dev server middleware AFTER all API routes
     const { createServer: createViteServer } = await import('vite');
@@ -13728,6 +13724,7 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    closeVite = () => vite.close();
     app.use(vite.middlewares);
   } else {
     // Production Mode: Serve compiled front-end bundles
@@ -13738,8 +13735,13 @@ async function startServer() {
     });
   }
   
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = listenHttpServer(app, PORT, '0.0.0.0', () => {
     console.log(`[HALBiz Server] Running on port http://0.0.0.0:${PORT}`);
+  });
+
+  registerGracefulShutdown(httpServer, async () => {
+    await closeVite();
+    await getApplicationPostgresPool().end();
   });
 }
 
