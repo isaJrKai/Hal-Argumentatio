@@ -9,5 +9,4 @@ services:
     buildCommand: npm install --global bun@1.4.4 && bun install --frozen-lockfile && bun run build
     startCommand: node dist/server.cjs
     healthCheckPath: /api/ready
-    maxShutdownDelaySeconds: 60
     autoDeployTrigger: off
