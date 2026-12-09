@@ -27,10 +27,13 @@ describe('frontend loading and accessibility architecture', () => {
     expect(styles).toContain('prefers-reduced-motion: reduce');
   });
 
-  it('makes core workspaces, including Maps, available in the mobile navigation', () => {
-    expect(app).toContain("group: 'CORE WORKSPACES'");
-    expect(app).toContain("label: 'Maps & Lead Intelligence'");
-    expect(app).toContain("label: 'Prospects'");
+  it('keeps the eight primary workspaces and advanced Maps destination available in the mobile navigation', () => {
+    expect(app).toContain("group: 'WORKSPACE'");
+    expect(app).toContain("group: 'MORE TOOLS'");
+    expect(app).toContain("id: 'map', label: 'Lead Map'");
+    expect(app).toContain("id: 'leads', label: 'Leads'");
+    expect(app).toContain("group.group !== 'MORE TOOLS' || showMoreNavigation");
+    expect(app.match(/aria-expanded=\\{showMoreNavigation\\}/g)?.length).toBe(2);
   });
 
   it('uses a mobile chat-history drawer and gives the map priority on small screens', () => {
