@@ -176,18 +176,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.draft) {
-          if (data.draft.subject) setSubject(data.draft.subject);
-          if (data.draft.body) setMessage(data.draft.body);
-          showToast({
-            title: 'AI Copy Generated',
-            message: `AI draft generated; provider and model are configured at runtime.`,
-            type: 'success'
-          });
-        }
-      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Draft request failed (HTTP ${res.status}).`);
+      if (!data.draft) throw new Error('The drafting service returned no draft.');
+      if (data.draft.subject) setSubject(data.draft.subject);
+      if (data.draft.body) setMessage(data.draft.body);
+      showToast({
+        title: 'AI Copy Generated',
+        message: 'Draft generated. Review it before use; it has not been sent.',
+        type: 'success'
+      });
     } catch (err) {
       showToast({
         title: 'Drafting Error',
@@ -288,11 +286,11 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <WhatsAppIcon className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">WhatsApp Business</span>
+              <span className="text-xs font-bold text-text-primary">WhatsApp</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
               <span className={bridges?.whatsapp.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.whatsapp.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>Outbound unavailable</span>
             </span>
           </div>
           <div>
@@ -312,7 +310,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-sky-500/15 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400">
                 <Mail className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Email Sequences</span>
+              <span className="text-xs font-bold text-text-primary">Email</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
               <span className={bridges?.email.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
@@ -336,11 +334,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-amber-500/15 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400">
                 <Phone className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Twilio SMS / Voice</span>
+              <span className="text-xs font-bold text-text-primary">SMS</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
               <span className={bridges?.sms.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.sms.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>{bridges?.sms.status === 'configured_verified' ? 'Live ready' :
+                bridges?.sms.status === 'sender_verification_required' ? 'Verify sender' :
+                bridges?.sms.status === 'disabled_by_workspace' ? 'Disabled in settings' :
+                bridges?.sms.status === 'callback_configuration_required' ? 'Callbacks required' :
+                'Not configured'}</span>
             </span>
           </div>
           <div>
