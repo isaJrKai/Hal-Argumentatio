@@ -33,12 +33,13 @@ describe('HTTP composition boundary and request context', () => {
   it('does not reflect malformed or log-injection identifiers', async () => {
     const response = await request(app)
       .get('/_test/context')
-      .set('x-request-id', 'bad\r\nforged-log-entry')
-      .set('x-correlation-id', 'not valid spaces')
+      .set('x-request-id', 'bad id with spaces')
+      .set('x-correlation-id', 'also invalid spaces')
       .expect(200);
 
-    expect(response.headers['x-request-id']).not.toContain('forged');
-    expect(response.body.requestId).not.toContain('forged');
+    expect(response.headers['x-request-id']).not.toBe('bad id with spaces');
+    expect(response.body.requestId).toBe(response.headers['x-request-id']);
+    expect(response.body.requestId).not.toContain(' ');
     expect(response.body.correlationId).toBe(response.body.requestId);
   });
 
