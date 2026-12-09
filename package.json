@@ -17,7 +17,7 @@
     "test:ci": "bun run lint && bun run test",
     "provision:buyer-demo": "tsx scripts/provision-buyer-demo.ts",
     "inventory:enterprise": "tsx scripts/enterprise-inventory.ts",
-    "test:architecture": "vitest run tests/integration/app-composition.test.ts tests/integration/app-cors.test.ts tests/integration/api-error-boundary.test.ts tests/integration/health-routes.test.ts tests/integration/system-routes.test.ts tests/integration/server-lifecycle.test.ts tests/security/package-manager-policy.test.ts",
+    "test:architecture": "vitest run tests/integration/app-composition.test.ts tests/integration/app-cors.test.ts tests/integration/api-error-boundary.test.ts tests/integration/health-routes.test.ts tests/integration/system-routes.test.ts tests/integration/server-lifecycle.test.ts tests/integration/public-link-access.test.ts tests/security/package-manager-policy.test.ts",
     "test:enterprise": "bun run lint && bun run test && bun run inventory:enterprise && bun run build"
   },
   "dependencies": {
