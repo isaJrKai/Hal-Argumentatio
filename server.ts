@@ -4,6 +4,7 @@ import express from 'express';
 import { createApp } from './src/app/createApp';
 import { resolveAllowedOrigins } from './src/app/cors';
 import { registerHealthRoutes } from './src/app/routes/healthRoutes';
+import { registerSystemRoutes } from './src/app/routes/systemRoutes';
 import { setAuthenticatedRequestActor } from './src/app/requestContext';
 import { registerApiErrorHandlers } from './src/app/errors';
 import path from 'path';
@@ -9841,40 +9842,11 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
 
 // ─── SYSTEM AUDIT LOGS ENDPOINT ──────────────────────────────────────────────
 
-app.get('/api/system/postgres-status', authenticate, async (req, res) => {
-  try {
-    const pool = getApplicationPostgresPool();
-    const client = await pool.connect();
-    try {
-      const result = await client.query('SELECT version(), current_database(), current_user;');
-      res.json({
-        connected: true,
-        message: 'Connected to the application PostgreSQL database.',
-        version: String(result.rows[0]?.version || 'PostgreSQL').split(' on ')[0],
-        provider: String(result.rows[0]?.version || '').toLowerCase().includes('neon') ? 'Neon PostgreSQL' : 'PostgreSQL'
-      });
-    } finally {
-      client.release();
-    }
-  } catch (err: any) {
-    res.json({ connected: false, message: err.message });
-  }
-});
-
-// Non-destructive cryptographic self-test. The probe is generated in memory and never persisted.
-app.get('/api/system/diagnostics/crypto', authenticate, (_req, res) => {
-  try {
-    const probe = `hal-crypto-probe:${crypto.randomBytes(32).toString('hex')}`;
-    const ciphertext = encrypt(probe);
-    const verified = Boolean(ciphertext && ciphertext !== probe && decrypt(ciphertext) === probe);
-    if (!verified) {
-      return res.status(503).json({ status: 'failed', algorithm: 'AES-256-GCM', error: 'Encryption round-trip verification failed.' });
-    }
-    return res.json({ status: 'verified', algorithm: 'AES-256-GCM', roundTrip: true });
-  } catch (error: any) {
-    console.error('[HAL crypto diagnostics] Self-test failed:', error?.message || error);
-    return res.status(503).json({ status: 'failed', error: 'Encryption self-test failed.' });
-  }
+registerSystemRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
+  encrypt,
+  decrypt,
 });
 
 app.get('/api/system/audit-logs', authenticate, async (req, res) => {
