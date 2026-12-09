@@ -243,8 +243,6 @@ export function evaluateWorkflowCondition(
           try { return canonicalJson(value) === actualCanonical; }
           catch { return false; }
         });
-    case 'exists':
-      return true;
     default:
       return false;
   }
