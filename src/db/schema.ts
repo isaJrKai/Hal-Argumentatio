@@ -787,3 +787,152 @@ export const workEvents = pgTable('work_events', {
   occurredAt: timestamp('occurred_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+
+/**
+ * Additive orchestration kernel. Existing work_tasks/work_events remain the
+ * authoritative task ledger; these tables coordinate versioned runs and
+ * produce execution receipts without creating a second task model.
+ *
+ * Database-level constraints and partial indexes are installed by the
+ * checksummed migration in src/db/migrations/20261209_001_orchestration_core.ts.
+ */
+export const capabilityDefinitions = pgTable('capability_definitions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id'),
+  capabilityId: text('capability_id').notNull(),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull(),
+  riskLevel: text('risk_level').notNull(),
+  requiresApproval: boolean('requires_approval').default(false).notNull(),
+  handlerName: text('handler_name').notNull(),
+  inputSchemaJson: jsonb('input_schema_json').default({}).notNull(),
+  outputSchemaJson: jsonb('output_schema_json').default({}).notNull(),
+  timeoutSeconds: integer('timeout_seconds').default(60).notNull(),
+  maxAttempts: integer('max_attempts').default(3).notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const workflowDefinitions = pgTable('workflow_definitions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id'),
+  workflowKey: text('workflow_key').notNull(),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  status: text('status').default('draft').notNull(),
+  definitionJson: jsonb('definition_json').notNull(),
+  definitionHash: text('definition_hash').notNull(),
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  activatedAt: timestamp('activated_at', { withTimezone: true }),
+});
+
+export const workflowRuns = pgTable('workflow_runs', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  definitionId: text('definition_id').notNull(),
+  definitionVersion: integer('definition_version').notNull(),
+  triggerType: text('trigger_type').notNull(),
+  triggerId: text('trigger_id'),
+  correlationId: text('correlation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  status: text('status').default('queued').notNull(),
+  inputJson: jsonb('input_json').default({}).notNull(),
+  contextJson: jsonb('context_json').default({}).notNull(),
+  currentStepKey: text('current_step_key'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  errorCode: text('error_code'),
+  safeErrorMessage: text('safe_error_message'),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const workflowSteps = pgTable('workflow_steps', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  workflowRunId: text('workflow_run_id').notNull(),
+  stepKey: text('step_key').notNull(),
+  capabilityId: text('capability_id').notNull(),
+  status: text('status').default('queued').notNull(),
+  inputJson: jsonb('input_json').default({}).notNull(),
+  inputHash: text('input_hash').notNull(),
+  outputJson: jsonb('output_json'),
+  attemptCount: integer('attempt_count').default(0).notNull(),
+  maxAttempts: integer('max_attempts').default(3).notNull(),
+  availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseToken: text('lease_token'),
+  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  errorClass: text('error_class'),
+  errorCode: text('error_code'),
+  safeErrorMessage: text('safe_error_message'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const commands = pgTable('commands', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  capabilityId: text('capability_id').notNull(),
+  requestedByType: text('requested_by_type').notNull(),
+  requestedById: text('requested_by_id'),
+  source: text('source').notNull(),
+  correlationId: text('correlation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  inputJson: jsonb('input_json').notNull(),
+  inputHash: text('input_hash').notNull(),
+  policyStatus: text('policy_status').notNull(),
+  status: text('status').default('accepted').notNull(),
+  workflowRunId: text('workflow_run_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  rejectedAt: timestamp('rejected_at', { withTimezone: true }),
+});
+
+export const approvals = pgTable('approvals', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  commandId: text('command_id').notNull(),
+  workflowStepId: text('workflow_step_id'),
+  policyId: text('policy_id').notNull(),
+  policyVersion: integer('policy_version').default(1).notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  status: text('status').default('pending').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  decidedBy: text('decided_by'),
+  decisionReason: text('decision_reason'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).defaultNow().notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+});
+
+export const executionReceipts = pgTable('execution_receipts', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  workflowRunId: text('workflow_run_id').notNull(),
+  workflowStepId: text('workflow_step_id').notNull(),
+  attempt: integer('attempt').notNull(),
+  executorType: text('executor_type').notNull(),
+  executorId: text('executor_id'),
+  capabilityId: text('capability_id').notNull(),
+  status: text('status').notNull(),
+  inputHash: text('input_hash').notNull(),
+  outputHash: text('output_hash'),
+  providerReference: text('provider_reference'),
+  evidenceJson: jsonb('evidence_json').default({}).notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }).notNull(),
+  durationMs: integer('duration_ms'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
