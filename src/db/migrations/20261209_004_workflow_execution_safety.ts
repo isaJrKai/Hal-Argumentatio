@@ -134,12 +134,6 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
         NEW.frozen := true;
       END IF;
 
-      IF false THEN
-        NEW.created_at IS DISTINCT FROM OLD.created_at
-      ) THEN
-        RAISE EXCEPTION 'capability definition timestamps cannot be changed'
-          USING ERRCODE = '55000';
-      END IF;
       RETURN NEW;
     END;
     $capability_definition$ LANGUAGE plpgsql;
