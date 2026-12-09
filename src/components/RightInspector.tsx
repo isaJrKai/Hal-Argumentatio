@@ -1,15 +1,13 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useInspector } from '../context/InspectorContext';
 import { useBusinessContext } from '../context/BusinessContext';
 import { 
   X, 
   Sliders, 
-  Sparkles, 
   AlignLeft, 
   AlignCenter, 
   AlignRight, 
   AlignJustify,
-  ExternalLink,
   ChevronDown,
   Copy,
   Check,
@@ -27,41 +25,13 @@ import {
 
 export const RightInspector: React.FC = () => {
   const { inspectorState, closeInspector, setInspectorTab, updateInspectorData } = useInspector();
-  const { regionalProfile, activeCity, activeNiche, formatCurrency } = useBusinessContext();
-  const [hermesPrompt, setHermesPrompt] = useState('');
-  const [isHermesLoading, setIsHermesLoading] = useState(false);
-  const [hermesSuccessMessage, setHermesSuccessMessage] = useState<string | null>(null);
+  const { activeCity, activeNiche, formatCurrency } = useBusinessContext();
 
   if (!inspectorState.isOpen) {
     return null;
   }
 
   const { type, title, data, activeTab } = inspectorState;
-
-  // Hermes AI Assistant inside the Inspector
-  const handleHermesEnhance = async (instruction: string) => {
-    setIsHermesLoading(true);
-    setHermesSuccessMessage(null);
-    try {
-      // Simulate or call real Hermes endpoint
-      await new Promise(r => setTimeout(r, 600));
-      if (type === 'email_block') {
-        let enhancedText = data?.text || '';
-        if (instruction === 'polish') {
-          enhancedText = `Special Urgent Notice: ${enhancedText.replace('Hi', 'Hello valued homeowner,')}`;
-        } else if (instruction === 'weather') {
-          enhancedText = `${enhancedText} (Updated for recent ${regionalProfile.city} seasonal weather advisories).`;
-        }
-        updateInspectorData({ ...data, text: enhancedText });
-        setHermesSuccessMessage('Copy enhanced with regional intent!');
-      } else if (type === 'lead') {
-        setHermesSuccessMessage(`Hermes generated a custom pitch angle for ${data.businessName || 'this prospect'}.`);
-      }
-    } finally {
-      setIsHermesLoading(false);
-      setTimeout(() => setHermesSuccessMessage(null), 3500);
-    }
-  };
 
   return (
     <>
@@ -204,33 +174,6 @@ export const RightInspector: React.FC = () => {
                   </div>
                 )}
 
-                {/* Ambient Hermes Copywriter */}
-                <div className="p-3 rounded-lg border border-accent/30 bg-accent/5 space-y-2">
-                  <div className="flex items-center gap-1.5 text-accent font-bold text-[11px]">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Hermes Co-Pilot</span>
-                  </div>
-                  <p className="text-[10.5px] text-text-secondary leading-relaxed">
-                    Optimize wording for high conversion and regional relevance in {regionalProfile.city}.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleHermesEnhance('polish')}
-                      disabled={isHermesLoading}
-                      className="px-2 py-1 rounded bg-bg-base border border-accent/40 text-accent hover:bg-accent hover:text-white font-mono text-[10px] transition-all cursor-pointer"
-                    >
-                      {isHermesLoading ? 'Thinking...' : '✦ Urgency Polish'}
-                    </button>
-                    <button
-                      onClick={() => handleHermesEnhance('weather')}
-                      disabled={isHermesLoading}
-                      className="px-2 py-1 rounded bg-bg-base border border-accent/40 text-accent hover:bg-accent hover:text-white font-mono text-[10px] transition-all cursor-pointer"
-                    >
-                      ✦ Weather Hook
-                    </button>
-                  </div>
-                  {hermesSuccessMessage && (
-                    <p className="text-[10px] text-positive font-mono mt-1">{hermesSuccessMessage}</p>
                   )}
                 </div>
               </div>
@@ -408,12 +351,6 @@ export const RightInspector: React.FC = () => {
               </div>
             </div>
 
-            {/* Hermes 1-Click Actions */}
-            <div className="p-3 rounded-lg border border-indigo-500/30 bg-indigo-500/5 space-y-2.5">
-              <div className="flex items-center gap-1.5 text-indigo-400 font-bold text-xs">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Hermes Diagnostic Actions</span>
-              </div>
               <div className="flex flex-col gap-1.5">
                 <button 
                   onClick={() => handleHermesEnhance('lead_pitch')}
