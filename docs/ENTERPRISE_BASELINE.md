@@ -72,6 +72,14 @@ The HTTP listener is created through `src/app/httpServer.ts`; `src/app/shutdown.
 
 New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers, original webhook-body capture, exact CORS allow-list behaviour, liveness/readiness state, authenticated system diagnostics and safe API error forwarding. The API error boundary produces structured 404/error responses with request IDs and omits raw exception messages from both responses and logs. An `asyncRoute` adapter is available to route async failures through Express 4's error pipeline; route-by-route adoption remains part of extraction.
 
+## Phase 1 additional implementation checkpoint
+
+The community-preview entry middleware and its public-link settings have been extracted to `src/app/publicLinkAccess.ts`. The existing behavior is preserved: preview-host/Reddit detection, kill switch, process-local IP and AI limits, destructive DELETE blocking, and the authenticated administrator mode endpoint. The in-memory limit remains instance-local and is only a best-effort single-instance control; a shared/distributed rate-limit service is still an operations hardening item.
+
+An explicit legacy JSON guard now rejects `APP_ENV=production` together with `LEGACY_JSON_MODE=true`. It does not yet disable the JSON singleton in ordinary production startup: active code paths still depend on it. That broader production cutover remains Phase 2 and requires the controlled importer, reconciliation and route-by-route migration evidence first.
+
+The first GitHub Actions run on the earlier PR head completed. Bun installation, the sole-lockfile policy and TimesFM Python tests passed. TypeScript failed on two incorrect relative imports in the new public-link module; those paths have since been corrected on the branch. Because the run tested the earlier head, it is not verification of the current commit. A fresh run against the current head remains required. The same audit reported cross-spawn and ws advisories; the repository manifest and Bun lockfile now pin cross-spawn 7.1.1 and ws 8.23.1, but the refreshed production audit must still run successfully before this remediation is accepted.
+
 ## Deliberately not changed in Phase 0/1
 
 - No production JSON reads/writes are disabled before domain inventory, import evidence and route cutover are complete.
