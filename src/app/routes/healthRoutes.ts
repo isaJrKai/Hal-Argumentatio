@@ -2,9 +2,18 @@ import type { Express } from 'express';
 
 export type ApplicationDatabaseState = 'starting' | 'ready' | 'failed';
 
+export interface HealthDatabaseClient {
+  query: (sql: string) => Promise<{ rows: Array<Record<string, unknown>> }>;
+  release: () => void;
+}
+
+export interface HealthDatabasePool {
+  connect: () => Promise<HealthDatabaseClient>;
+}
+
 export interface HealthRouteDependencies {
   getDatabaseState: () => ApplicationDatabaseState;
-  getPostgresPool: () => { connect: () => Promise<{ query: (sql: string) => Promise<{ rows: Array<Record<string, unknown>> }>; release: () => void }> };
+  getPostgresPool: () => HealthDatabasePool;
   now?: () => Date;
   uptimeSeconds?: () => number;
 }
@@ -69,7 +78,7 @@ export function registerHealthRoutes(app: Express, dependencies: HealthRouteDepe
       });
     }
 
-    let client: Awaited<ReturnType<ReturnType<HealthRouteDependencies['getPostgresPool']>['connect']>> | undefined;
+    let client: HealthDatabaseClient | undefined;
     try {
       const pool = dependencies.getPostgresPool();
       client = await pool.connect();
