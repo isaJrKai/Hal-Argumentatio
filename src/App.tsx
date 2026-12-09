@@ -268,6 +268,11 @@ export default function App() {
 
   // Active Panel Tab
   const [activeTab, setActiveTab] = useState('overview');
+  const [showMoreNavigation, setShowMoreNavigation] = useState(false);
+  const primaryNavigationTabs = ['overview', 'leads', 'campaigns', 'communications', 'landing-studio', 'financials', 'forecasts', 'credentials'];
+  useEffect(() => {
+    if (!primaryNavigationTabs.includes(activeTab)) setShowMoreNavigation(true);
+  }, [activeTab]);
   const [isGuidedTourOpen, setIsGuidedTourOpen] = useState(false);
   const [showGuidedTourWelcome, setShowGuidedTourWelcome] = useState(false);
 
@@ -1026,12 +1031,6 @@ export default function App() {
   // Structured navigation hierarchy for left panel (tools not represented in the top ribbon)
   // Eight primary workspaces keep the daily path visible. Advanced and legacy
   // capabilities remain available under More tools until their consolidations pass.
-  const [showMoreNavigation, setShowMoreNavigation] = useState(false);
-  const primaryTabs = ['overview', 'leads', 'campaigns', 'communications', 'landing-studio', 'financials', 'forecasts', 'credentials'];
-  useEffect(() => {
-    if (!primaryTabs.includes(activeTab)) setShowMoreNavigation(true);
-  }, [activeTab]);
-
   const navigationGroups = [
     {
       group: 'WORKSPACE',
