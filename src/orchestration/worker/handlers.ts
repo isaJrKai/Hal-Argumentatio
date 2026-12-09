@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
 export interface WorkflowHandlerContext {
@@ -167,7 +166,7 @@ async function createInternalTask(
       title: string;
       status: string;
       task_type: string;
-      input: Record<string, unknown>;
+      input: Record<string, unknown> | null;
     }>(
       'SELECT contractor_id, title, status, task_type, input FROM work_tasks WHERE id = $1',
       [taskId]
@@ -176,10 +175,17 @@ async function createInternalTask(
     if (!record || record.contractor_id !== context.contractorId) {
       throw new Error('Task idempotency conflict crossed a workspace boundary.');
     }
+    const storedInput = record.input;
     if (
       record.title !== task.title ||
       record.task_type !== task.taskType ||
-      JSON.stringify(record.input) !== JSON.stringify(task)
+      !storedInput ||
+      storedInput.title !== task.title ||
+      storedInput.taskType !== task.taskType ||
+      (storedInput.description ?? undefined) !== (task.description ?? undefined) ||
+      (storedInput.priority ?? 'normal') !== task.priority ||
+      (storedInput.entityType ?? undefined) !== (task.entityType ?? undefined) ||
+      (storedInput.entityId ?? undefined) !== (task.entityId ?? undefined)
     ) {
       throw new Error('Deterministic task identifier already exists with a different payload.');
     }
@@ -233,9 +239,4 @@ export function createDefaultWorkflowHandlers(): WorkflowHandlerRegistry {
     ['workspace_context_read', async (pool, context) => readWorkspaceContext(pool, context)],
     ['task_create', async (pool, context, input) => createInternalTask(pool, context, input)],
   ]);
-}
-
-/** Small helper used by command/step creation so hashes are consistent. */
-export function hashWorkflowInput(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex');
 }
