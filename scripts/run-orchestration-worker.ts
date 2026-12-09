@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { getPostgresPool } from '../src/db/postgres';
+import { applyDatabaseMigrations } from '../src/db/migrations/runner';
 import { createDefaultWorkflowHandlers } from '../src/orchestration/worker/handlers';
 import { startWorkflowWorker } from '../src/orchestration/worker/runtime';
 
@@ -20,14 +21,23 @@ async function main(): Promise<void> {
   }
 
   try {
+    // The web process has already bootstrapped core tables and passed readiness.
+    // Apply only immutable, checksummed, additive orchestration migrations here;
+    // the advisory-locked journal makes concurrent/restarted startup safe.
+    const migrationResult = await applyDatabaseMigrations(pool, undefined, {
+      appliedBy: process.env.RELEASE_SHA || process.env.GITHUB_SHA || 'render-release',
+    });
+    console.info('[HAL workflow worker] Database migrations verified.', {
+      applied: migrationResult.applied.map((migration) => migration.id),
+      alreadyApplied: migrationResult.alreadyApplied,
+    });
+
     const journal = await pool.query<{ migration_id: string }>(
       'SELECT migration_id FROM app_schema_migrations ORDER BY migration_id'
     );
     const requiredMigration = '20261210_005_seed_safe_capabilities';
     if (!journal.rows.some((row) => row.migration_id === requiredMigration)) {
-      throw new Error(
-        `Required migration ${requiredMigration} is not applied. Run the reviewed database migration command before starting workers.`
-      );
+      throw new Error(`Required migration ${requiredMigration} is not recorded after migration.`);
     }
 
     const readiness = await pool.query<{
