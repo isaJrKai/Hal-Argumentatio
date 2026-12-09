@@ -1090,7 +1090,7 @@ export default function App() {
 
   return (
     <InspectorProvider>
-      <div className={`h-[100dvh] min-h-[100vh] flex flex-col font-sans overflow-hidden select-none selection:bg-accent/30 selection:text-white transition-colors duration-200 ${theme === 'light' ? 'light-theme' : 'dark-theme'} ${baseBg}`}>
+      <div className={`h-[100dvh] min-h-[100vh] flex flex-col font-sans overflow-hidden selection:bg-accent/30 selection:text-white transition-colors duration-200 ${theme === 'light' ? 'light-theme' : 'dark-theme'} ${baseBg}`}>
         <Suspense fallback={null}>
           <GuidedTour
             isOpen={isGuidedTourOpen}
@@ -1253,8 +1253,7 @@ export default function App() {
                   <img src="/hal-mark.svg" alt="" className="w-5 h-5 rounded-md" />
                   <span className="font-semibold text-text-secondary text-xs">HALBiz</span>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-accent-dim text-accent font-bold">v2.0</span>
-              </div>
+                </div>
               <button type="button" onClick={() => { setIsMobileMenuOpen(false); startGuidedTour(); }} className="flex items-center gap-2 w-full h-9 px-2 rounded-md text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer shrink-0 hal-mobile-nav-action">
                 <BookOpen className="w-3.5 h-3.5" /> Take a guided tour
               </button>
@@ -1300,7 +1299,7 @@ export default function App() {
       <div className="flex-1 flex flex-row overflow-hidden w-full h-full min-w-0">
         
         {/* FIXED HIGH-DENSITY SIDEBAR NAV */}
-        <aside className={`w-64 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full select-none transition-colors ${sidebarBg}`}>
+        <aside className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full select-none transition-colors ${sidebarBg}`}>
           
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
