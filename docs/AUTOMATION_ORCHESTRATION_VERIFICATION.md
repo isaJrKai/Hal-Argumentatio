@@ -23,7 +23,7 @@ Status: implementation work in progress on `fix/enterprise-automation-orchestrat
 - Old `processing` rows are moved to `requires_manual_reconciliation` rather than left silently stuck or automatically duplicated.
 - Unsupported provider/channel rows are terminally failed and counted.
 - Additive bootstrap DDL adds the supporting contractor, outbox, opt-out and worker-heartbeat fields.
-- Manual email/SMS dispatch uses the shared consent gate; a general lead/channel consent endpoint is added.
+- Manual email/SMS dispatch uses the shared consent gate and creates an outbox record before contacting a provider; a general lead/channel consent endpoint is added. Manual dispatch still calls the provider synchronously from the authenticated route rather than queueing exclusively for the worker; this remains an architectural deviation for follow-up.
 - Twilio sender registration enables SMS for that workspace only after ownership verification.
 - CI is switched to the existing npm lockfile path and focused communications checks are added.
 - An authenticated administrator automation-health endpoint and Admin Console queue/worker view are added.
@@ -75,6 +75,6 @@ A successful CI run or a healthy HTTP liveness endpoint is not proof of provider
 
 ## Current verification outcome
 
-The work has been authored on the dedicated branch as Git blobs and is awaiting a branch commit, pull request and GitHub Actions execution. No local `npm ci`, lint, Vitest, build, Playwright or production database migration was executed in this session. Do not interpret the existence of test files or this document as a passing CI result.
+The implementation and frontend navigation checkpoint are committed on the dedicated branch. A pull request and GitHub Actions execution are still required. No local `npm ci`, lint, Vitest, build, Playwright or production database migration was executed in this session. Do not interpret the existence of test files or this document as a passing CI result.
 
 Production was not modified. The existing live Render deployment remains on the previously observed `main` commit until an explicit release decision is made after CI and production schema/provider configuration verification.
