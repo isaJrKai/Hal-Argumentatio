@@ -1024,70 +1024,60 @@ export default function App() {
   }
 
   // Structured navigation hierarchy for left panel (tools not represented in the top ribbon)
+  // Eight primary workspaces keep the daily path visible. Advanced and legacy
+  // capabilities remain available under More tools until their consolidations pass.
+  const [showMoreNavigation, setShowMoreNavigation] = useState(false);
+  const primaryTabs = ['overview', 'leads', 'campaigns', 'communications', 'landing-studio', 'financials', 'forecasts', 'credentials'];
+  useEffect(() => {
+    if (!primaryTabs.includes(activeTab)) setShowMoreNavigation(true);
+  }, [activeTab]);
+
   const navigationGroups = [
     {
-      group: 'CORE WORKSPACES',
+      group: 'WORKSPACE',
       items: [
         { id: 'overview', label: 'Overview', icon: Activity },
-        { id: 'leads', label: 'Prospects', icon: Compass },
-        { id: 'map', label: 'Maps & Lead Intelligence', icon: Map },
+        { id: 'leads', label: 'Leads', icon: Compass },
+        { id: 'campaigns', label: 'Campaigns', icon: TrendingUp },
+        { id: 'communications', label: 'Outreach', icon: Send },
+        { id: 'landing-studio', label: 'Landing Pages', icon: Globe },
+        { id: 'financials', label: 'Money', icon: DollarSign },
+        { id: 'forecasts', label: 'Insights', icon: LineChart },
+        { id: 'credentials', label: 'Settings', icon: Settings },
+      ],
+    },
+    {
+      group: 'MORE TOOLS',
+      items: [
         { id: 'board', label: 'Sales Pipeline', icon: Users },
+        { id: 'map', label: 'Lead Map', icon: Map },
         { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-        { id: 'chat', label: 'HAL Chat', icon: Bot },
-      ]
-    },
-    {
-      group: 'OPERATING INTELLIGENCE',
-      items: [
-        { id: 'chat', label: 'HAL Copilot', icon: Bot },
-        { id: 'loop-engine', label: 'Operating Loop', icon: RefreshCw },
-        { id: 'hermes-lab', label: 'Hermes Studio', icon: Sparkles },
-        { id: 'neural', label: 'Decision Engine', icon: Network },
-      ]
-    },
-    {
-      group: 'CLIENT & FIELD OPERATIONS',
-      items: [
-        { id: 'staff', label: 'Staff Management', icon: Users },
-        { id: 'delivery', label: 'Client Work Orders', icon: Briefcase },
-        { id: 'contracts', label: 'Contracts & Agreements', icon: FileCheck2 },
+        { id: 'work-history', label: 'Work History', icon: Activity },
+        { id: 'delivery', label: 'Client Work', icon: Briefcase },
+        { id: 'contracts', label: 'Contracts', icon: FileCheck2 },
         { id: 'whitelabel-reports', label: 'Client Reports', icon: Building2 },
         { id: 'form-builder', label: 'Lead Capture Forms', icon: FileCheck },
         { id: 'debrief', label: 'Deal Logger', icon: Check },
-      ]
-    },
-    {
-      group: 'MARKETING & DESIGN STUDIO',
-      items: [
-        { id: 'communications', label: 'Outreach Hub', icon: Send },
-        { id: 'document-studio', label: 'Document Studio', icon: FileText },
+        { id: 'document-studio', label: 'Documents', icon: FileText },
         { id: 'email-designer', label: 'Email Designer', icon: Mail },
-        { id: 'landing-studio', label: 'Landing Pages', icon: Globe },
         { id: 'calculators', label: 'ROI Calculators', icon: Calculator },
-      ]
-    },
-    {
-      group: 'COMPANY KNOWLEDGE & TASKS',
-      items: [
+        { id: 'staff', label: 'Team', icon: Users },
+        { id: 'missions', label: 'Missions', icon: Briefcase },
+        { id: 'chat', label: 'HAL Assistant', icon: Bot },
+        { id: 'loop-engine', label: 'Operating Loop', icon: RefreshCw },
+        { id: 'hermes-lab', label: 'Hermes Studio', icon: Sparkles },
+        { id: 'neural', label: 'Decision Engine', icon: Network },
+        { id: 'revenue-intelligence', label: 'Revenue Intelligence', icon: LineChart },
         { id: 'drive', label: 'Company Vault', icon: FileText },
-        { id: 'skills', label: 'AI Business Skills', icon: Sparkles },
+        { id: 'skills', label: 'Business Skills', icon: Sparkles },
         { id: 'scheduler', label: 'Task Schedule', icon: Play },
-      ]
-    },
-    {
-      group: 'SETTINGS & INTEGRATIONS',
-      items: [
         { id: 'connectors', label: 'Connected Apps', icon: Share2 },
-        { id: 'credentials', label: 'Settings & Keys', icon: Settings },
         { id: 'about', label: 'Operating Manual', icon: BookOpen },
-        { id: 'health', label: 'System Status', icon: Activity }
-      ]
-    }
+        { id: 'health', label: 'System Status', icon: Activity },
+        ...(contractor?.role === 'admin' ? [{ id: 'admin', label: 'Admin Console', icon: Shield }] : []),
+      ],
+    },
   ];
-
-  if (contractor?.role === 'admin') {
-    navigationGroups.push({ group: 'PLATFORM ADMINISTRATION', items: [{ id: 'admin', label: 'Admin Console', icon: Shield }] });
-  }
 
   const unreadNotificationsCount = notifications.filter(notification => !notification.read).length;
   const contractorFirstName = contractor?.name ? contractor.name.split(' ')[0] : 'Operator';
@@ -1214,10 +1204,22 @@ export default function App() {
                 <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
                   {navigationGroups.map((group) => (
                     <div key={group.group} className="space-y-1">
-                      <div className="px-3.5 pt-2 pb-1 text-[8.5px] font-mono font-bold tracking-widest text-text-tertiary uppercase opacity-85">
-                        {group.group}
-                      </div>
-                      {group.items.map((item) => {
+                      {group.group === 'MORE TOOLS' ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowMoreNavigation(value => !value)}
+                          aria-expanded={showMoreNavigation}
+                          className="w-full min-h-10 px-3.5 pt-2 pb-1 flex items-center justify-between text-[10px] font-semibold tracking-wide text-text-secondary hover:text-text-primary"
+                        >
+                          <span>More tools</span>
+                          <span className="text-[10px]">{showMoreNavigation ? 'Hide' : 'Show'}</span>
+                        </button>
+                      ) : (
+                        <div className="px-3.5 pt-2 pb-1 text-[10px] font-semibold tracking-wide text-text-secondary">
+                          {group.group}
+                        </div>
+                      )}
+                      {(group.group !== 'MORE TOOLS' || showMoreNavigation) && group.items.map((item) => {
                         const active = activeTab === item.id;
                         return (
                           <button
@@ -1306,10 +1308,22 @@ export default function App() {
             <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
               {navigationGroups.map((group) => (
                 <div key={group.group} className="space-y-0.5">
-                  <div className="px-2.5 pb-1 text-[8px] font-mono font-bold tracking-widest text-text-tertiary uppercase opacity-85">
-                    {group.group}
-                  </div>
-                  {group.items.map((item) => {
+                  {group.group === 'MORE TOOLS' ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreNavigation(value => !value)}
+                      aria-expanded={showMoreNavigation}
+                      className="w-full min-h-9 px-2.5 pb-1 flex items-center justify-between text-[11px] font-semibold tracking-wide text-text-secondary hover:text-text-primary"
+                    >
+                      <span>More tools</span>
+                      <span className="text-[10px]">{showMoreNavigation ? 'Hide' : 'Show'}</span>
+                    </button>
+                  ) : (
+                    <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-text-secondary">
+                      {group.group}
+                    </div>
+                  )}
+                  {(group.group !== 'MORE TOOLS' || showMoreNavigation) && group.items.map((item) => {
                     const active = activeTab === item.id;
                     return (
                       <button
