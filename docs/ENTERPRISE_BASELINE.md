@@ -60,11 +60,13 @@ The inventory deliberately reports source locations/counts rather than inferring
 
 ## Phase 1 implementation checkpoint
 
-The first extraction moves HTTP construction and transport middleware into `src/app/createApp.ts`. It establishes request and correlation IDs with `AsyncLocalStorage` before parsing request bodies. Original raw JSON bytes are still captured for signed webhook verification, and the existing 100 KB body limits are preserved.
+The first extraction moves HTTP construction and transport middleware into `src/app/createApp.ts`. It establishes request and correlation IDs with `AsyncLocalStorage` before parsing request bodies. Original raw JSON bytes are still captured for signed webhook verification, and the existing 100 KB body limits are preserved. Explicit CORS origin parsing and enforcement now live in `src/app/cors.ts` and are installed by the same composition boundary.
 
-`server.ts` now obtains the Express instance from `createApp()`; domain routes are still registered in the composition root. This is an initial boundary, not a claim that all route modules have been extracted.
+Liveness and readiness have been extracted to `src/app/routes/healthRoutes.ts`. Liveness is independent of database state. Readiness checks bootstrap state and the same application PostgreSQL pool, reports missing required tables and releases its client in all cases. `server.ts` registers these routes with injected state/pool accessors. After the existing authentication middleware resolves the account from PostgreSQL, the authenticated workspace and actor are added to the per-request context; untrusted request payloads are never used for these values.
 
-New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers and original webhook-body capture.
+`server.ts` now obtains the Express instance from `createApp()`; most domain routes are still registered in the composition root. This is an initial boundary, not a claim that all route modules have been extracted.
+
+New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers, original webhook-body capture, exact CORS allow-list behaviour and the liveness/readiness state contract.
 
 ## Deliberately not changed in Phase 0/1
 
