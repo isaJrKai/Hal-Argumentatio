@@ -33,5 +33,8 @@ describe('HAL calm workspace shell', () => {
   it('keeps text selectable in the application workspace', () => {
     const shell = app.slice(app.indexOf('h-[100dvh]'), app.indexOf('h-[100dvh]') + 400);
     expect(shell).not.toContain('select-none');
+    expect(app).not.toContain('select-none');
+    expect(topbar).not.toContain('select-none');
+    expect(inspector).not.toContain('select-none');
   });
 });
