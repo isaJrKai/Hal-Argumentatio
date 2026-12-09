@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && esbuild scripts/run-orchestration-worker.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/orchestration-worker.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
@@ -21,7 +21,8 @@
     "test:enterprise": "bun run lint && bun run test && bun run test:db && bun run test:orchestration && bun run inventory:enterprise && bun run build",
     "db:migrate": "tsx scripts/migrate-postgres.ts",
     "test:db": "vitest run tests/db tests/schema",
-    "test:orchestration": "vitest run tests/orchestration"
+    "test:orchestration": "vitest run tests/orchestration",
+    "start:worker": "node dist/orchestration-worker.cjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.15",
