@@ -35,12 +35,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
       - name: Install locked dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
       - name: Set up Python for inference service syntax check
         uses: actions/setup-python@v5
         with:
@@ -51,6 +47,14 @@ jobs:
           python -m unittest discover -s services/timesfm -p 'test_*.py'
       - name: Type-check and run automated tests
         run: npm run test:ci
+      - name: Verify enterprise automation regression suite
+        run: npm run test:automation
+      - name: Verify communications consent, dispatch and recovery suite
+        run: npm run test:communications
+      - name: Verify database schema tests
+        run: npm run test:db
+      - name: Verify application security regression suite
+        run: npm run test:security
       - name: Build production artifacts
         run: npm run build
       - name: Install Playwright for browser workflow verification
@@ -75,7 +79,7 @@ jobs:
       - name: Run browser-level proposal acceptance workflow
         run: npx playwright test
       - name: Audit production dependency advisories
-        run: bun audit --prod --audit-level=high
+        run: npm audit --omit=dev --audit-level=high
       - name: Report full dependency audit
         if: always()
-        run: bun audit || true
+        run: npm audit || true

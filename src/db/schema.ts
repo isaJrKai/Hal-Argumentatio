@@ -16,6 +16,13 @@ export const contractors = pgTable('contractors', {
   passwordHash: text('password_hash').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   lastLoginAt: timestamp('last_login_at'),
+  timezone: text('timezone').default('UTC').notNull(),
+  quietHoursStart: text('quiet_hours_start').default('20:00').notNull(),
+  quietHoursEnd: text('quiet_hours_end').default('08:00').notNull(),
+  allowSundaySends: boolean('allow_sunday_sends').default(false).notNull(),
+  emailEnabled: boolean('email_enabled').default(true).notNull(),
+  smsEnabled: boolean('sms_enabled').default(false).notNull(),
+  whatsappEnabled: boolean('whatsapp_enabled').default(false).notNull(),
 });
 
 /** Hashed JWT revocations. Raw bearer tokens are never persisted. */
@@ -449,17 +456,26 @@ export const communicationsOutbox = pgTable('communications_outbox', {
   recipientEncrypted: text('recipient_encrypted').notNull(),
   subjectEncrypted: text('subject_encrypted'),
   bodyEncrypted: text('body_encrypted').notNull(),
+  recipientHash: text('recipient_hash'),
   status: text('status').default('queued').notNull(),
   providerMessageId: text('provider_message_id').unique(),
   idempotencyKey: text('idempotency_key').notNull().unique(),
   attempts: integer('attempts').default(0).notNull(),
   nextAttemptAt: timestamp('next_attempt_at'),
   lastAttemptAt: timestamp('last_attempt_at'),
+  processingStartedAt: timestamp('processing_started_at'),
   submittedAt: timestamp('submitted_at'),
   deliveredAt: timestamp('delivered_at'),
   bouncedAt: timestamp('bounced_at'),
   errorCode: text('error_code'),
   errorMessage: text('error_message'),
+  suppressedAt: timestamp('suppressed_at'),
+  suppressionReason: text('suppression_reason'),
+  requiresReconciliationAt: timestamp('requires_reconciliation_at'),
+  lockedBy: text('locked_by'),
+  lastErrorCode: text('last_error_code'),
+  lastErrorClass: text('last_error_class'),
+  lastErrorMessageSafe: text('last_error_message_safe'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -468,8 +484,10 @@ export const communicationsOptOuts = pgTable('communications_opt_outs', {
   id: text('id').primaryKey(),
   contractorId: text('contractor_id').notNull(),
   channel: text('channel').notNull(),
-  phoneHash: text('phone_hash').notNull(),
-  phoneEncrypted: text('phone_encrypted').notNull(),
+  phoneHash: text('phone_hash'),
+  recipientHash: text('recipient_hash'),
+  phoneEncrypted: text('phone_encrypted'),
+  recipientEncrypted: text('recipient_encrypted'),
   source: text('source').notNull(),
   optedOutAt: timestamp('opted_out_at').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -786,4 +804,13 @@ export const workEvents = pgTable('work_events', {
   payload: jsonb('payload'),
   occurredAt: timestamp('occurred_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+
+/** Worker liveness is operational state, never a substitute for queue health. */
+export const workerHeartbeats = pgTable('worker_heartbeats', {
+  workerName: text('worker_name').primaryKey(),
+  workerId: text('worker_id').notNull(),
+  lastSeenAt: timestamp('last_seen_at').notNull(),
+  details: jsonb('details').default({}).notNull(),
 });

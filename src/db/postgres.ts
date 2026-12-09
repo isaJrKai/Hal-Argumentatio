@@ -142,6 +142,13 @@ export async function bootstrapPostgresTables(poolInstance?: Pool): Promise<void
       );
 
       ALTER TABLE contractors ADD COLUMN IF NOT EXISTS account_status TEXT DEFAULT 'active' NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS timezone TEXT DEFAULT 'UTC' NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS quiet_hours_start TEXT DEFAULT '20:00' NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS quiet_hours_end TEXT DEFAULT '08:00' NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS allow_sunday_sends BOOLEAN DEFAULT false NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS email_enabled BOOLEAN DEFAULT true NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS sms_enabled BOOLEAN DEFAULT false NOT NULL;
+      ALTER TABLE contractors ADD COLUMN IF NOT EXISTS whatsapp_enabled BOOLEAN DEFAULT false NOT NULL;
       CREATE INDEX IF NOT EXISTS contractors_account_status_idx ON contractors (account_status);
 
       CREATE TABLE IF NOT EXISTS revoked_tokens (
@@ -542,7 +549,20 @@ export async function bootstrapPostgresTables(poolInstance?: Pool): Promise<void
 
       ALTER TABLE communications_outbox ALTER COLUMN lead_id DROP NOT NULL;
       ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMP;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS recipient_hash TEXT;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS processing_started_at TIMESTAMP;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS suppressed_at TIMESTAMP;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS suppression_reason TEXT;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS requires_reconciliation_at TIMESTAMP;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS locked_by TEXT;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS last_error_code TEXT;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS last_error_class TEXT;
+      ALTER TABLE communications_outbox ADD COLUMN IF NOT EXISTS last_error_message_safe TEXT;
       CREATE INDEX IF NOT EXISTS communications_outbox_due_idx ON communications_outbox (status, next_attempt_at, created_at);
+      CREATE INDEX IF NOT EXISTS communications_outbox_processing_stuck_idx
+        ON communications_outbox (processing_started_at) WHERE status = 'processing';
+      CREATE INDEX IF NOT EXISTS communications_outbox_tenant_lead_idx
+        ON communications_outbox (contractor_id, lead_id, created_at DESC);
       ALTER TABLE communications_outbox DROP CONSTRAINT IF EXISTS communications_outbox_idempotency_key_key;
       CREATE UNIQUE INDEX IF NOT EXISTS communications_outbox_tenant_idempotency_idx ON communications_outbox (contractor_id, idempotency_key);
 
@@ -556,8 +576,15 @@ export async function bootstrapPostgresTables(poolInstance?: Pool): Promise<void
         opted_out_at TIMESTAMP NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
       );
+      ALTER TABLE communications_opt_outs ADD COLUMN IF NOT EXISTS recipient_hash TEXT;
+      ALTER TABLE communications_opt_outs ADD COLUMN IF NOT EXISTS recipient_encrypted TEXT;
+      ALTER TABLE communications_opt_outs ALTER COLUMN phone_hash DROP NOT NULL;
+      ALTER TABLE communications_opt_outs ALTER COLUMN phone_encrypted DROP NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS communications_opt_outs_tenant_channel_phone_idx
         ON communications_opt_outs (contractor_id, channel, phone_hash);
+      CREATE UNIQUE INDEX IF NOT EXISTS communications_opt_outs_tenant_channel_recipient_idx
+        ON communications_opt_outs (contractor_id, channel, recipient_hash)
+        WHERE recipient_hash IS NOT NULL;
 
       CREATE TABLE IF NOT EXISTS communications_consents (
         id TEXT PRIMARY KEY,
@@ -640,6 +667,13 @@ export async function bootstrapPostgresTables(poolInstance?: Pool): Promise<void
         ON communications_outbox (status, updated_at);
       CREATE INDEX IF NOT EXISTS communications_delivery_provider_message_idx
         ON communications_delivery_events (provider, provider_message_id);
+
+      CREATE TABLE IF NOT EXISTS worker_heartbeats (
+        worker_name TEXT PRIMARY KEY,
+        worker_id TEXT NOT NULL,
+        last_seen_at TIMESTAMP NOT NULL,
+        details JSONB DEFAULT '{}'::jsonb NOT NULL
+      );
 
       CREATE TABLE IF NOT EXISTS conversion_outbox (
         id TEXT PRIMARY KEY,
@@ -1100,19 +1134,28 @@ export async function bootstrapPostgresTables(poolInstance?: Pool): Promise<void
             to_regclass('public.work_events') IS NOT NULL AS has_work_events,
             to_regclass('public.structured_ledger_entries') IS NOT NULL AS has_structured_ledger,
             EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.structured_ledger_entries') AND tgname = 'structured_ledger_no_mutation' AND NOT tgisinternal)
-              AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.structured_ledger_entries') AND tgname = 'structured_ledger_no_truncate' AND NOT tgisinternal) AS has_structured_ledger_guard
+              AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = to_regclass('public.structured_ledger_entries') AND tgname = 'structured_ledger_no_truncate' AND NOT tgisinternal) AS has_structured_ledger_guard,
+            (
+              to_regclass('public.communications_outbox') IS NOT NULL
+              AND to_regclass('public.communications_opt_outs') IS NOT NULL
+              AND to_regclass('public.communications_consents') IS NOT NULL
+              AND to_regclass('public.worker_heartbeats') IS NOT NULL
+              AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='communications_outbox' AND column_name='recipient_hash')
+              AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='communications_outbox' AND column_name='processing_started_at')
+              AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='contractors' AND column_name='sms_enabled')
+            ) AS has_communications_schema
           FROM information_schema.tables
           WHERE table_schema = 'public';
         `);
         const schemaState = check.rows[0];
         const count = Number(schemaState?.public_table_count || 0);
-        if (count > 0 && schemaState?.has_work_tasks && schemaState?.has_work_events && schemaState?.has_structured_ledger && schemaState?.has_structured_ledger_guard) {
+        if (count > 0 && schemaState?.has_work_tasks && schemaState?.has_work_events && schemaState?.has_structured_ledger && schemaState?.has_structured_ledger_guard && schemaState?.has_communications_schema) {
           console.log(`[HAL PostgreSQL] Managed schema active (${count} public tables; operating-layer tables verified).`);
           return;
         }
         throw new Error(
           'Database role cannot apply schema changes and the managed schema is incomplete. ' +
-          'Provision public.work_tasks, public.work_events, and public.structured_ledger_entries (including its append-only trigger) with the database owner, then restart HAL.'
+          'Provision public.work_tasks, public.work_events, public.structured_ledger_entries (including its append-only trigger), and the latest HAL communications schema with the database owner, then restart HAL.'
         );
       } catch (_) {
         // Fall through to rethrow original error

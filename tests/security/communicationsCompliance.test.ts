@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+describe('communications compliance integration wiring', () => {
+  const server = readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
+
+  it('uses the same consent gate for manual SMS and email sends', () => {
+    const routeStart = server.indexOf("app.post('/api/outreach/dispatch', authenticate");
+    const routeEnd = server.indexOf("app.post('/api/outreach/communications/consent'", routeStart);
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    expect(routeEnd).toBeGreaterThan(routeStart);
+    const route = server.slice(routeStart, routeEnd);
+    expect(route).toContain('assertCanSend(communicationsPool');
+    expect(route).toContain("channel: 'sms'");
+    expect(route).toContain("channel: 'email'");
+  });
+
+  it('records consent and recipient opt-outs through one authenticated route', () => {
+    const start = server.indexOf("app.post('/api/outreach/communications/consent', authenticate");
+    const end = server.indexOf('// Twilio inbound webhook', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const route = server.slice(start, end);
+    expect(route).toContain('communicationsConsents');
+    expect(route).toContain('communicationsOptOuts');
+    expect(route).toContain('recipientHash');
+    expect(route).toContain('encrypt(normalizedValue)');
+  });
+
+  it('does not advertise WhatsApp outbound as available', () => {
+    const start = server.indexOf("app.post('/api/outreach/dispatch', authenticate");
+    const end = server.indexOf("app.post('/api/outreach/communications/consent'", start);
+    const route = server.slice(start, end);
+    expect(route).toContain('CHANNEL_NOT_IMPLEMENTED');
+    expect(route).toContain('No provider was contacted');
+    expect(server).toContain('WHATSAPP_OUTBOUND_UNAVAILABLE');
+  });
+
+  it('requires the admin role for automation health and does not return secrets', () => {
+    const start = server.indexOf("app.get('/api/admin/automation/health', authenticate");
+    const end = server.indexOf('// Twilio inbound webhook', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const route = server.slice(start, end);
+    expect(route).toContain("actor.role !== 'admin'");
+    expect(route).toContain('platformConfigured');
+    expect(route).not.toContain('authToken');
+    expect(route).not.toContain('apiKey:');
+  });
+});

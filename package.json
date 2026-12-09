@@ -14,6 +14,10 @@
     "test:integration": "vitest run tests/integration",
     "test:security": "vitest run tests/security",
     "test:api": "vitest run tests/api",
+    "test:automation": "vitest run tests/communications",
+    "test:communications": "vitest run tests/communications tests/unit/communications-outbox-worker.test.ts tests/unit/resend-email.test.ts tests/unit/twilio-sms.test.ts tests/unit/whatsapp-webhook.test.ts",
+    "test:db": "vitest run tests/db tests/schema",
+    "verify:enterprise": "npm run test:ci && npm run test:automation && npm run test:communications && npm run test:security",
     "test:ci": "tsc --noEmit && vitest run",
     "provision:buyer-demo": "tsx scripts/provision-buyer-demo.ts"
   },
@@ -66,5 +70,5 @@
       "esbuild": "0.25.12"
     }
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "npm@10.8.2"
 }
