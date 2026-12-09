@@ -67,7 +67,9 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
-    }
+    },
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.1"
   },
   "packageManager": "bun@1.4.4"
 }
