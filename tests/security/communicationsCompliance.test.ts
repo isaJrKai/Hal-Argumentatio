@@ -16,6 +16,18 @@ describe('communications compliance integration wiring', () => {
     expect(route).toContain("channel: 'email'");
   });
 
+  it('requires both Twilio inbound STOP and delivery-status callbacks before worker SMS dispatch', () => {
+    const workerStart = server.indexOf("app.post('/api/internal/communications/outbox/run'");
+    const workerEnd = server.indexOf("app.post('/api/outreach/dispatch', authenticate", workerStart);
+    expect(workerStart).toBeGreaterThanOrEqual(0);
+    expect(workerEnd).toBeGreaterThan(workerStart);
+    const worker = server.slice(workerStart, workerEnd);
+    expect(worker).toContain('TWILIO_STATUS_CALLBACK_URL');
+    expect(worker).toContain('TWILIO_INBOUND_WEBHOOK_URL');
+    expect(worker).toContain('!statusCallbackUrl.startsWith(\'https://\')');
+    expect(worker).toContain('!inboundWebhookUrl.startsWith(\'https://\')');
+  });
+
   it('applies the configured quiet-hours gate to manual email and SMS before provider dispatch', () => {
     const routeStart = server.indexOf("app.post('/api/outreach/dispatch', authenticate");
     const routeEnd = server.indexOf("app.post('/api/outreach/communications/consent'", routeStart);
