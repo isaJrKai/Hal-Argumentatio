@@ -166,7 +166,7 @@ export async function runCommunicationsOutboxWorker(
       });
     }
 
-    if (!eligibility.allowed) {
+    if (eligibility.allowed === false) {
       const reason = safeProviderMessage(eligibility.reason || 'send_not_permitted');
       if (/configuration_missing|configuration_not_configured/i.test(reason)) {
         await pool.query(
