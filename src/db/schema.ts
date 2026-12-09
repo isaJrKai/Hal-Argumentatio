@@ -813,6 +813,7 @@ export const capabilityDefinitions = pgTable('capability_definitions', {
   maxAttempts: integer('max_attempts').default(3).notNull(),
   enabled: boolean('enabled').default(false).notNull(),
   idempotent: boolean('idempotent').default(false).notNull(),
+  frozen: boolean('frozen').default(false).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
