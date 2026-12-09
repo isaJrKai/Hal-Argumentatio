@@ -164,4 +164,14 @@ describe('communications outbox worker', () => {
     expect(result.suppressed).toBe(1);
     expect(result.claimed).toBe(1);
   });
+
+  it('fails an unconfigured hash/consent gate without mislabelling it as recipient opt-out', async () => {
+    const { pool } = makePool(baseRecord);
+    const result = await runCommunicationsOutboxWorker(pool as any, vi.fn(), {
+      ...allowSend,
+      canSend: async () => ({ allowed: false as const, reason: 'recipient_hash_configuration_missing' }),
+    });
+    expect(result.failed).toBe(1);
+    expect(result.suppressed).toBe(0);
+  });
 });

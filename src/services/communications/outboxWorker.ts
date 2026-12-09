@@ -168,6 +168,18 @@ export async function runCommunicationsOutboxWorker(
 
     if (!eligibility.allowed) {
       const reason = safeProviderMessage(eligibility.reason || 'send_not_permitted');
+      if (/configuration_missing|configuration_not_configured/i.test(reason)) {
+        await pool.query(
+          `UPDATE communications_outbox
+           SET status='failed', error_code='CONSENT_GATE_CONFIGURATION',
+               error_message='The send eligibility gate is not configured. No provider was contacted.',
+               next_attempt_at=NULL, updated_at=$2
+           WHERE id=$1 AND status='processing'`,
+          [record.id, now]
+        );
+        result.failed++;
+        continue;
+      }
       if (/unavailable|temporarily|database/i.test(reason)) {
         await pool.query(
           `UPDATE communications_outbox

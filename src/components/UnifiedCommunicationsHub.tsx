@@ -602,7 +602,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                 <div className="flex items-center gap-4 text-[11px]">
                   <span className="text-text-secondary font-mono hidden sm:inline">{item.providerId || 'Simulation only'}</span>
                   <span className="text-text-secondary font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' : item.status === 'submitted' ? 'Submitted to provider' : item.status === 'failed' ? 'Failed' : 'Simulation recorded'}
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' :
+                      item.status === 'submitted' ? 'Submitted to provider' :
+                      item.status === 'processing' ? 'Sending' :
+                      item.status === 'queued' ? 'Scheduled' :
+                      item.status === 'retrying' ? 'Retry scheduled' :
+                      item.status === 'suppressed' ? 'Not sent: consent/policy' :
+                      item.status === 'failed' ? 'Failed' :
+                      item.status === 'dead_letter' ? 'Needs support review' :
+                      item.status === 'requires_manual_reconciliation' || item.status === 'unknown' ? 'Delivery status needs review' :
+                      'Simulation recorded'}
                   </span>
                   <span className="text-text-tertiary font-mono text-[10px]">
                     {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
