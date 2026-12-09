@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app/createApp';
 import { getRequestContext } from '../../src/app/requestContext';
@@ -9,10 +9,6 @@ describe('HTTP composition boundary and request context', () => {
     res.json(getRequestContext());
   });
 
-  afterEach(() => {
-    // Each request receives a distinct AsyncLocalStorage scope; no shared state
-    // needs to be reset between tests.
-  });
 
   it('creates a request ID and returns it to the caller', async () => {
     const response = await request(app).get('/_test/context').expect(200);
