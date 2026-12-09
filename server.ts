@@ -2,6 +2,7 @@ import { testPostgresConnection, bootstrapPostgresTables } from './src/db/postgr
 import { migrateExistingLeadPii } from './src/db/leadPiiMigration';
 import express from 'express';
 import { createApp } from './src/app/createApp';
+import { resolveAllowedOrigins } from './src/app/cors';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -143,54 +144,15 @@ async function checkStructuredLedgerIntegrity(contractorId?: string) {
 import dotenv from 'dotenv';
 dotenv.config();
 
-const app = createApp();
+const corsAllowedOrigins = resolveAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '');
+if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
+  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to exact HTTPS origins.');
+}
+const app = createApp({ allowedOrigins: corsAllowedOrigins });
 const PORT = 3000;
 let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
 
 
-
-// Allow browser origins explicitly; same-origin requests do not require CORS.
-const configuredCorsOrigins = (process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '')
-  .split(',')
-  .map(value => value.trim())
-  .filter(Boolean);
-const corsAllowedOrigins = new Set(
-  configuredCorsOrigins
-    .map(value => {
-      try {
-        const parsed = new URL(value);
-        if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-          console.warn(`[CORS] Ignoring non-HTTPS browser origin: ${parsed.origin}`);
-          return '';
-        }
-        return parsed.origin;
-      } catch {
-        console.warn('[CORS] Ignoring invalid CORS_ALLOWED_ORIGINS entry.');
-        return '';
-      }
-    })
-    .filter(Boolean)
-);
-if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
-  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to a comma-separated list of exact HTTPS origins.');
-}
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  res.header('Vary', 'Origin');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Active-AI, Cache-Control, X-HAL-MCP-Secret');
-  res.header('Access-Control-Max-Age', '86400');
-
-  if (origin && corsAllowedOrigins.has(origin)) {
-    res.header('Access-Control-Allow-Origin', origin);
-  } else if (origin && req.method === 'OPTIONS') {
-    return res.sendStatus(403);
-  }
-
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
 
 // ─── PUBLIC LINK CONFIGURATION & COMMUNITY SANDBOX SHIELD ─────────
 interface PublicLinkConfig {
