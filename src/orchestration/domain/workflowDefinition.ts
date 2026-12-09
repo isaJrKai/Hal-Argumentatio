@@ -123,7 +123,7 @@ function collectGraphIssues(
         });
       }
       try {
-        canonicalJson(step.when.value);
+        if (step.when.value !== undefined) canonicalJson(step.when.value);
       } catch {
         issues.push({
           code: 'CONDITION_VALUE_NOT_JSON',
@@ -193,4 +193,59 @@ export function validateWorkflowDefinition(input: unknown): WorkflowDefinition {
     steps: parsed.data.steps as WorkflowStepDefinition[],
     definitionHash,
   };
+}
+
+
+export function evaluateWorkflowCondition(
+  condition: NonNullable<WorkflowStepDefinition['when']>,
+  stepOutputs: Record<string, unknown>
+): boolean {
+  const segments = condition.path.split('.');
+  if (segments.length < 4 || segments[0] !== 'steps' || segments[2] !== 'output') return false;
+
+  let actual: unknown = stepOutputs[segments[1]];
+  if (actual === undefined) return false;
+  for (const segment of segments.slice(3)) {
+    if (!actual || typeof actual !== 'object' || Array.isArray(actual)) return false;
+    if (segment === '__proto__' || segment === 'prototype' || segment === 'constructor') return false;
+    actual = (actual as Record<string, unknown>)[segment];
+    if (actual === undefined) return false;
+  }
+
+  if (condition.operator === 'exists') return actual !== undefined;
+  if (condition.value === undefined) return false;
+
+  let actualCanonical: string;
+  let expectedCanonical: string;
+  try {
+    actualCanonical = canonicalJson(actual);
+    expectedCanonical = canonicalJson(condition.value);
+  } catch {
+    return false;
+  }
+
+  switch (condition.operator) {
+    case 'eq':
+      return actualCanonical === expectedCanonical;
+    case 'neq':
+      return actualCanonical !== expectedCanonical;
+    case 'gt':
+      return typeof actual === 'number' && typeof condition.value === 'number' && actual > condition.value;
+    case 'gte':
+      return typeof actual === 'number' && typeof condition.value === 'number' && actual >= condition.value;
+    case 'lt':
+      return typeof actual === 'number' && typeof condition.value === 'number' && actual < condition.value;
+    case 'lte':
+      return typeof actual === 'number' && typeof condition.value === 'number' && actual <= condition.value;
+    case 'in':
+      return Array.isArray(condition.value) &&
+        condition.value.some((value) => {
+          try { return canonicalJson(value) === actualCanonical; }
+          catch { return false; }
+        });
+    case 'exists':
+      return true;
+    default:
+      return false;
+  }
 }
