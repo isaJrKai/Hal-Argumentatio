@@ -6648,6 +6648,28 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
+  const [workspaceSmsSettings] = await pgDb.select({ smsEnabled: contractors.smsEnabled })
+    .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+  const twilioStatusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+  const twilioInboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+  const smsSenderConfigured = cfg.sms.provider === 'twilio' &&
+    Boolean(cfg.sms.accountSid && cfg.sms.authToken && cfg.sms.virtualNumber);
+  const [verifiedSmsSender] = smsSenderConfigured
+    ? await pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, cfg.sms.virtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, cfg.sms.accountSid)
+      )).limit(1)
+    : [];
+  const smsLiveDispatchSupported = Boolean(
+    cfg.sms.enabled && workspaceSmsSettings?.smsEnabled === true &&
+    smsSenderConfigured && verifiedSmsSender &&
+    twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://')
+  );
+  const smsConfigured = smsSenderConfigured &&
+    twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://');
 
   res.json({
     success: true,
@@ -6678,16 +6700,20 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: false,
-        configured: cfg.sms.enabled,
-        liveDispatchSupported: false,
+        enabled: smsLiveDispatchSupported,
+        configured: smsConfigured,
+        liveDispatchSupported: smsLiveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
         accountSid: cfg.sms.accountSid ? '••••••••' : undefined,
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: cfg.sms.enabled ? 'simulation_only' : 'not_configured'
+        status: smsLiveDispatchSupported ? 'configured_verified' :
+          !smsConfigured ? 'not_configured' :
+          !verifiedSmsSender ? 'sender_verification_required' :
+          workspaceSmsSettings?.smsEnabled !== true ? 'disabled_by_workspace' :
+          'callback_configuration_required'
       },
       calendar: {
         enabled: cfg.calendar.enabled,
