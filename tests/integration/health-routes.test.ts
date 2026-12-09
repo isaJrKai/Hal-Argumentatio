@@ -60,11 +60,12 @@ describe('liveness and readiness routes', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps readiness false and names missing tables without leaking connection details', async () => {
+  it('keeps readiness false without disclosing schema names or connection details', async () => {
     const { app, client } = makeHealthApp('ready', [{ contractors: true, leads: false }]);
     const response = await request(app).get('/api/ready').expect(503);
     expect(response.body.status).toBe('not_ready');
-    expect(response.body.missingTables).toContain('leads');
+    expect(response.body.missingTableCount).toBeGreaterThan(0);
+    expect(JSON.stringify(response.body)).not.toContain('leads');
     expect(response.body).not.toHaveProperty('connectionString');
     expect(client.release).toHaveBeenCalledTimes(1);
   });
