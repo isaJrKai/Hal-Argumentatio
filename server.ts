@@ -5,6 +5,7 @@ import { createApp } from './src/app/createApp';
 import { resolveAllowedOrigins } from './src/app/cors';
 import { registerHealthRoutes } from './src/app/routes/healthRoutes';
 import { setAuthenticatedRequestActor } from './src/app/requestContext';
+import { registerApiErrorHandlers } from './src/app/errors';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -11190,6 +11191,8 @@ app.post('/api/revenue/recommendations/:id/transition', authenticate, async (req
     res.status(500).json({ error: err.message });
   }
 });
+
+registerApiErrorHandlers(app);
 
 // ─── SERVER STARTUP & BACKGROUND WORKERS ───────────────────────────────
 
