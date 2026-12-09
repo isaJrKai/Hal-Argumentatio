@@ -812,6 +812,7 @@ export const capabilityDefinitions = pgTable('capability_definitions', {
   timeoutSeconds: integer('timeout_seconds').default(60).notNull(),
   maxAttempts: integer('max_attempts').default(3).notNull(),
   enabled: boolean('enabled').default(false).notNull(),
+  idempotent: boolean('idempotent').default(false).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -864,6 +865,8 @@ export const workflowSteps = pgTable('workflow_steps', {
   status: text('status').default('queued').notNull(),
   inputJson: jsonb('input_json').default({}).notNull(),
   inputHash: text('input_hash').notNull(),
+  dependsOnKeys: text('depends_on_keys').array().default([]).notNull(),
+  conditionJson: jsonb('condition_json'),
   outputJson: jsonb('output_json'),
   attemptCount: integer('attempt_count').default(0).notNull(),
   maxAttempts: integer('max_attempts').default(3).notNull(),
