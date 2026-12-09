@@ -604,6 +604,23 @@ export async function runWorkflowWorkerTick(
   return result;
 }
 
+async function writeWorkerHeartbeat(
+  pool: Pool,
+  workerId: string,
+  status: 'starting' | 'healthy' | 'degraded' | 'stopping',
+  details: Record<string, unknown> = {}
+): Promise<void> {
+  await pool.query(
+    `INSERT INTO worker_heartbeats (worker_name, worker_id, last_seen_at, details)
+     VALUES ('workflow-orchestration', $1, NOW(), $2::jsonb)
+     ON CONFLICT (worker_name) DO UPDATE
+       SET worker_id = EXCLUDED.worker_id,
+           last_seen_at = EXCLUDED.last_seen_at,
+           details = EXCLUDED.details`,
+    [workerId, JSON.stringify({ status, ...details })],
+  );
+}
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
   return new Promise((resolve) => {
@@ -626,6 +643,11 @@ export async function startWorkflowWorker(
 ): Promise<void> {
   const pollIntervalMs = Math.max(250, Math.min(30_000, options.pollIntervalMs ?? 1_000));
   const workerId = options.workerId || `hal-worker:${process.pid}`;
+  await writeWorkerHeartbeat(pool, workerId, 'starting', {
+    pollIntervalMs,
+    batchSize: options.batchSize ?? 5,
+    externalMessaging: false,
+  });
 
   while (!options.signal?.aborted) {
     try {
@@ -634,10 +656,24 @@ export async function startWorkflowWorker(
         batchSize: options.batchSize,
         leaseSeconds: options.leaseSeconds,
       });
+      await writeWorkerHeartbeat(pool, workerId, 'healthy', {
+        pollIntervalMs,
+        externalMessaging: false,
+        lastTick: result,
+      });
       if (result.claimed > 0 || result.expiredLeases > 0) {
         console.info('[HAL workflow worker] Tick complete.', result);
       }
     } catch (error) {
+      await writeWorkerHeartbeat(pool, workerId, 'degraded', {
+        pollIntervalMs,
+        externalMessaging: false,
+        lastError: error instanceof Error ? error.name : 'UnknownError',
+      }).catch((heartbeatError) => {
+        console.error('[HAL workflow worker] Heartbeat update failed.', {
+          errorName: heartbeatError instanceof Error ? heartbeatError.name : 'UnknownError',
+        });
+      });
       console.error('[HAL workflow worker] Tick failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
         message: error instanceof Error ? error.message.slice(0, 300) : 'Unknown worker error',
@@ -645,4 +681,9 @@ export async function startWorkflowWorker(
     }
     await sleep(pollIntervalMs, options.signal);
   }
+
+  await writeWorkerHeartbeat(pool, workerId, 'stopping', {
+    stoppedAt: new Date().toISOString(),
+    externalMessaging: false,
+  }).catch(() => undefined);
 }
