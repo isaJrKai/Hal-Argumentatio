@@ -7,6 +7,13 @@ services:
     region: frankfurt
     plan: free
     buildCommand: npm install --global bun@1.4.4 && bun install --frozen-lockfile && bun run build
-    startCommand: node dist/server.cjs
+    startCommand: node scripts/start-production.cjs
     healthCheckPath: /api/ready
     autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED
+        value: "true"
+      - key: HAL_WORKFLOW_WORKER_ENABLED
+        value: "true"
