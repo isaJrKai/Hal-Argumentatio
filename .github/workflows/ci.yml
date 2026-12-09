@@ -3,7 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
+      - build/enterprise-orchestration
+  workflow_dispatch:
 
 permissions:
   contents: read
