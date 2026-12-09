@@ -63,6 +63,8 @@ jobs:
         run: bun run inventory:enterprise
       - name: Build production artifacts
         run: bun run build
+      - name: Install the pinned browser test runner without changing manifests or lockfiles
+        run: bun add --no-save @playwright/test@1.55.0
       - name: Install Chromium for browser workflow verification
         run: bunx --bun playwright@1.55.0 install --with-deps chromium
       - name: Run browser-level proposal acceptance workflow
