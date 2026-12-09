@@ -22,7 +22,9 @@
     "db:migrate": "tsx scripts/migrate-postgres.ts",
     "test:db": "vitest run tests/db tests/schema",
     "test:orchestration": "vitest run tests/orchestration",
-    "start:worker": "node dist/orchestration-worker.cjs"
+    "start:worker": "node dist/orchestration-worker.cjs",
+    "test:automation": "vitest run tests/communications",
+    "test:communications": "vitest run tests/communications tests/unit/communications-outbox-worker.test.ts tests/unit/resend-email.test.ts tests/unit/twilio-sms.test.ts tests/unit/whatsapp-webhook.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.15",
