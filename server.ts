@@ -5,6 +5,7 @@ import { createApp } from './src/app/createApp';
 import { resolveAllowedOrigins } from './src/app/cors';
 import { registerHealthRoutes } from './src/app/routes/healthRoutes';
 import { registerSystemRoutes } from './src/app/routes/systemRoutes';
+import { createDefaultPublicLinkConfig, createPublicLinkMiddleware, registerPublicLinkRoutes } from './src/app/publicLinkAccess';
 import { setAuthenticatedRequestActor } from './src/app/requestContext';
 import { registerApiErrorHandlers } from './src/app/errors';
 import { listenHttpServer } from './src/app/httpServer';
@@ -161,153 +162,18 @@ let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
 
 
 // ─── PUBLIC LINK CONFIGURATION & COMMUNITY SANDBOX SHIELD ─────────
-interface PublicLinkConfig {
-  mode: 'safe_sandbox' | 'disabled' | 'open';
-  rateLimitPerMinute: number;
-  aiLimitPerTenMin: number;
-}
-
-const publicLinkConfig: PublicLinkConfig = {
-  mode: 'safe_sandbox', // Operational by default; administrator can switch mode via admin controls
-  rateLimitPerMinute: 60,
-  aiLimitPerTenMin: 5
-};
-
-const publicIpRateMap = new Map<string, { count: number; resetAt: number; aiCount: number; aiResetAt: number }>();
-let lastPublicRateMapPruneAt = 0;
-function prunePublicRateMap(now: number) {
-  if (now - lastPublicRateMapPruneAt < 60_000 && publicIpRateMap.size < 10_000) return;
-  lastPublicRateMapPruneAt = now;
-  pruneBoundedMap(publicIpRateMap, now, record => Math.max(record.resetAt, record.aiResetAt), 10_000);
-}
-
-app.use((req, res, next) => {
-  const host = (req.headers['x-forwarded-host'] || req.headers.host || '') as string;
-  const referer = (req.headers['referer'] || req.headers['referrer'] || '') as string;
-
-  // Critical: Authentication routes, health checks, and server-sent events must always remain accessible
-  if (req.path.startsWith('/api/auth') || req.path === '/api/health' || req.path === '/api/events') {
-    return next();
-  }
-
-  const explicitSharedHost = process.env.PUBLIC_DEMO_HOST || 'ais-pre-yhe6kkyk2vea7llaamk5bi';
-  const isSharedPreview = host.includes(explicitSharedHost);
-  const isRedditReferral = referer.toLowerCase().includes('reddit.com') || referer.toLowerCase().includes('redd.it');
-  const isPublicVisitor = isSharedPreview || isRedditReferral;
-
-  if (isPublicVisitor) {
-    (req as any).isPublicVisitor = true;
-    res.setHeader('X-HAL-Sandbox', 'community-preview');
-
-    // 1. If operator has manually toggled full killswitch to 'disabled'
-    if (publicLinkConfig.mode === 'disabled') {
-      if (req.path.startsWith('/api')) {
-        return res.status(403).json({
-          error: 'Link Deactivated',
-          message: 'This shared public link has been temporarily deactivated by the system owner.'
-        });
-      }
-      return res.status(403).send(`
-        <!DOCTYPE html>
-        <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Link Deactivated - HALBiz</title>
-            <style>
-              body { background-color: #0b0f17; color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-              .card { max-width: 480px; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 32px; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); }
-              .badge { display: inline-block; padding: 4px 12px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 9999px; font-size: 11px; font-family: monospace; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; }
-              h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px 0; color: #ffffff; }
-              p { font-size: 14px; color: #9ca3af; line-height: 1.6; margin: 0; }
-              .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #1f2937; font-size: 11px; color: #6b7280; font-family: monospace; }
-            </style>
-          </head>
-          <body>
-            <div class="card">
-              <div class="badge">Access Restricted</div>
-              <h1>Link Deactivated</h1>
-              <p>This shared public link has been temporarily paused by the administrator.</p>
-              <div class="footer">HALBiz Security Isolation • Error 403 Forbidden</div>
-            </div>
-          </body>
-        </html>
-      `);
-    }
-
-    // 2. In Safe Sandbox Mode: Rate limit to avoid DoS & Gemini Quota Exhaustion
-    if (publicLinkConfig.mode === 'safe_sandbox') {
-      const clientIp = getClientIp(req);
-      prunePublicRateMap(Date.now());
-      const now = Date.now();
-      let record = publicIpRateMap.get(clientIp);
-
-      if (!record || now > record.resetAt) {
-        record = { count: 1, resetAt: now + 60000, aiCount: 0, aiResetAt: now + 600000 };
-        publicIpRateMap.set(clientIp, record);
-      } else {
-        record.count++;
-        if (record.count > publicLinkConfig.rateLimitPerMinute) {
-          return res.status(429).json({
-            error: 'Rate Limit Reached',
-            message: 'Community sandbox rate limit reached (60 req/min). Please pause for 30 seconds.'
-          });
-        }
-      }
-
-      // Specialized check for heavy AI routes (prevent Gemini 10k request burnout)
-      const isAiEndpoint = req.path.includes('/ai/') || req.path.includes('/consensus') || req.path.includes('/hermes-lab') || req.path.includes('/generate');
-      if (isAiEndpoint && req.method === 'POST') {
-        if (now > record.aiResetAt) {
-          record.aiCount = 1;
-          record.aiResetAt = now + 600000;
-        } else {
-          record.aiCount++;
-          if (record.aiCount > publicLinkConfig.aiLimitPerTenMin) {
-            return res.status(429).json({
-              error: 'AI Quota Shield Active',
-              message: 'Community AI generation limit reached for this session (5 calls per 10 minutes). Core dashboards and audit tools remain fully interactive.'
-            });
-          }
-        }
-      }
-
-      // Block destructive actions by public visitors
-      if (req.method === 'DELETE' && (req.path.includes('/contractors') || req.path.includes('/purge') || req.path.includes('/reset'))) {
-        return res.status(403).json({
-          error: 'Restricted in Sandbox Mode',
-          message: 'Destructive deletion operations are restricted for public testers to maintain ledger integrity.'
-        });
-      }
-    }
-  }
-
-  next();
-});
+const publicLinkConfig = createDefaultPublicLinkConfig();
+app.use(createPublicLinkMiddleware(publicLinkConfig));
 
 registerHealthRoutes(app, {
   getDatabaseState: () => applicationDatabaseState,
   getPostgresPool: getApplicationPostgresPool,
 });
 
-// Public Link & Community Sandbox Status & Controls
-app.get('/api/public-link/status', (req, res) => {
-  res.json({
-    mode: publicLinkConfig.mode,
-    rateLimitPerMinute: publicLinkConfig.rateLimitPerMinute,
-    aiLimitPerTenMin: publicLinkConfig.aiLimitPerTenMin,
-    sharedUrl: process.env.APP_URL?.trim() || null,
-    isSafeDemoActive: publicLinkConfig.mode === 'safe_sandbox'
-  });
-});
-
-app.post('/api/public-link/mode', express.json(), authenticate, requireRole('admin'), (req, res) => {
-  const { mode } = req.body;
-  if (mode === 'safe_sandbox' || mode === 'disabled' || mode === 'open') {
-    publicLinkConfig.mode = mode;
-    return res.json({ success: true, mode: publicLinkConfig.mode });
-  }
-  return res.status(400).json({ error: 'Invalid mode. Use safe_sandbox, disabled, or open' });
+registerPublicLinkRoutes(app, publicLinkConfig, {
+  authenticate,
+  requireRole,
+  appUrl: process.env.APP_URL,
 });
 
 // Explicit non-intercepting Service Worker cleanup handler
