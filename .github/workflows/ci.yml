@@ -57,6 +57,10 @@ jobs:
           python -m unittest discover -s services/timesfm -p 'test_*.py'
       - name: Type-check and run automated tests
         run: bun run test:ci
+      - name: Verify PostgreSQL migration and persistence invariants
+        run: bun run test:db
+      - name: Verify typed orchestration policy and workflow definitions
+        run: bun run test:orchestration
       - name: Verify application composition and architecture policy
         run: bun run test:architecture
       - name: Capture source, persistence and provider inventory
