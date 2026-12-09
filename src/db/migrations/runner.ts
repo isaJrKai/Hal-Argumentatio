@@ -4,6 +4,7 @@ import type { SqlMigration } from './20261209_001_orchestration_core';
 import { orchestrationCoreMigration } from './20261209_001_orchestration_core';
 import { internalCommunicationsMigration } from './20261209_002_internal_communications';
 import { externalCommunicationsMigration } from './20261209_003_external_communications';
+import { workflowExecutionSafetyMigration } from './20261209_004_workflow_execution_safety';
 
 export interface MigrationResult {
   applied: Array<{ id: string; checksum: string }>;
@@ -14,6 +15,7 @@ export const DATABASE_MIGRATIONS: readonly SqlMigration[] = [
   orchestrationCoreMigration,
   internalCommunicationsMigration,
   externalCommunicationsMigration,
+  workflowExecutionSafetyMigration,
 ];
 
 const MIGRATION_JOURNAL_SQL = `
