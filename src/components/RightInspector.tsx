@@ -42,7 +42,7 @@ export const RightInspector: React.FC = () => {
         className="xl:hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-40"
       />
 
-      <aside className="fixed inset-y-0 right-0 z-50 w-full sm:w-88 xl:relative xl:w-80 shrink-0 border-l border-border-dim bg-bg-raised flex flex-col h-full select-none text-text-primary transition-all shadow-2xl xl:shadow-none">
+      <aside className="fixed inset-y-0 right-0 z-50 w-full sm:w-88 xl:relative xl:w-80 shrink-0 border-l border-border-dim bg-bg-raised flex flex-col h-full text-text-primary transition-all shadow-2xl xl:shadow-none">
       
       {/* Header Bar */}
       <div className="h-12 px-4 border-b border-border-dim/60 flex items-center justify-between shrink-0 bg-bg-overlay/40">
