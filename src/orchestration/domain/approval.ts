@@ -11,7 +11,7 @@ export type JsonValue =
 
 function canonicalize(value: unknown, stack: WeakSet<object>): string {
   if (value === null) return 'null';
-  if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value) as string;
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) throw new Error('Approval payload contains a non-finite number.');
     return JSON.stringify(value);
@@ -82,7 +82,7 @@ export interface ApprovalSnapshot {
 
 export type ApprovalValidity =
   | { valid: true }
-  | { valid: false; reason: 'NOT_APPROVED' | 'EXPIRED' | 'PAYLOAD_CHANGED' | 'SELF_APPROVAL' };
+  | { valid: false; reason: 'NOT_APPROVED' | 'EXPIRED' | 'PAYLOAD_CHANGED' | 'APPROVER_MISSING' | 'SELF_APPROVAL' };
 
 export function validateApprovalForExecution(
   approval: ApprovalSnapshot,
@@ -99,7 +99,8 @@ export function validateApprovalForExecution(
   if (!approval.payloadHash || approval.payloadHash !== currentPayloadHash) {
     return { valid: false, reason: 'PAYLOAD_CHANGED' };
   }
-  if (approval.decidedBy && approval.decidedBy === approval.requestedBy) {
+  if (!approval.decidedBy) return { valid: false, reason: 'APPROVER_MISSING' };
+  if (approval.decidedBy === approval.requestedBy) {
     return { valid: false, reason: 'SELF_APPROVAL' };
   }
   return { valid: true };
