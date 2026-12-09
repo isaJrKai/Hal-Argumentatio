@@ -75,6 +75,15 @@ export async function applyDatabaseMigrations(
       'SELECT migration_id, checksum FROM app_schema_migrations FOR UPDATE'
     );
     const appliedById = new Map(existing.rows.map((row) => [row.migration_id, row.checksum]));
+    const registeredIds = new Set(migrations.map((migration) => migration.id));
+    const removedFromRegistry = existing.rows
+      .map((row) => row.migration_id)
+      .filter((migrationId) => !registeredIds.has(migrationId));
+    if (removedFromRegistry.length > 0) {
+      throw new Error(
+        `Applied migrations are missing from the source registry: ${removedFromRegistry.join(', ')}. Restore the original migration files; never delete migration history.`
+      );
+    }
 
     for (const migration of migrations) {
       const checksum = checksumMigration(migration);
