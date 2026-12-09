@@ -49,6 +49,15 @@ function hash(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex');
 }
 
+export function isSameIdempotentRequest(
+  storedInputHash: string | null | undefined,
+  requestedInputHash: string
+): boolean {
+  return typeof storedInputHash === 'string' &&
+    /^[a-f0-9]{64}$/.test(storedInputHash) &&
+    storedInputHash === requestedInputHash;
+}
+
 function jsonBody(req: Request): Record<string, unknown> | null {
   return isPlainRecord(req.body) ? req.body : null;
 }
@@ -346,19 +355,38 @@ export function registerOrchestrationRoutes(
     }
     const pool = getPostgresPool();
     if (!pool) return res.status(503).json({ error: 'PostgreSQL is unavailable.' });
+    const commandInput = { workflowId: req.params.workflowId, input: body };
+    const commandHash = hash(commandInput);
 
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      const existing = await client.query<{ id: string; status: string }>(
-        `SELECT id, status FROM workflow_runs
-         WHERE contractor_id = $1 AND idempotency_key = $2
+      const existing = await client.query<{
+        id: string;
+        status: string;
+        input_hash: string | null;
+      }>(
+        `SELECT r.id, r.status, c.input_hash
+         FROM workflow_runs r
+         LEFT JOIN commands c
+           ON c.workflow_run_id = r.id AND c.contractor_id = r.contractor_id
+         WHERE r.contractor_id = $1 AND r.idempotency_key = $2
          LIMIT 1`,
         [actor.contractorId, idempotencyKey]
       );
       if (existing.rows[0]) {
+        if (!isSameIdempotentRequest(existing.rows[0].input_hash, commandHash)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({
+            error: 'This Idempotency-Key was already used with a different workflow or input.',
+            code: 'IDEMPOTENCY_KEY_REUSED',
+          });
+        }
         await client.query('COMMIT');
-        return res.status(200).json({ run: existing.rows[0], idempotentReplay: true });
+        return res.status(200).json({
+          run: { id: existing.rows[0].id, status: existing.rows[0].status },
+          idempotentReplay: true,
+        });
       }
 
       const selected = await client.query<{
@@ -401,8 +429,6 @@ export function registerOrchestrationRoutes(
       const commandId = randomUUID();
       const correlationId = randomUUID();
       const firstCapability = definition.steps[0].capability;
-      const commandInput = { workflowId: row.id, input: body };
-      const commandHash = hash(commandInput);
       await client.query(
         `INSERT INTO workflow_runs (
           id, contractor_id, definition_id, definition_version, trigger_type,
