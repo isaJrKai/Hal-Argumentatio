@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { SqlMigration } from './20261209_001_orchestration_core';
 import { orchestrationCoreMigration } from './20261209_001_orchestration_core';
+import { internalCommunicationsMigration } from './20261209_002_internal_communications';
 
 export interface MigrationResult {
   applied: Array<{ id: string; checksum: string }>;
@@ -10,6 +11,7 @@ export interface MigrationResult {
 
 export const DATABASE_MIGRATIONS: readonly SqlMigration[] = [
   orchestrationCoreMigration,
+  internalCommunicationsMigration,
 ];
 
 const MIGRATION_JOURNAL_SQL = `
