@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
   appendStructuredLedgerEntry,
+  ensureStructuredLedgerGenesis,
   appendStructuredLedgerEntryInTransaction,
   getStructuredLedgerEntries,
   verifyStructuredLedgerIntegrity,
@@ -67,14 +68,18 @@ suite('PostgreSQL global structured ledger', () => {
     }
   }, 20000);
 
-  it('serializes concurrent writes from independent pools into one global chain', async () => {
-    await appendStructuredLedgerEntry({
+  it('seeds one durable genesis record and serializes concurrent independent writers', async () => {
+    expect(await ensureStructuredLedgerGenesis(writerA)).toBe(true);
+    expect(await ensureStructuredLedgerGenesis(writerB)).toBe(false);
+
+    const genesis = await getStructuredLedgerEntries(undefined, 10, writerB);
+    expect(genesis).toHaveLength(1);
+    expect(genesis[0]).toMatchObject({
+      id: 'led_system_genesis_v1',
       contractorId: 'system_genesis',
       eventType: 'genesis_block',
-      entityType: 'system',
-      entityId: 'genesis',
-      actor: 'test',
-    }, writerA);
+      sequenceNumber: 1,
+    });
 
     const writes = Array.from({ length: 24 }, (_, index) =>
       appendStructuredLedgerEntry({
