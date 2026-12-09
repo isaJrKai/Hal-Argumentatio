@@ -301,9 +301,9 @@ async function persistOutcome(
            output_json = $7::jsonb,
            completed_at = CASE WHEN $6 IN ('completed', 'skipped') THEN $8 ELSE completed_at END,
            failed_at = CASE WHEN $6 IN ('failed', 'needs_reconciliation') THEN $8 ELSE failed_at END,
-           error_class = CASE WHEN $9 IS NULL THEN error_class
-             WHEN $9 = 'EXECUTION_FAILED' THEN 'handler_error' ELSE 'policy_or_capability' END,
-           error_code = $9,
+           error_class = CASE WHEN $9::text IS NULL THEN error_class
+             WHEN $9::text = 'EXECUTION_FAILED' THEN 'handler_error' ELSE 'policy_or_capability' END,
+           error_code = $9::text,
            safe_error_message = $10,
            lease_owner = NULL,
            lease_token = NULL,
