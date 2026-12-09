@@ -68,6 +68,8 @@ Liveness and readiness have been extracted to `src/app/routes/healthRoutes.ts`. 
 
 System PostgreSQL/crypto diagnostics have also been extracted to `src/app/routes/systemRoutes.ts` with authentication, pool and cryptography dependencies injected by the composition root. Database and crypto failure responses no longer echo raw connection or provider exception messages.
 
+The HTTP listener is created through `src/app/httpServer.ts`; `src/app/shutdown.ts` provides a bounded SIGTERM/SIGINT drain path that closes the development Vite server and PostgreSQL pool after the HTTP listener has drained. This closes a lifecycle gap, but it does not yet move background job execution out of the web process. The existing conversion-outbox polling interval remains in the root startup path and is explicitly queued for migration to the independent worker in Phase 3.
+
 New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers, original webhook-body capture, exact CORS allow-list behaviour, liveness/readiness state, authenticated system diagnostics and safe API error forwarding. The API error boundary produces structured 404/error responses with request IDs and omits raw exception messages from both responses and logs. An `asyncRoute` adapter is available to route async failures through Express 4's error pipeline; route-by-route adoption remains part of extraction.
 
 ## Deliberately not changed in Phase 0/1
