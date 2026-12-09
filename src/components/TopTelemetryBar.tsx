@@ -1,19 +1,5 @@
 import React from 'react';
-import {
-  Search,
-  Bell,
-  Map,
-  Users,
-  Send,
-  TrendingUp,
-  Cpu,
-  Download,
-  LogOut,
-  Activity,
-  ListTodo,
-  Compass,
-  Bot
-} from 'lucide-react';
+import { Search, Bell, Download, LogOut } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
 
 interface TopTelemetryBarProps {
@@ -58,20 +44,6 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
   onLogout
 }) => {
   const { workspaceConfig, activeCity, supportedCities, setActiveCity, setCity } = useBusinessContext();
-
-  // Top Workspace Tabs (AutoCAD Master Panels)
-  const topNavTabs = [
-    { id: 'overview', label: 'Overview', icon: Activity },
-    { id: 'work-history', label: 'Activity', icon: Activity },
-    { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-    { id: 'leads', label: 'Prospects', icon: Compass },
-    { id: 'board', label: 'Sales Pipeline', icon: Users },
-    { id: 'map', label: 'Maps', icon: Map },
-    { id: 'campaigns', label: 'Outreach & Messages', icon: Send },
-    { id: 'revenue-intelligence', label: 'Financials', icon: TrendingUp },
-    { id: 'hermes-lab', label: 'Business assistant', icon: Cpu },
-    { id: 'chat', label: 'Chat', icon: Bot },
-  ];
 
   return (
     <div className="w-full bg-bg-raised border-b border-border-dim text-text-primary select-none z-30 shrink-0 transition-colors duration-200">
@@ -135,6 +107,21 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
 
         {/* Right Status Cluster */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden lg:block">
+            <label htmlFor="workspace-territory" className="sr-only">Workspace city</label>
+            <select
+              id="workspace-territory"
+              aria-label="Workspace city"
+              value={activeCity}
+              onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
+              className="max-w-[132px] px-2.5 py-2 rounded-md text-xs font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
+            >
+              {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+            </select>
+          </div>
+
           
           {/* Download App Action - Disappears after download */}
           {!isAppInstalled && onInstallClick && (
@@ -236,45 +223,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         </div>
       </div>
 
-      {/* ─── ROW 2: PRIMARY WORKSPACE TABS (DOMAINS) ─── */}
-      <div className="hidden md:flex px-3 sm:px-5 items-center justify-between border-b border-border-dim bg-bg-base transition-colors duration-200">
-        <div id="hal-primary-workspace-tabs" className="flex flex-nowrap items-center gap-1 no-scrollbar py-0.5 min-w-0 overflow-x-auto">
-          {topNavTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
 
-            return (
-              <button
-                key={tab.id}
-                data-tour={'tab-' + tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-sans whitespace-nowrap shrink-0 border-b-2 transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-accent text-accent bg-accent-dim font-bold'
-                    : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border-default font-medium'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-accent' : 'text-text-tertiary'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="hidden md:flex items-center gap-2 pl-4 border-l border-border-dim shrink-0">
-          <label htmlFor="workspace-territory" className="sr-only">Workspace city</label>
-          <select
-            id="workspace-territory"
-            aria-label="Workspace city"
-            value={activeCity}
-            onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
-            className="max-w-[160px] px-2.5 py-2 rounded-md text-xs font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
-          >
-            {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
-              <option key={city} value={city}>{city}</option>
-            ))}
-          </select>
-        </div>
-      </div>
 
 
     </div>
