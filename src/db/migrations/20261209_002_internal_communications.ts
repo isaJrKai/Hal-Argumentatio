@@ -11,7 +11,7 @@ export const internalCommunicationsMigration: SqlMigration = {
         CHECK (thread_type IN ('entity', 'channel', 'direct', 'incident', 'approval')),
       entity_type TEXT,
       entity_id TEXT,
-      title TEXT,
+      title_encrypted TEXT,
       visibility TEXT NOT NULL DEFAULT 'workspace'
         CHECK (visibility IN ('workspace', 'participants', 'restricted')),
       status TEXT NOT NULL DEFAULT 'open'
@@ -62,7 +62,7 @@ export const internalCommunicationsMigration: SqlMigration = {
       author_id TEXT,
       message_type TEXT NOT NULL DEFAULT 'comment'
         CHECK (message_type IN ('comment', 'status', 'decision', 'alert', 'evidence')),
-      body TEXT NOT NULL,
+      body_encrypted TEXT NOT NULL,
       body_format TEXT NOT NULL DEFAULT 'plain'
         CHECK (body_format IN ('plain', 'markdown')),
       reply_to_id TEXT,
@@ -83,8 +83,8 @@ export const internalCommunicationsMigration: SqlMigration = {
       edited_by_type TEXT NOT NULL
         CHECK (edited_by_type IN ('human', 'agent', 'system', 'integration')),
       edited_by_id TEXT,
-      previous_body TEXT NOT NULL,
-      new_body TEXT NOT NULL,
+      previous_body_encrypted TEXT NOT NULL,
+      new_body_encrypted TEXT NOT NULL,
       revision_reason TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -117,8 +117,8 @@ export const internalCommunicationsMigration: SqlMigration = {
       notification_type TEXT NOT NULL,
       priority TEXT NOT NULL DEFAULT 'normal'
         CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
-      title TEXT NOT NULL,
-      body TEXT NOT NULL,
+      title_encrypted TEXT NOT NULL,
+      body_encrypted TEXT NOT NULL,
       entity_type TEXT,
       entity_id TEXT,
       thread_id TEXT,
@@ -144,7 +144,7 @@ export const internalCommunicationsMigration: SqlMigration = {
       source_type TEXT NOT NULL,
       source_id TEXT NOT NULL,
       severity TEXT NOT NULL CHECK (severity IN ('low', 'normal', 'high', 'urgent')),
-      reason TEXT NOT NULL,
+      reason_encrypted TEXT NOT NULL,
       owner_type TEXT CHECK (owner_type IN ('contractor', 'staff', 'agent')),
       owner_id TEXT,
       status TEXT NOT NULL DEFAULT 'open'
@@ -172,7 +172,7 @@ export const internalCommunicationsMigration: SqlMigration = {
       actor_type TEXT NOT NULL
         CHECK (actor_type IN ('human', 'agent', 'system', 'integration')),
       actor_id TEXT,
-      summary TEXT NOT NULL,
+      summary_encrypted TEXT NOT NULL,
       payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
       occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
