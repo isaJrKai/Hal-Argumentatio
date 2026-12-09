@@ -103,6 +103,7 @@ import {
 } from './src/lib/phase5-enterprise';
 import { executeBrainSynchronizedForecast } from './src/lib/brainForecastBridge';
 import { getTimesFmBatchEvaluationWindow, evaluateTimesFmBatchActual } from './src/lib/forecastEvaluation';
+import { registerOrchestrationRoutes } from './src/orchestration/http/routes';
 import {
   verifyLeadGrounding,
   enforceFailClosedOutreachGate,
@@ -9715,6 +9716,11 @@ registerSystemRoutes(app, {
   getPostgresPool: getApplicationPostgresPool,
   encrypt,
   decrypt,
+});
+
+registerOrchestrationRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
 app.get('/api/system/audit-logs', authenticate, async (req, res) => {
