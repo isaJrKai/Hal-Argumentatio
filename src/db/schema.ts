@@ -1052,3 +1052,89 @@ export const internalEscalationEvents = pgTable('internal_escalation_events', {
   payloadJson: jsonb('payload_json').default({}).notNull(),
   occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+
+/** External customer conversations and immutable message content. Never mix these with internal team messages. */
+export const externalConversations = pgTable('external_conversations', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  leadId: text('lead_id'),
+  channel: text('channel').notNull(),
+  provider: text('provider').notNull(),
+  providerConversationReference: text('provider_conversation_reference'),
+  status: text('status').default('open').notNull(),
+  subject: text('subject'),
+  lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalConversationParticipants = pgTable('external_conversation_participants', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  participantType: text('participant_type').notNull(),
+  participantRole: text('participant_role').notNull(),
+  addressHash: text('address_hash').notNull(),
+  addressEncrypted: text('address_encrypted').notNull(),
+  displayName: text('display_name'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalMessages = pgTable('external_messages', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  leadId: text('lead_id'),
+  direction: text('direction').notNull(),
+  channel: text('channel').notNull(),
+  provider: text('provider').notNull(),
+  providerMessageReference: text('provider_message_reference'),
+  contentVersionId: text('content_version_id'),
+  outboxId: text('outbox_id'),
+  consentRecordId: text('consent_record_id'),
+  policyDecisionId: text('policy_decision_id'),
+  approvalId: text('approval_id'),
+  status: text('status').notNull(),
+  correlationId: text('correlation_id').notNull(),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalMessageContentVersions = pgTable('external_message_content_versions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  version: integer('version').notNull(),
+  subjectEncrypted: text('subject_encrypted'),
+  bodyEncrypted: text('body_encrypted').notNull(),
+  contentHash: text('content_hash').notNull(),
+  templateReference: text('template_reference'),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const communicationPolicyDecisions = pgTable('communication_policy_decisions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  commandId: text('command_id'),
+  capabilityId: text('capability_id').notNull(),
+  resourceType: text('resource_type'),
+  resourceId: text('resource_id'),
+  decision: text('decision').notNull(),
+  policyId: text('policy_id').notNull(),
+  policyVersion: integer('policy_version').notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  reasonCode: text('reason_code').notNull(),
+  reason: text('reason').notNull(),
+  actorType: text('actor_type').notNull(),
+  actorId: text('actor_id'),
+  contextJson: jsonb('context_json').default({}).notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+});
