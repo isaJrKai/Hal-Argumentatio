@@ -6662,7 +6662,7 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
       )).limit(1)
     : [];
   const smsLiveDispatchSupported = Boolean(
-    cfg.sms.enabled && workspaceSmsSettings?.smsEnabled === true &&
+    workspaceSmsSettings?.smsEnabled === true &&
     smsSenderConfigured && verifiedSmsSender &&
     twilioStatusCallbackUrl.startsWith('https://') &&
     twilioInboundWebhookUrl.startsWith('https://')
