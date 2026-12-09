@@ -16,6 +16,15 @@ describe('communications compliance integration wiring', () => {
     expect(route).toContain("channel: 'email'");
   });
 
+  it('applies the configured quiet-hours gate to manual email and SMS before provider dispatch', () => {
+    const routeStart = server.indexOf("app.post('/api/outreach/dispatch', authenticate");
+    const routeEnd = server.indexOf("app.post('/api/outreach/communications/consent'", routeStart);
+    const route = server.slice(routeStart, routeEnd);
+    expect(route).toContain("getContractorQuietHoursDecision(communicationsPool, contractorId, 'sms'");
+    expect(route).toContain("getContractorQuietHoursDecision(communicationsPool, contractorId, 'email'");
+    expect(route.match(/COMMUNICATIONS_QUIET_HOURS/g)?.length).toBe(2);
+  });
+
   it('records consent and recipient opt-outs through one authenticated route', () => {
     const start = server.indexOf("app.post('/api/outreach/communications/consent', authenticate");
     const end = server.indexOf('// Twilio inbound webhook', start);
