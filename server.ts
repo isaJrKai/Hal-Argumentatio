@@ -6825,8 +6825,10 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
 
       if (record.provider === 'twilio' && record.channel === 'sms') {
         const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
-        if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber || !statusCallbackUrl.startsWith('https://')) {
-          throw new TwilioConfigurationError('Tenant Twilio sender and HTTPS status callback are not configured.');
+        const inboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+        if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber ||
+            !statusCallbackUrl.startsWith('https://') || !inboundWebhookUrl.startsWith('https://')) {
+          throw new TwilioConfigurationError('Tenant Twilio sender and HTTPS inbound/status callbacks are not configured.');
         }
         const [senderMapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
           eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
