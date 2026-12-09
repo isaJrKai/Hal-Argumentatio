@@ -37,9 +37,10 @@ describe('HTTP server startup and graceful shutdown boundary', () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
-  it('registers and can remove process signal handlers without leaking listeners', () => {
+  it('registers and can remove process signal handlers without leaking listeners', async () => {
     const app = createApp();
     const server = listenHttpServer(app, 0, '127.0.0.1');
+    await once(server, 'listening');
     const beforeTerm = process.listenerCount('SIGTERM');
     const beforeInt = process.listenerCount('SIGINT');
     const dispose = registerGracefulShutdown(server, async () => undefined, 1_000);
@@ -50,6 +51,6 @@ describe('HTTP server startup and graceful shutdown boundary', () => {
     expect(process.listenerCount('SIGTERM')).toBe(beforeTerm);
     expect(process.listenerCount('SIGINT')).toBe(beforeInt);
 
-    return closeHttpServer(server, async () => undefined, 1_000);
+    await closeHttpServer(server, async () => undefined, 1_000);
   });
 });
