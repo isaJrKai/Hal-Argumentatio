@@ -6968,7 +6968,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         recipientHash: smsRecipientHash,
         legacyRecipientHash: legacySmsRecipientHash
       });
-      if (!smsEligibility.allowed) {
+      if (smsEligibility.allowed === false) {
         return res.status(409).json({
           success: false,
           code: 'COMMUNICATIONS_POLICY_BLOCKED',
@@ -7146,7 +7146,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       channel: 'email',
       recipientHash: emailRecipientHash
     });
-    if (!emailEligibility.allowed) {
+    if (emailEligibility.allowed === false) {
       return res.status(409).json({
         success: false,
         code: 'COMMUNICATIONS_POLICY_BLOCKED',
