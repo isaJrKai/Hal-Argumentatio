@@ -87,10 +87,14 @@ export function registerHealthRoutes(app: Express, dependencies: HealthRouteDepe
       const missingTables = REQUIRED_READY_TABLES.filter((table) => checks[table] !== true);
 
       if (missingTables.length > 0) {
+        console.error('[HAL readiness] Required database schema is incomplete.', {
+          missingTableCount: missingTables.length,
+        });
         return res.status(503).json({
           status: 'not_ready',
           database: 'connected',
-          missingTables,
+          error: 'Required application database schema is incomplete.',
+          missingTableCount: missingTables.length,
           timestamp: now().toISOString(),
         });
       }
