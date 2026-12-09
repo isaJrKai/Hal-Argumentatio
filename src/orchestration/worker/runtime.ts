@@ -487,8 +487,14 @@ async function processClaimedStep(
       });
       return 'awaiting_approval';
     }
-    const validity = validateApprovalForExecution(approval, payloadHash);
-    if (!validity.valid) {
+    const validity = validateApprovalForExecution({
+      status: approval.status,
+      payloadHash: approval.payload_hash,
+      expiresAt: approval.expires_at,
+      requestedBy: approval.requested_by,
+      decidedBy: approval.decided_by,
+    }, payloadHash);
+    if (validity.valid === false) {
       const pending = approval.status === 'pending' && new Date(approval.expires_at).getTime() > Date.now();
       await persistOutcome(pool, step, workerId, {
         status: pending ? 'awaiting_approval' : 'failed',
