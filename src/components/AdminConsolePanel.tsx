@@ -7,10 +7,25 @@ type Account = {
   createdAt: string; lastLoginAt: string | null;
 };
 type Overview = { contractors: number; active: number; suspended: number; activeAdministrators: number };
+type AutomationHealth = {
+  outbox?: {
+    queued?: number; retrying?: number; processing?: number; submitted24h?: number;
+    suppressed24h?: number; failed24h?: number; deadLetter?: number;
+    manualReconciliation?: number; oldestQueuedSeconds?: number; stuckProcessing?: number;
+    unsupportedDue?: number;
+  };
+  workers?: Array<{ workerName: string; healthy: boolean; lastSeenAt: string }>;
+  providers?: {
+    resend?: { platformConfigured: boolean };
+    twilioSms?: { platformConfigured: boolean };
+    whatsappOutbound?: { supported: boolean };
+  };
+};
 
 export default function AdminConsolePanel({ token }: { token: string }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [automationHealth, setAutomationHealth] = useState<AutomationHealth | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -20,16 +35,17 @@ export default function AdminConsolePanel({ token }: { token: string }) {
     setLoading(true); setError('');
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const [summaryResponse, directoryResponse] = await Promise.all([
+      const [summaryResponse, directoryResponse, automationResponse] = await Promise.all([
         fetch('/api/admin/overview', { headers, cache: 'no-store' }),
-        fetch(`/api/admin/contractors${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`, { headers, cache: 'no-store' })
+        fetch(`/api/admin/contractors${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`, { headers, cache: 'no-store' }),
+        fetch('/api/admin/automation/health', { headers, cache: 'no-store' })
       ]);
-      if (!summaryResponse.ok || !directoryResponse.ok) {
-        const failed = !summaryResponse.ok ? summaryResponse : directoryResponse;
+      if (!summaryResponse.ok || !directoryResponse.ok || !automationResponse.ok) {
+        const failed = !summaryResponse.ok ? summaryResponse : !directoryResponse.ok ? directoryResponse : automationResponse;
         throw new Error(failed.status === 403 ? 'Administrator access is required.' : 'Unable to load platform administration data.');
       }
-      const [summary, directory] = await Promise.all([summaryResponse.json(), directoryResponse.json()]);
-      setOverview(summary); setAccounts(directory.contractors || []);
+      const [summary, directory, automation] = await Promise.all([summaryResponse.json(), directoryResponse.json(), automationResponse.json()]);
+      setOverview(summary); setAccounts(directory.contractors || []); setAutomationHealth(automation);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load the admin console.');
     } finally { setLoading(false); }
@@ -82,6 +98,44 @@ export default function AdminConsolePanel({ token }: { token: string }) {
         <div className="mt-2 text-2xl font-semibold tabular-nums text-text-primary">{value}</div>
       </div>)}
     </div>
+
+    <section className="rounded-xl border border-border-dim bg-bg-raised p-4 space-y-3" aria-labelledby="automation-health-title">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="automation-health-title" className="text-sm font-semibold text-text-primary">Automation health</h2>
+          <p className="mt-1 text-[11px] text-text-tertiary">Queue state and provider configuration. Submission is not delivery confirmation.</p>
+        </div>
+        <button onClick={() => void load()} disabled={loading} className="rounded-md border border-border-dim px-2.5 py-1.5 text-[11px] text-text-primary hover:bg-bg-subtle disabled:opacity-50">Refresh health</button>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2">
+        {[
+          ['Queued', automationHealth?.outbox?.queued],
+          ['Retrying', automationHealth?.outbox?.retrying],
+          ['Processing', automationHealth?.outbox?.processing],
+          ['Needs review', automationHealth?.outbox?.manualReconciliation],
+          ['Unsupported due', automationHealth?.outbox?.unsupportedDue],
+          ['Stuck processing', automationHealth?.outbox?.stuckProcessing],
+        ].map(([label, value]) => <div key={String(label)} className="rounded-lg border border-border-dim p-3">
+          <div className="text-[10px] uppercase tracking-wide text-text-tertiary">{label}</div>
+          <div className="mt-1 text-xl font-semibold tabular-nums text-text-primary">{typeof value === 'number' ? value : '—'}</div>
+        </div>)}
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-text-secondary">
+        <span>Resend: {automationHealth?.providers?.resend?.platformConfigured ? 'platform configured' : 'not confirmed'}</span>
+        <span>Twilio SMS: {automationHealth?.providers?.twilioSms?.platformConfigured ? 'platform configured' : 'not confirmed'}</span>
+        <span>WhatsApp outbound: unavailable</span>
+      </div>
+      <div className="space-y-1">
+        {(automationHealth?.workers || []).length === 0
+          ? <p className="text-[11px] text-text-tertiary">No communications worker heartbeat recorded yet.</p>
+          : automationHealth?.workers?.map(worker => <div key={worker.workerName} className="flex flex-wrap justify-between gap-2 text-[11px]">
+              <span className="text-text-secondary">{worker.workerName}</span>
+              <span className={worker.healthy ? 'text-emerald-500' : 'text-amber-500'}>
+                {worker.healthy ? 'Healthy' : 'Heartbeat stale'} · {new Date(worker.lastSeenAt).toLocaleString()}
+              </span>
+            </div>)}
+      </div>
+    </section>
 
     <div className="rounded-xl border border-border-dim bg-bg-raised overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-dim p-4">
