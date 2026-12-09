@@ -10,7 +10,7 @@ export interface PublicLinkConfig {
 
 export interface PublicLinkRouteDependencies {
   authenticate: RequestHandler;
-  requireRole: (role: string) => RequestHandler;
+  requireRole: (role: 'admin' | 'user') => RequestHandler;
   appUrl?: string;
 }
 
