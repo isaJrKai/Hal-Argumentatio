@@ -35,8 +35,13 @@ The first implementation pass changes the navigation shell without deleting comp
 - The duplicate HAL Chat / HAL Copilot entries are replaced by one HAL Assistant destination.
 - Existing tab identifiers and panel routing are preserved so deep links and contextual navigation continue to work.
 - A source-level regression test checks the eight primary entries, the More tools group, route coverage and hook placement.
+- The outreach composer now opens on Email, labels WhatsApp as draft-only, and visibly explains that WhatsApp outbound is unavailable.
+- Calendar booking is disabled in the dispatch composer with an explanatory reason because that composer/API does not implement booking.
+- Live SMS is offered only when the backend confirms a workspace-enabled Twilio sender, verified sender ownership and HTTPS callbacks. Email uses the backend's live-provider readiness flag.
+- The AI draft action now reports non-success responses rather than silently doing nothing.
+- A no-op checkbox handler in harvested-lead selection was replaced with a working controlled selection handler.
 
-This is a navigation simplification, not yet the complete visual redesign. The interface still uses the existing shell, top telemetry bar, right inspector and component styling. No file has been deleted.
+This is a navigation and interaction-truthfulness pass, not a navigation simplification, not yet the complete visual redesign. The interface still uses the existing shell, top telemetry bar, right inspector and component styling. No file has been deleted.
 
 Overview remains named Overview rather than Today: the current lead schema does not yet provide the verified next-follow-up scheduling field required to make a due-today queue truthful.
 
