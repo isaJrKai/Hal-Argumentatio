@@ -46,7 +46,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
   const { workspaceConfig, activeCity, supportedCities, setActiveCity, setCity } = useBusinessContext();
 
   return (
-    <div className="w-full bg-bg-raised border-b border-border-dim text-text-primary select-none z-30 shrink-0 transition-colors duration-200">
+    <div className="w-full bg-bg-raised border-b border-border-dim text-text-primary z-30 shrink-0 transition-colors duration-200">
       
       {/* ─── ROW 1: PRIMARY BRAND & GLOBAL SEARCH ─── */}
       <div className="min-h-12 sm:h-13 px-2.5 sm:px-5 flex items-center justify-between border-b border-border-dim gap-2 sm:gap-3">
