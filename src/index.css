@@ -568,3 +568,58 @@ body {
     flex: 0 0 48px;
   }
 }
+
+
+/* HAL restrained workspace theme: clear hierarchy, quiet surfaces, no faux telemetry. */
+:root, .dark-theme {
+  --bg-base: #101714;
+  --bg-raised: #17211c;
+  --bg-overlay: #1d2922;
+  --bg-subtle: #26352d;
+  --border-dim: #2a3930;
+  --border-default: #394b3f;
+  --border-strong: #617565;
+  --text-primary: #edf2ed;
+  --text-secondary: #b0beb3;
+  --text-tertiary: #7f9184;
+  --accent: #8db89a;
+  --accent-dim: rgba(141, 184, 154, 0.12);
+  --accent-mid: rgba(141, 184, 154, 0.22);
+  --accent-contrast: #102017;
+}
+
+.light-theme {
+  --bg-base: #f2f4f0;
+  --bg-raised: #f8f9f6;
+  --bg-overlay: #e9eee8;
+  --bg-subtle: #e2e9e1;
+  --border-dim: #d8e0d6;
+  --border-default: #c6d2c5;
+  --border-strong: #9cac9d;
+  --text-primary: #1d2a21;
+  --text-secondary: #536257;
+  --text-tertiary: #758378;
+  --accent: #426c50;
+  --accent-dim: rgba(66, 108, 80, 0.09);
+  --accent-mid: rgba(66, 108, 80, 0.16);
+  --accent-contrast: #f8faf7;
+}
+
+.hal-intelligence-bar {
+  display: none;
+}
+
+.live-dot {
+  animation: none;
+}
+
+.btn-primary,
+.btn-ghost,
+.btn-danger {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 8px;
+  height: 36px;
+}
