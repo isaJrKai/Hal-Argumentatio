@@ -1184,7 +1184,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-label="Main navigation"
-            className={`fixed inset-y-0 left-0 w-72 max-w-[85vw] z-50 flex flex-col justify-start select-none border-r md:hidden shadow-2xl h-full overflow-hidden hal-mobile-nav-drawer ${sidebarBg}`}
+            className={`fixed inset-y-0 left-0 w-72 max-w-[85vw] z-50 flex flex-col justify-start border-r md:hidden shadow-2xl h-full overflow-hidden hal-mobile-nav-drawer ${sidebarBg}`}
           >
               <div className="flex flex-col flex-1 min-h-0 overflow-hidden hal-mobile-nav-content">
                 {/* Mobile Header Bar with Close Button */}
@@ -1299,7 +1299,7 @@ export default function App() {
       <div className="flex-1 flex flex-row overflow-hidden w-full h-full min-w-0">
         
         {/* FIXED HIGH-DENSITY SIDEBAR NAV */}
-        <aside className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full select-none transition-colors ${sidebarBg}`}>
+        <aside className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full transition-colors ${sidebarBg}`}>
           
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
@@ -1628,7 +1628,7 @@ export default function App() {
       </div>
 
       {/* Quiet status: keep the useful record count; keep implementation details in Settings. */}
-      <footer className="h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-[9.5px] font-mono transition-colors select-none">
+      <footer className="h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-[9.5px] font-mono transition-colors">
         <button
           onClick={() => setActiveTab('leads')}
           className="hover:text-accent hover:underline cursor-pointer"
