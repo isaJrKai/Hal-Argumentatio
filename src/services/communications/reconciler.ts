@@ -40,7 +40,12 @@ export async function reconcileProcessingRows(
     await client.query('COMMIT');
     return { inspected: result.rows.length, markedManual: result.rows.length };
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    // Preserve the original database error even when rollback itself fails.
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // The connection may already be unusable; release it in finally.
+    }
     throw error;
   } finally {
     client.release();
