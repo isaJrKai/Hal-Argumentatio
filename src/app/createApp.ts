@@ -1,9 +1,11 @@
 import express, { type Express } from 'express';
+import { createCorsMiddleware } from './cors';
 import { requestContextMiddleware } from './requestContext';
 
 export interface CreateAppOptions {
   jsonLimit?: string;
   urlencodedLimit?: string;
+  allowedOrigins?: ReadonlySet<string>;
 }
 
 /**
@@ -17,6 +19,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
 
   app.use(requestContextMiddleware);
+  app.use(createCorsMiddleware(options.allowedOrigins || new Set<string>()));
   app.use(express.json({
     limit: options.jsonLimit || '100kb',
     verify: (req, _res, buffer) => {
