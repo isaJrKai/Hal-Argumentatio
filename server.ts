@@ -6661,15 +6661,12 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         eq(twilioPhoneNumberMappings.accountSid, cfg.sms.accountSid)
       )).limit(1)
     : [];
+  const smsCallbacksConfigured = twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://');
   const smsLiveDispatchSupported = Boolean(
     workspaceSmsSettings?.smsEnabled === true &&
-    smsSenderConfigured && verifiedSmsSender &&
-    twilioStatusCallbackUrl.startsWith('https://') &&
-    twilioInboundWebhookUrl.startsWith('https://')
+    smsSenderConfigured && verifiedSmsSender && smsCallbacksConfigured
   );
-  const smsConfigured = smsSenderConfigured &&
-    twilioStatusCallbackUrl.startsWith('https://') &&
-    twilioInboundWebhookUrl.startsWith('https://');
 
   res.json({
     success: true,
@@ -6701,7 +6698,7 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
       },
       sms: {
         enabled: smsLiveDispatchSupported,
-        configured: smsConfigured,
+        configured: smsSenderConfigured,
         liveDispatchSupported: smsLiveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
@@ -6710,7 +6707,8 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         deliveredCount: smsDelivered,
         slaResponseSec: null,
         status: smsLiveDispatchSupported ? 'configured_verified' :
-          !smsConfigured ? 'not_configured' :
+          !smsSenderConfigured ? 'not_configured' :
+          !smsCallbacksConfigured ? 'callback_configuration_required' :
           !verifiedSmsSender ? 'sender_verification_required' :
           workspaceSmsSettings?.smsEnabled !== true ? 'disabled_by_workspace' :
           'callback_configuration_required'
