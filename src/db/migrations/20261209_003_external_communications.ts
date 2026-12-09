@@ -52,6 +52,7 @@ export const externalCommunicationsMigration: SqlMigration = {
       provider TEXT NOT NULL,
       provider_message_reference TEXT,
       content_version_id TEXT,
+      outbox_id TEXT,
       consent_record_id TEXT,
       policy_decision_id TEXT,
       approval_id TEXT,
