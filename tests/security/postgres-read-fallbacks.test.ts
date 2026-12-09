@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const serverSource = readFileSync('server.ts', 'utf8');
+const healthRoutesSource = readFileSync('src/app/routes/healthRoutes.ts', 'utf8');
 
 function routeBetween(startMarker: string, endMarker: string): string {
   const start = serverSource.indexOf(startMarker);
@@ -31,7 +32,8 @@ describe('PostgreSQL-authoritative read failure behavior', () => {
   });
 
   it('includes password-reset storage in application readiness checks', () => {
-    const readinessRoute = routeBetween("app.get('/api/ready'", '// Public Link & Community Sandbox Status & Controls');
-    expect(readinessRoute).toContain("to_regclass('public.password_reset_tokens')");
+    expect(serverSource).toContain('registerHealthRoutes(app,');
+    expect(healthRoutesSource).toContain("'password_reset_tokens'");
+    expect(healthRoutesSource).toContain('to_regclass');
   });
 });
