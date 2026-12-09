@@ -11342,6 +11342,15 @@ async function startServer() {
       const pool = getApplicationPostgresPool();
       await bootstrapPostgresTables(pool);
       if (postgresStructuredLedgerEnabled()) {
+        const legacyCounts = db.getLegacyNonLedgerRecordCounts();
+        const unimportedLegacyCollections = Object.entries(legacyCounts)
+          .filter(([, count]) => count > 0);
+        if (unimportedLegacyCollections.length > 0) {
+          const summary = Object.fromEntries(unimportedLegacyCollections);
+          throw new Error(
+            `Legacy JSON contains business records that have not been reconciled into PostgreSQL: ${JSON.stringify(summary)}. Refusing production startup rather than silently discarding legacy state.`
+          );
+        }
         // Legacy JSON is an optional import source, not a runtime dependency.
         // Fresh/replacement instances may have no local file after cutover.
         const legacyLedger = db.hasLegacyStore()
