@@ -1,6 +1,6 @@
 # HAL Frontend Simplicity Redesign — Scope and Acceptance Standard
 
-Status: queued follow-on workstream. This document captures the frontend identified during the December 9, 2026 repository inspection. It does not authorise destructive component deletion before the dependency map and acceptance tests are complete.
+Status: in progress on `fix/enterprise-automation-orchestration`. The first navigation consolidation is committed; full visual redesign, complete interaction inventory and browser acceptance remain open. No destructive component deletion is authorised before dependency mapping and regression coverage.
 
 ## Product direction
 
@@ -25,6 +25,30 @@ The design follows these rules:
 - The sidebar currently exposes six groups: Core Workspaces, Operating Intelligence, Client & Field Operations, Marketing & Design Studio, Company Knowledge & Tasks, and Settings & Integrations.
 - The mobile drawer repeats the same navigation model.
 - The application already lazy-loads most panels and has a shared ErrorBoundary, TopTelemetryBar and RightInspector.
+
+## Current implementation checkpoint
+
+The first implementation pass changes the navigation shell without deleting component files or discarding existing capabilities:
+
+- Eight primary destinations are now visible: Overview, Leads, Campaigns, Outreach, Landing Pages, Money, Insights and Settings.
+- Specialist and legacy destinations are grouped behind a collapsible More tools section.
+- The duplicate HAL Chat / HAL Copilot entries are replaced by one HAL Assistant destination.
+- Existing tab identifiers and panel routing are preserved so deep links and contextual navigation continue to work.
+- A source-level regression test checks the eight primary entries, the More tools group, route coverage and hook placement.
+
+This is a navigation simplification, not yet the complete visual redesign. The interface still uses the existing shell, top telemetry bar, right inspector and component styling. No file has been deleted.
+
+Overview remains named Overview rather than Today: the current lead schema does not yet provide the verified next-follow-up scheduling field required to make a due-today queue truthful.
+
+## Remaining frontend implementation
+
+1. Rework the shell typography, spacing, panel hierarchy and responsive layout around the existing design tokens.
+2. Inventory every user-visible action, link, form submission, command and menu item; classify it as working, navigation, disabled-with-reason or removable.
+3. Add browser-level coverage for the primary user workflows and representative controls in every retained panel.
+4. Build a genuine Today view only after persisted follow-up scheduling and ownership rules exist.
+5. Consolidate maps, insights, work, outreach and documents one surface at a time while preserving their underlying capabilities.
+6. Remove obsolete code only after import, route, test and workflow references are proven absent.
+7. Run the full verification matrix and confirm the rendered desktop and mobile application before release.
 
 ## Proposed primary navigation
 
