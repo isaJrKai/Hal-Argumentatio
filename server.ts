@@ -6652,13 +6652,15 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
     .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
   const twilioStatusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
   const twilioInboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+  const smsAccountSid = cfg.sms.accountSid || '';
+  const smsVirtualNumber = cfg.sms.virtualNumber || '';
   const smsSenderConfigured = cfg.sms.provider === 'twilio' &&
-    Boolean(cfg.sms.accountSid && cfg.sms.authToken && cfg.sms.virtualNumber);
+    Boolean(smsAccountSid && cfg.sms.authToken && smsVirtualNumber);
   const [verifiedSmsSender] = smsSenderConfigured
     ? await pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
         eq(twilioPhoneNumberMappings.contractorId, contractorId),
-        eq(twilioPhoneNumberMappings.phoneNumber, cfg.sms.virtualNumber),
-        eq(twilioPhoneNumberMappings.accountSid, cfg.sms.accountSid)
+        eq(twilioPhoneNumberMappings.phoneNumber, smsVirtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, smsAccountSid)
       )).limit(1)
     : [];
   const smsCallbacksConfigured = twilioStatusCallbackUrl.startsWith('https://') &&
