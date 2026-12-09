@@ -56,6 +56,19 @@ suite('PostgreSQL checksummed orchestration migrations', () => {
       'commands',
       'approvals',
       'execution_receipts',
+      'internal_threads',
+      'internal_thread_participants',
+      'internal_messages',
+      'internal_message_revisions',
+      'internal_mentions',
+      'internal_notifications',
+      'internal_escalations',
+      'internal_escalation_events',
+      'external_conversations',
+      'external_conversation_participants',
+      'external_messages',
+      'external_message_content_versions',
+      'communication_policy_decisions',
     ]) {
       expect(names.has(name), `missing table ${name}`).toBe(true);
     }
@@ -106,6 +119,26 @@ suite('PostgreSQL checksummed orchestration migrations', () => {
       [broken.id]
     );
     expect(journal.rows).toHaveLength(0);
+  });
+
+
+  it('keeps external message content versions append-only', async () => {
+    await migrationPool.query(
+      `INSERT INTO external_message_content_versions (
+        id, contractor_id, message_id, version, body_encrypted, content_hash, created_by_type
+      ) VALUES ('content-v1', 'tenant-a', 'message-a', 1, 'ciphertext', 'hash-v1', 'human')`
+    );
+    await expect(migrationPool.query(
+      "UPDATE external_message_content_versions SET body_encrypted = 'changed' WHERE id = 'content-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+    await expect(migrationPool.query(
+      "DELETE FROM external_message_content_versions WHERE id = 'content-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+  });
+
+  it('refuses to run after an applied migration has been removed from the registry', async () => {
+    await expect(applyDatabaseMigrations(migrationPool, []))
+      .rejects.toThrow(/missing from the source registry/);
   });
 
   it('enforces tenant-scoped command idempotency without blocking another tenant', async () => {
