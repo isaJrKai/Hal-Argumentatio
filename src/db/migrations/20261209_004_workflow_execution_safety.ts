@@ -65,6 +65,15 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
         RETURN OLD;
       END IF;
 
+      IF OLD.status = 'active' AND NEW.status NOT IN ('active', 'retired') THEN
+        RAISE EXCEPTION 'active workflow definitions cannot return to draft'
+          USING ERRCODE = '55000';
+      END IF;
+      IF OLD.status = 'retired' AND NEW.status <> 'retired' THEN
+        RAISE EXCEPTION 'retired workflow definitions cannot be reactivated'
+          USING ERRCODE = '55000';
+      END IF;
+
       IF OLD.status IN ('active', 'retired') AND (
         NEW.contractor_id IS DISTINCT FROM OLD.contractor_id OR
         NEW.workflow_key IS DISTINCT FROM OLD.workflow_key OR
@@ -86,5 +95,45 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
     CREATE TRIGGER workflow_definitions_immutable
       BEFORE UPDATE OR DELETE ON workflow_definitions
       FOR EACH ROW EXECUTE FUNCTION prevent_active_workflow_definition_mutation();
+
+    CREATE OR REPLACE FUNCTION prevent_enabled_capability_mutation()
+    RETURNS trigger AS $capability_definition$
+    BEGIN
+      IF TG_OP = 'DELETE' THEN
+        IF OLD.enabled THEN
+          RAISE EXCEPTION 'enabled capability definitions are immutable; create a new version'
+            USING ERRCODE = '55000';
+        END IF;
+        RETURN OLD;
+      END IF;
+
+      IF OLD.enabled AND (
+        NEW.contractor_id IS DISTINCT FROM OLD.contractor_id OR
+        NEW.capability_id IS DISTINCT FROM OLD.capability_id OR
+        NEW.version IS DISTINCT FROM OLD.version OR
+        NEW.name IS DISTINCT FROM OLD.name OR
+        NEW.description IS DISTINCT FROM OLD.description OR
+        NEW.risk_level IS DISTINCT FROM OLD.risk_level OR
+        NEW.requires_approval IS DISTINCT FROM OLD.requires_approval OR
+        NEW.handler_name IS DISTINCT FROM OLD.handler_name OR
+        NEW.input_schema_json IS DISTINCT FROM OLD.input_schema_json OR
+        NEW.output_schema_json IS DISTINCT FROM OLD.output_schema_json OR
+        NEW.timeout_seconds IS DISTINCT FROM OLD.timeout_seconds OR
+        NEW.max_attempts IS DISTINCT FROM OLD.max_attempts OR
+        NEW.idempotent IS DISTINCT FROM OLD.idempotent
+      ) THEN
+        RAISE EXCEPTION 'enabled capability definitions are immutable; create a new version'
+          USING ERRCODE = '55000';
+      END IF;
+      RETURN NEW;
+    END;
+    $capability_definition$ LANGUAGE plpgsql;
+
+    DROP TRIGGER IF EXISTS capability_definitions_immutable
+      ON capability_definitions;
+    CREATE TRIGGER capability_definitions_immutable
+      BEFORE UPDATE OR DELETE ON capability_definitions
+      FOR EACH ROW EXECUTE FUNCTION prevent_enabled_capability_mutation();
+
   `,
 };
