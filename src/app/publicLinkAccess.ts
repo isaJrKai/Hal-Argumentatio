@@ -1,6 +1,6 @@
 import type { Express, Request, RequestHandler } from 'express';
-import { getClientIp } from '../../lib/clientIp';
-import { pruneBoundedMap } from '../../lib/boundedMap';
+import { getClientIp } from '../lib/clientIp';
+import { pruneBoundedMap } from '../lib/boundedMap';
 
 export interface PublicLinkConfig {
   mode: 'safe_sandbox' | 'disabled' | 'open';
