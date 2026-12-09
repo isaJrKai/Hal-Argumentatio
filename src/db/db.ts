@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { tmpdir } from 'node:os';
-import { parseLegacyDatabase } from './legacyJsonStore';
+import { assertLegacyJsonModeAllowed, parseLegacyDatabase } from './legacyJsonStore';
 import type { StructuredLedgerEntry } from './structuredLedgerTypes';
 export type { StructuredLedgerEntry } from './structuredLedgerTypes';
 export { parseLegacyDatabase } from './legacyJsonStore';
@@ -421,6 +421,7 @@ class Database {
   }
 
   private init() {
+    assertLegacyJsonModeAllowed();
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
