@@ -80,6 +80,6 @@ jobs:
         run: npx playwright test
       - name: Audit production dependency advisories
         run: npm audit --omit=dev --audit-level=high
-      - name: Report full dependency audit
+      - name: Audit full dependency tree
         if: always()
-        run: npm audit || true
+        run: npm audit --audit-level=high
