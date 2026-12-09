@@ -50,9 +50,11 @@ interface BridgeStatus {
     deliveredCount: number;
     openRate: number | null;
     status: string;
+    liveDispatchSupported?: boolean;
   };
   sms: {
     enabled: boolean;
+    liveDispatchSupported?: boolean;
     virtualNumber: string;
     deliveredCount: number;
     slaResponseSec: number | null;
@@ -70,7 +72,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   const { regionalProfile, activeNiche, workspaceConfig } = useBusinessContext();
   const { showToast } = useToast();
 
-  const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('whatsapp');
+  const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('email');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(leads[0] || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [subject, setSubject] = useState('');
@@ -82,6 +84,23 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   const [bridges, setBridges] = useState<BridgeStatus | null>(null);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [dispatchHistory, setDispatchHistory] = useState<any[]>([]);
+
+  const liveDispatchAvailable = activeChannel === 'email'
+    ? Boolean(bridges?.email.liveDispatchSupported)
+    : activeChannel === 'sms'
+      ? Boolean(bridges?.sms.liveDispatchSupported)
+      : false;
+  const liveDispatchBlockedReason = activeChannel === 'whatsapp'
+    ? 'WhatsApp outbound is not implemented. Drafts and simulations only.'
+    : activeChannel === 'sms'
+      ? 'Live SMS requires a verified Twilio sender, enabled workspace SMS policy and HTTPS callbacks.'
+      : activeChannel === 'calendar'
+        ? 'Calendar booking is not dispatched from this composer.'
+        : 'A verified Resend sender is not configured for this workspace.';
+
+  useEffect(() => {
+    if (dispatchMode === 'live' && !liveDispatchAvailable) setDispatchMode('simulation');
+  }, [activeChannel, dispatchMode, liveDispatchAvailable]);
 
   // Fetch Bridge Status
   const fetchBridges = async () => {
@@ -157,18 +176,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.draft) {
-          if (data.draft.subject) setSubject(data.draft.subject);
-          if (data.draft.body) setMessage(data.draft.body);
-          showToast({
-            title: 'AI Copy Generated',
-            message: `AI draft generated; provider and model are configured at runtime.`,
-            type: 'success'
-          });
-        }
-      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Draft request failed (HTTP ${res.status}).`);
+      if (!data.draft) throw new Error('The drafting service returned no draft.');
+      if (data.draft.subject) setSubject(data.draft.subject);
+      if (data.draft.body) setMessage(data.draft.body);
+      showToast({
+        title: 'AI Copy Generated',
+        message: 'Draft generated. Review it before use; it has not been sent.',
+        type: 'success'
+      });
     } catch (err) {
       showToast({
         title: 'Drafting Error',
@@ -227,9 +244,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       }
 
       showToast({
-        title: data.mode === 'live' ? 'Email submitted to Resend' : 'Simulation recorded',
+        title: data.mode === 'live'
+          ? (activeChannel === 'sms' ? 'SMS submitted to Twilio' : 'Email submitted to Resend')
+          : 'Simulation recorded',
         message: data.mode === 'live'
-          ? `Resend accepted the email request for ${recipient}. Recipient delivery is not yet confirmed.`
+          ? (activeChannel === 'sms'
+            ? `Twilio accepted the SMS request for ${recipient}. Recipient delivery is not yet confirmed.`
+            : `Resend accepted the email request for ${recipient}. Recipient delivery is not yet confirmed.`)
           : `Prepared a ${activeChannel.toUpperCase()} message for ${recipient}. No external message was sent.`,
         type: 'success'
       });
@@ -265,11 +286,11 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <WhatsAppIcon className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">WhatsApp Business</span>
+              <span className="text-xs font-bold text-text-primary">WhatsApp</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
               <span className={bridges?.whatsapp.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.whatsapp.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>Outbound unavailable</span>
             </span>
           </div>
           <div>
@@ -277,7 +298,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               {bridges?.whatsapp.replyRate == null ? '—' : `${bridges.whatsapp.replyRate}%`}
             </div>
             <div className="text-[11px] text-text-secondary mt-0.5">
-              Reply rate unavailable · {bridges?.whatsapp.deliveredCount ?? 0} delivered
+              Outbound unavailable · drafts and simulations only
             </div>
           </div>
         </div>
@@ -289,7 +310,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-sky-500/15 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400">
                 <Mail className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Email Sequences</span>
+              <span className="text-xs font-bold text-text-primary">Email</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
               <span className={bridges?.email.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
@@ -313,11 +334,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <span className="p-1.5 rounded-lg bg-amber-500/15 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400">
                 <Phone className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Twilio SMS / Voice</span>
+              <span className="text-xs font-bold text-text-primary">SMS</span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
               <span className={bridges?.sms.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.sms.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>{bridges?.sms.status === 'configured_verified' ? 'Live ready' :
+                bridges?.sms.status === 'sender_verification_required' ? 'Verify sender' :
+                bridges?.sms.status === 'disabled_by_workspace' ? 'Disabled in settings' :
+                bridges?.sms.status === 'callback_configuration_required' ? 'Callbacks required' :
+                'Not configured'}</span>
             </span>
           </div>
           <div>
@@ -440,7 +465,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                 }`}
               >
                 <WhatsAppIcon className="w-3.5 h-3.5" />
-                <span>WhatsApp</span>
+                <span>WhatsApp draft</span>
               </button>
               <button
                 type="button"
@@ -464,13 +489,12 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               </button>
               <button
                 type="button"
-                onClick={() => setActiveChannel('calendar')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  activeChannel === 'calendar' ? 'bg-purple-600 text-white shadow' : 'text-text-secondary hover:text-text-primary'
-                }`}
+                disabled
+                title="Calendar booking is handled separately and is not available in this dispatch composer."
+                className="px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 text-text-tertiary opacity-50 cursor-not-allowed"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Booking</span>
+                <span>Booking unavailable</span>
               </button>
             </div>
 
@@ -478,13 +502,23 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               type="button"
               disabled={isDrafting}
               onClick={handleAiDraft}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-accent-contrast font-black text-xs transition flex items-center gap-1.5 shadow cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{isDrafting ? 'Drafting...' : 'AI Polish with Gemini'}</span>
             </button>
           </div>
 
+          {activeChannel === 'whatsapp' && (
+            <div role="status" className="rounded-lg border border-border-dim bg-bg-base px-3 py-2 text-xs text-text-secondary">
+              WhatsApp outbound is not implemented. You can prepare a draft or record a simulation; no WhatsApp message will be sent.
+            </div>
+          )}
+          {activeChannel === 'sms' && !liveDispatchAvailable && (
+            <div role="status" className="rounded-lg border border-border-dim bg-bg-base px-3 py-2 text-xs text-text-secondary">
+              Live SMS is unavailable until this workspace has an enabled SMS policy, verified Twilio sender and HTTPS status/inbound callbacks. Simulation remains available.
+            </div>
+          )}
           {/* Active Target Banner */}
           {selectedLead && (
             <div className="p-3 rounded-xl bg-bg-base border border-border-dim flex items-center justify-between text-xs">
@@ -543,23 +577,31 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
             />
             <div className="flex items-center gap-1 rounded-lg border border-border-dim bg-bg-base p-1">
             <button type="button" onClick={() => setDispatchMode('simulation')} className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'simulation' ? 'bg-bg-overlay text-text-primary' : 'text-text-secondary'}`}>Simulation</button>
-            <button type="button" onClick={() => setDispatchMode('live')} disabled={activeChannel !== 'email'} title={activeChannel === 'email' ? 'Send a real email through Resend' : 'Live sending is currently implemented for email only'} className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'live' ? 'bg-amber-500 text-white' : 'text-text-secondary'} disabled:opacity-40 disabled:cursor-not-allowed`}>Live email</button>
+            <button
+              type="button"
+              onClick={() => setDispatchMode('live')}
+              disabled={!liveDispatchAvailable}
+              title={liveDispatchAvailable ? (activeChannel === 'sms' ? 'Submit a consented SMS through the verified Twilio sender' : 'Submit an email through the configured Resend sender') : liveDispatchBlockedReason}
+              className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'live' ? 'bg-amber-500 text-white' : 'text-text-secondary'} disabled:opacity-40 disabled:cursor-not-allowed`}
+            >
+              Live {activeChannel === 'sms' ? 'SMS' : activeChannel === 'email' ? 'email' : 'unavailable'}
+            </button>
           </div>
           <button
             type="button"
-            disabled={isDispatching || (dispatchMode === 'live' && activeChannel !== 'email')}
+            disabled={isDispatching || (dispatchMode === 'live' && !liveDispatchAvailable)}
             onClick={handleDispatch}
             className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-accent-contrast font-black text-xs transition flex items-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
           >
             {isDispatching ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>{dispatchMode === 'live' ? 'Submitting email...' : 'Recording simulation...'}</span>
+                <span>{dispatchMode === 'live' ? (activeChannel === 'sms' ? 'Submitting SMS...' : 'Submitting email...') : 'Recording simulation...'}</span>
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                <span>{dispatchMode === 'live' ? 'Send real email' : 'Record simulated dispatch'}</span>
+                <span>{dispatchMode === 'live' ? (activeChannel === 'sms' ? 'Send real SMS' : 'Send real email') : 'Record simulated dispatch'}</span>
               </>
             )}
           </button>
@@ -602,7 +644,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                 <div className="flex items-center gap-4 text-[11px]">
                   <span className="text-text-secondary font-mono hidden sm:inline">{item.providerId || 'Simulation only'}</span>
                   <span className="text-text-secondary font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' : item.status === 'submitted' ? 'Submitted to provider' : item.status === 'failed' ? 'Failed' : 'Simulation recorded'}
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' :
+                      item.status === 'submitted' ? 'Submitted to provider' :
+                      item.status === 'processing' ? 'Sending' :
+                      item.status === 'queued' ? 'Scheduled' :
+                      item.status === 'retrying' ? 'Retry scheduled' :
+                      item.status === 'suppressed' ? 'Not sent: consent/policy' :
+                      item.status === 'failed' ? 'Failed' :
+                      item.status === 'dead_letter' ? 'Needs support review' :
+                      item.status === 'requires_manual_reconciliation' || item.status === 'unknown' ? 'Delivery status needs review' :
+                      'Simulation recorded'}
                   </span>
                   <span className="text-text-tertiary font-mono text-[10px]">
                     {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

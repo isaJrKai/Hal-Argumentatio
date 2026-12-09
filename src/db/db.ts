@@ -3,7 +3,7 @@ import path from 'path';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { tmpdir } from 'node:os';
-import { parseLegacyDatabase } from './legacyJsonStore';
+import { assertLegacyJsonModeAllowed, parseLegacyDatabase } from './legacyJsonStore';
 import type { StructuredLedgerEntry } from './structuredLedgerTypes';
 export type { StructuredLedgerEntry } from './structuredLedgerTypes';
 export { parseLegacyDatabase } from './legacyJsonStore';
@@ -391,6 +391,41 @@ class Database {
     return this.legacyStorePresent;
   }
 
+  /**
+   * Exposes aggregate counts only so production cutover can fail closed when
+   * an un-migrated legacy business collection is present. Values are never
+   * returned to HTTP clients and no personal data is included in logs.
+   */
+  public getLegacyNonLedgerRecordCounts(): Record<string, number> {
+    return {
+      contractors: this.data.contractors.length,
+      sessions: this.data.sessions.length,
+      passwordResets: this.data.passwordResets.length,
+      leads: this.data.leads.length,
+      leadEvents: this.data.leadEvents.length,
+      campaigns: this.data.campaigns.length,
+      performanceSnapshots: this.data.performanceSnapshots.length,
+      revenues: this.data.revenues.length,
+      forecasts: this.data.forecasts.length,
+      predictionOutcomes: this.data.predictionOutcomes.length,
+      learningInsights: this.data.learningInsights.length,
+      recommendations: this.data.recommendations.length,
+      lessons: this.data.lessons.length,
+      outcomeRecords: this.data.outcomeRecords.length,
+      apiKeys: this.data.apiKeys.length,
+      notifications: this.data.notifications.length,
+      auditLogs: this.data.systemAuditLogs.length,
+      schedulerJobs: this.data.schedulerJobs.length,
+      missions: this.data.missions.length,
+      chatMessages: (this.data.chatMessages || []).length,
+      winLossRecords: (this.data.winLossRecords || []).length,
+      outreachSequences: (this.data.outreachSequences || []).length,
+      clientProjects: (this.data.clientProjects || []).length,
+      connectorCredentials: Object.values(this.data.connectorCredentials || {})
+        .reduce((total, credentials) => total + Object.keys(credentials || {}).length, 0),
+    };
+  }
+
   private data: DBStructure = {
     contractors: [],
     sessions: [],
@@ -421,12 +456,15 @@ class Database {
   }
 
   private init() {
+    assertLegacyJsonModeAllowed();
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
 
     this.legacyStorePresent = fs.existsSync(DB_FILE);
-    const postgresLedgerMode = process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
+    const postgresLedgerMode = process.env.NODE_ENV === 'production' ||
+      process.env.APP_ENV === 'production' ||
+      process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
 
     if (this.legacyStorePresent) {
       try {

@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, doublePrecision, boolean, jsonb, bigint } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, doublePrecision, boolean, jsonb, bigint, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const contractors = pgTable('contractors', {
   id: text('id').primaryKey(),
@@ -16,6 +16,13 @@ export const contractors = pgTable('contractors', {
   passwordHash: text('password_hash').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   lastLoginAt: timestamp('last_login_at'),
+  timezone: text('timezone').default('UTC').notNull(),
+  quietHoursStart: text('quiet_hours_start').default('20:00').notNull(),
+  quietHoursEnd: text('quiet_hours_end').default('08:00').notNull(),
+  allowSundaySends: boolean('allow_sunday_sends').default(false).notNull(),
+  emailEnabled: boolean('email_enabled').default(true).notNull(),
+  smsEnabled: boolean('sms_enabled').default(false).notNull(),
+  whatsappEnabled: boolean('whatsapp_enabled').default(false).notNull(),
 });
 
 /** Hashed JWT revocations. Raw bearer tokens are never persisted. */
@@ -449,27 +456,41 @@ export const communicationsOutbox = pgTable('communications_outbox', {
   recipientEncrypted: text('recipient_encrypted').notNull(),
   subjectEncrypted: text('subject_encrypted'),
   bodyEncrypted: text('body_encrypted').notNull(),
+  recipientHash: text('recipient_hash'),
   status: text('status').default('queued').notNull(),
   providerMessageId: text('provider_message_id').unique(),
-  idempotencyKey: text('idempotency_key').notNull().unique(),
+  idempotencyKey: text('idempotency_key').notNull(),
   attempts: integer('attempts').default(0).notNull(),
   nextAttemptAt: timestamp('next_attempt_at'),
   lastAttemptAt: timestamp('last_attempt_at'),
+  processingStartedAt: timestamp('processing_started_at'),
   submittedAt: timestamp('submitted_at'),
   deliveredAt: timestamp('delivered_at'),
   bouncedAt: timestamp('bounced_at'),
   errorCode: text('error_code'),
   errorMessage: text('error_message'),
+  suppressedAt: timestamp('suppressed_at'),
+  suppressionReason: text('suppression_reason'),
+  requiresReconciliationAt: timestamp('requires_reconciliation_at'),
+  lockedBy: text('locked_by'),
+  lastErrorCode: text('last_error_code'),
+  lastErrorClass: text('last_error_class'),
+  lastErrorMessageSafe: text('last_error_message_safe'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  tenantIdempotency: uniqueIndex('communications_outbox_tenant_idempotency_idx')
+    .on(table.contractorId, table.idempotencyKey),
+}));
 
 export const communicationsOptOuts = pgTable('communications_opt_outs', {
   id: text('id').primaryKey(),
   contractorId: text('contractor_id').notNull(),
   channel: text('channel').notNull(),
-  phoneHash: text('phone_hash').notNull(),
-  phoneEncrypted: text('phone_encrypted').notNull(),
+  phoneHash: text('phone_hash'),
+  recipientHash: text('recipient_hash'),
+  phoneEncrypted: text('phone_encrypted'),
+  recipientEncrypted: text('recipient_encrypted'),
   source: text('source').notNull(),
   optedOutAt: timestamp('opted_out_at').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -786,4 +807,367 @@ export const workEvents = pgTable('work_events', {
   payload: jsonb('payload'),
   occurredAt: timestamp('occurred_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+/** Worker liveness is operational state, never a substitute for queue health. */
+export const workerHeartbeats = pgTable('worker_heartbeats', {
+  workerName: text('worker_name').primaryKey(),
+  workerId: text('worker_id').notNull(),
+  lastSeenAt: timestamp('last_seen_at').notNull(),
+  details: jsonb('details').default({}).notNull(),
+});
+
+
+/**
+ * Additive orchestration kernel. Existing work_tasks/work_events remain the
+ * authoritative task ledger; these tables coordinate versioned runs and
+ * produce execution receipts without creating a second task model.
+ *
+ * Database-level constraints and partial indexes are installed by the
+ * checksummed migration in src/db/migrations/20261209_001_orchestration_core.ts.
+ */
+export const capabilityDefinitions = pgTable('capability_definitions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id'),
+  capabilityId: text('capability_id').notNull(),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull(),
+  riskLevel: text('risk_level').notNull(),
+  requiresApproval: boolean('requires_approval').default(false).notNull(),
+  handlerName: text('handler_name').notNull(),
+  inputSchemaJson: jsonb('input_schema_json').default({}).notNull(),
+  outputSchemaJson: jsonb('output_schema_json').default({}).notNull(),
+  timeoutSeconds: integer('timeout_seconds').default(60).notNull(),
+  maxAttempts: integer('max_attempts').default(3).notNull(),
+  enabled: boolean('enabled').default(false).notNull(),
+  idempotent: boolean('idempotent').default(false).notNull(),
+  frozen: boolean('frozen').default(false).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const workflowDefinitions = pgTable('workflow_definitions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id'),
+  workflowKey: text('workflow_key').notNull(),
+  version: integer('version').notNull(),
+  name: text('name').notNull(),
+  description: text('description'),
+  status: text('status').default('draft').notNull(),
+  definitionJson: jsonb('definition_json').notNull(),
+  definitionHash: text('definition_hash').notNull(),
+  createdBy: text('created_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  activatedAt: timestamp('activated_at', { withTimezone: true }),
+});
+
+export const workflowRuns = pgTable('workflow_runs', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  definitionId: text('definition_id').notNull(),
+  definitionVersion: integer('definition_version').notNull(),
+  triggerType: text('trigger_type').notNull(),
+  triggerId: text('trigger_id'),
+  correlationId: text('correlation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  status: text('status').default('queued').notNull(),
+  inputJson: jsonb('input_json').default({}).notNull(),
+  contextJson: jsonb('context_json').default({}).notNull(),
+  currentStepKey: text('current_step_key'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+  errorCode: text('error_code'),
+  safeErrorMessage: text('safe_error_message'),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const workflowSteps = pgTable('workflow_steps', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  workflowRunId: text('workflow_run_id').notNull(),
+  stepKey: text('step_key').notNull(),
+  capabilityId: text('capability_id').notNull(),
+  status: text('status').default('queued').notNull(),
+  inputJson: jsonb('input_json').default({}).notNull(),
+  inputHash: text('input_hash').notNull(),
+  dependsOnKeys: text('depends_on_keys').array().default([]).notNull(),
+  conditionJson: jsonb('condition_json'),
+  outputJson: jsonb('output_json'),
+  attemptCount: integer('attempt_count').default(0).notNull(),
+  maxAttempts: integer('max_attempts').default(3).notNull(),
+  availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
+  leaseOwner: text('lease_owner'),
+  leaseToken: text('lease_token'),
+  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  errorClass: text('error_class'),
+  errorCode: text('error_code'),
+  safeErrorMessage: text('safe_error_message'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const commands = pgTable('commands', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  capabilityId: text('capability_id').notNull(),
+  requestedByType: text('requested_by_type').notNull(),
+  requestedById: text('requested_by_id'),
+  source: text('source').notNull(),
+  correlationId: text('correlation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  inputJson: jsonb('input_json').notNull(),
+  inputHash: text('input_hash').notNull(),
+  policyStatus: text('policy_status').notNull(),
+  status: text('status').default('accepted').notNull(),
+  workflowRunId: text('workflow_run_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  rejectedAt: timestamp('rejected_at', { withTimezone: true }),
+});
+
+export const approvals = pgTable('approvals', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  commandId: text('command_id').notNull(),
+  workflowStepId: text('workflow_step_id'),
+  policyId: text('policy_id').notNull(),
+  policyVersion: integer('policy_version').default(1).notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  status: text('status').default('pending').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  decidedBy: text('decided_by'),
+  decisionReason: text('decision_reason'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).defaultNow().notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+});
+
+export const executionReceipts = pgTable('execution_receipts', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  workflowRunId: text('workflow_run_id').notNull(),
+  workflowStepId: text('workflow_step_id').notNull(),
+  attempt: integer('attempt').notNull(),
+  executorType: text('executor_type').notNull(),
+  executorId: text('executor_id'),
+  capabilityId: text('capability_id').notNull(),
+  status: text('status').notNull(),
+  inputHash: text('input_hash').notNull(),
+  outputHash: text('output_hash'),
+  providerReference: text('provider_reference'),
+  evidenceJson: jsonb('evidence_json').default({}).notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }).notNull(),
+  durationMs: integer('duration_ms'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+
+/** Tenant-scoped internal collaboration. External customer messages use a separate domain. */
+export const internalThreads = pgTable('internal_threads', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadType: text('thread_type').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  titleEncrypted: text('title_encrypted'),
+  visibility: text('visibility').default('workspace').notNull(),
+  status: text('status').default('open').notNull(),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalThreadParticipants = pgTable('internal_thread_participants', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadId: text('thread_id').notNull(),
+  principalType: text('principal_type').notNull(),
+  principalId: text('principal_id').notNull(),
+  participantRole: text('participant_role').default('participant').notNull(),
+  lastReadMessageId: text('last_read_message_id'),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }),
+  mutedUntil: timestamp('muted_until', { withTimezone: true }),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMessages = pgTable('internal_messages', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadId: text('thread_id').notNull(),
+  authorType: text('author_type').notNull(),
+  authorId: text('author_id'),
+  messageType: text('message_type').default('comment').notNull(),
+  bodyEncrypted: text('body_encrypted').notNull(),
+  bodyFormat: text('body_format').default('plain').notNull(),
+  replyToId: text('reply_to_id'),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMessageRevisions = pgTable('internal_message_revisions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  editedByType: text('edited_by_type').notNull(),
+  editedById: text('edited_by_id'),
+  previousBodyEncrypted: text('previous_body_encrypted').notNull(),
+  newBodyEncrypted: text('new_body_encrypted').notNull(),
+  revisionReason: text('revision_reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMentions = pgTable('internal_mentions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  mentionedPrincipalType: text('mentioned_principal_type').notNull(),
+  mentionedPrincipalId: text('mentioned_principal_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+});
+
+export const internalNotifications = pgTable('internal_notifications', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  recipientType: text('recipient_type').notNull(),
+  recipientId: text('recipient_id').notNull(),
+  notificationType: text('notification_type').notNull(),
+  priority: text('priority').default('normal').notNull(),
+  titleEncrypted: text('title_encrypted').notNull(),
+  bodyEncrypted: text('body_encrypted').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  threadId: text('thread_id'),
+  deduplicationKey: text('deduplication_key').notNull(),
+  status: text('status').default('queued').notNull(),
+  availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalEscalations = pgTable('internal_escalations', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  sourceType: text('source_type').notNull(),
+  sourceId: text('source_id').notNull(),
+  severity: text('severity').notNull(),
+  reasonEncrypted: text('reason_encrypted').notNull(),
+  ownerType: text('owner_type'),
+  ownerId: text('owner_id'),
+  status: text('status').default('open').notNull(),
+  dueAt: timestamp('due_at', { withTimezone: true }),
+  acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalEscalationEvents = pgTable('internal_escalation_events', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  escalationId: text('escalation_id').notNull(),
+  eventType: text('event_type').notNull(),
+  actorType: text('actor_type').notNull(),
+  actorId: text('actor_id'),
+  summaryEncrypted: text('summary_encrypted').notNull(),
+  payloadJson: jsonb('payload_json').default({}).notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+
+/** External customer conversations and immutable message content. Never mix these with internal team messages. */
+export const externalConversations = pgTable('external_conversations', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  leadId: text('lead_id'),
+  channel: text('channel').notNull(),
+  provider: text('provider').notNull(),
+  providerConversationReference: text('provider_conversation_reference'),
+  status: text('status').default('open').notNull(),
+  subjectEncrypted: text('subject_encrypted'),
+  lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalConversationParticipants = pgTable('external_conversation_participants', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  participantType: text('participant_type').notNull(),
+  participantRole: text('participant_role').notNull(),
+  addressHash: text('address_hash').notNull(),
+  addressEncrypted: text('address_encrypted').notNull(),
+  displayName: text('display_name'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalMessages = pgTable('external_messages', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  leadId: text('lead_id'),
+  direction: text('direction').notNull(),
+  channel: text('channel').notNull(),
+  provider: text('provider').notNull(),
+  providerMessageReference: text('provider_message_reference'),
+  contentVersionId: text('content_version_id'),
+  outboxId: text('outbox_id'),
+  consentRecordId: text('consent_record_id'),
+  policyDecisionId: text('policy_decision_id'),
+  approvalId: text('approval_id'),
+  status: text('status').notNull(),
+  correlationId: text('correlation_id').notNull(),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  submittedAt: timestamp('submitted_at', { withTimezone: true }),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const externalMessageContentVersions = pgTable('external_message_content_versions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  version: integer('version').notNull(),
+  subjectEncrypted: text('subject_encrypted'),
+  bodyEncrypted: text('body_encrypted').notNull(),
+  contentHash: text('content_hash').notNull(),
+  templateReference: text('template_reference'),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const communicationPolicyDecisions = pgTable('communication_policy_decisions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  commandId: text('command_id'),
+  capabilityId: text('capability_id').notNull(),
+  resourceType: text('resource_type'),
+  resourceId: text('resource_id'),
+  decision: text('decision').notNull(),
+  policyId: text('policy_id').notNull(),
+  policyVersion: integer('policy_version').notNull(),
+  payloadHash: text('payload_hash').notNull(),
+  reasonCode: text('reason_code').notNull(),
+  reasonEncrypted: text('reason_encrypted').notNull(),
+  actorType: text('actor_type').notNull(),
+  actorId: text('actor_id'),
+  contextJson: jsonb('context_json').default({}).notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
 });

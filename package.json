@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
-    "start": "node dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && esbuild scripts/run-orchestration-worker.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/orchestration-worker.cjs",
+    "start": "node scripts/start-production.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "vitest run",
@@ -14,8 +14,17 @@
     "test:integration": "vitest run tests/integration",
     "test:security": "vitest run tests/security",
     "test:api": "vitest run tests/api",
-    "test:ci": "tsc --noEmit && vitest run",
-    "provision:buyer-demo": "tsx scripts/provision-buyer-demo.ts"
+    "test:ci": "bun run lint && bun run test",
+    "provision:buyer-demo": "tsx scripts/provision-buyer-demo.ts",
+    "inventory:enterprise": "tsx scripts/enterprise-inventory.ts",
+    "test:architecture": "vitest run tests/integration/app-composition.test.ts tests/integration/app-cors.test.ts tests/integration/api-error-boundary.test.ts tests/integration/health-routes.test.ts tests/integration/system-routes.test.ts tests/integration/server-lifecycle.test.ts tests/integration/public-link-access.test.ts tests/security/package-manager-policy.test.ts tests/db/legacy-json-production-guard.test.ts",
+    "test:enterprise": "bun run lint && bun run test && bun run test:db && bun run test:orchestration && bun run inventory:enterprise && bun run build",
+    "db:migrate": "tsx scripts/migrate-postgres.ts",
+    "test:db": "vitest run tests/db tests/schema",
+    "test:orchestration": "vitest run tests/orchestration",
+    "start:worker": "node dist/orchestration-worker.cjs",
+    "test:automation": "vitest run tests/communications",
+    "test:communications": "vitest run tests/communications tests/unit/communications-outbox-worker.test.ts tests/unit/resend-email.test.ts tests/unit/twilio-sms.test.ts tests/unit/whatsapp-webhook.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.15",
@@ -64,7 +73,9 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
-    }
+    },
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.1"
   },
   "packageManager": "bun@1.4.4"
 }

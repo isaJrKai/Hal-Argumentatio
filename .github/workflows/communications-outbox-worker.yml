@@ -1,8 +1,8 @@
 name: Communications Outbox Worker
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
+  # Scheduled delivery is intentionally disabled until the service has an
+  # owner-provisioned worker secret and controlled recipient acceptance.
   workflow_dispatch:
 
 permissions:

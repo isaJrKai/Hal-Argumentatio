@@ -1,6 +1,15 @@
 import { testPostgresConnection, bootstrapPostgresTables } from './src/db/postgres';
 import { migrateExistingLeadPii } from './src/db/leadPiiMigration';
 import express from 'express';
+import { createApp } from './src/app/createApp';
+import { resolveAllowedOrigins } from './src/app/cors';
+import { registerHealthRoutes } from './src/app/routes/healthRoutes';
+import { registerSystemRoutes } from './src/app/routes/systemRoutes';
+import { createDefaultPublicLinkConfig, createPublicLinkMiddleware, registerPublicLinkRoutes } from './src/app/publicLinkAccess';
+import { setAuthenticatedRequestActor } from './src/app/requestContext';
+import { registerApiErrorHandlers } from './src/app/errors';
+import { listenHttpServer } from './src/app/httpServer';
+import { registerGracefulShutdown } from './src/app/shutdown';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -9,8 +18,13 @@ import { execSync } from 'child_process';
 import { sendResendEmail, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
 import { verifySvixWebhookSignature } from './src/lib/resendWebhook';
 import { runCommunicationsOutboxWorker } from './src/services/communications/outboxWorker';
+import { classifyProviderError } from './src/services/communications/providerErrors';
+import { assertCanSend } from './src/services/communications/consentGate';
+import { hashRecipient, legacyPhoneHash } from './src/services/communications/recipientHash';
+import { getContractorQuietHoursDecision } from './src/services/communications/quietHours';
+import { reconcileProcessingRows } from './src/services/communications/reconciler';
 import { verifyMetaWebhookSignature, isMetaPhoneNumberId } from './src/lib/whatsappWebhook';
-import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError, TwilioRequestError } from './src/services/communications/twilioSms';
+import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError } from './src/services/communications/twilioSms';
 import { 
   db, 
   encrypt, 
@@ -24,7 +38,7 @@ import {
   Recommendation
 } from './src/db/db';
 import { db as pgDb, createPool as getApplicationPostgresPool } from './src/db/index.ts';
-import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
+import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, workerHeartbeats, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
 import { eq, inArray, desc, and, or, like, sql, gte, lte, gt, isNull } from 'drizzle-orm';
 import { 
   generateLearningFromOutcome, 
@@ -38,8 +52,8 @@ import { searchTerritoryBusinesses } from './src/services/territorySearch';
 import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
-import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
-import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
+import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
+import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
 import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
@@ -94,6 +108,7 @@ import {
 } from './src/lib/phase5-enterprise';
 import { executeBrainSynchronizedForecast } from './src/lib/brainForecastBridge';
 import { getTimesFmBatchEvaluationWindow, evaluateTimesFmBatchActual } from './src/lib/forecastEvaluation';
+import { registerOrchestrationRoutes } from './src/orchestration/http/routes';
 import {
   verifyLeadGrounding,
   enforceFailClosedOutreachGate,
@@ -110,7 +125,7 @@ import {
 
 
 type StructuredLedgerInput = Parameters<typeof db.recordLedgerEntry>[0];
-const postgresStructuredLedgerEnabled = () => process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
+const postgresStructuredLedgerEnabled = () => process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production' || process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
 
 async function recordStructuredLedgerEntry(input: StructuredLedgerInput) {
   return postgresStructuredLedgerEnabled()
@@ -142,269 +157,29 @@ async function checkStructuredLedgerIntegrity(contractorId?: string) {
 import dotenv from 'dotenv';
 dotenv.config();
 
-const app = express();
+const corsAllowedOrigins = resolveAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '');
+if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
+  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to exact HTTPS origins.');
+}
+const app = createApp({ allowedOrigins: corsAllowedOrigins });
 const PORT = 3000;
 let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
 
-app.use(express.json({
-  verify: (req, _res, buffer) => {
-    (req as any).rawBody = Buffer.from(buffer);
-  }
-}));
-app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-
-
-// Allow browser origins explicitly; same-origin requests do not require CORS.
-const configuredCorsOrigins = (process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '')
-  .split(',')
-  .map(value => value.trim())
-  .filter(Boolean);
-const corsAllowedOrigins = new Set(
-  configuredCorsOrigins
-    .map(value => {
-      try {
-        const parsed = new URL(value);
-        if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-          console.warn(`[CORS] Ignoring non-HTTPS browser origin: ${parsed.origin}`);
-          return '';
-        }
-        return parsed.origin;
-      } catch {
-        console.warn('[CORS] Ignoring invalid CORS_ALLOWED_ORIGINS entry.');
-        return '';
-      }
-    })
-    .filter(Boolean)
-);
-if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
-  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to a comma-separated list of exact HTTPS origins.');
-}
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  res.header('Vary', 'Origin');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Active-AI, Cache-Control, X-HAL-MCP-Secret');
-  res.header('Access-Control-Max-Age', '86400');
-
-  if (origin && corsAllowedOrigins.has(origin)) {
-    res.header('Access-Control-Allow-Origin', origin);
-  } else if (origin && req.method === 'OPTIONS') {
-    return res.sendStatus(403);
-  }
-
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
 
 // ─── PUBLIC LINK CONFIGURATION & COMMUNITY SANDBOX SHIELD ─────────
-interface PublicLinkConfig {
-  mode: 'safe_sandbox' | 'disabled' | 'open';
-  rateLimitPerMinute: number;
-  aiLimitPerTenMin: number;
-}
+const publicLinkConfig = createDefaultPublicLinkConfig();
+app.use(createPublicLinkMiddleware(publicLinkConfig));
 
-const publicLinkConfig: PublicLinkConfig = {
-  mode: 'safe_sandbox', // Operational by default; administrator can switch mode via admin controls
-  rateLimitPerMinute: 60,
-  aiLimitPerTenMin: 5
-};
-
-const publicIpRateMap = new Map<string, { count: number; resetAt: number; aiCount: number; aiResetAt: number }>();
-let lastPublicRateMapPruneAt = 0;
-function prunePublicRateMap(now: number) {
-  if (now - lastPublicRateMapPruneAt < 60_000 && publicIpRateMap.size < 10_000) return;
-  lastPublicRateMapPruneAt = now;
-  pruneBoundedMap(publicIpRateMap, now, record => Math.max(record.resetAt, record.aiResetAt), 10_000);
-}
-
-app.use((req, res, next) => {
-  const host = (req.headers['x-forwarded-host'] || req.headers.host || '') as string;
-  const referer = (req.headers['referer'] || req.headers['referrer'] || '') as string;
-
-  // Critical: Authentication routes, health checks, and server-sent events must always remain accessible
-  if (req.path.startsWith('/api/auth') || req.path === '/api/health' || req.path === '/api/events') {
-    return next();
-  }
-
-  const explicitSharedHost = process.env.PUBLIC_DEMO_HOST || 'ais-pre-yhe6kkyk2vea7llaamk5bi';
-  const isSharedPreview = host.includes(explicitSharedHost);
-  const isRedditReferral = referer.toLowerCase().includes('reddit.com') || referer.toLowerCase().includes('redd.it');
-  const isPublicVisitor = isSharedPreview || isRedditReferral;
-
-  if (isPublicVisitor) {
-    (req as any).isPublicVisitor = true;
-    res.setHeader('X-HAL-Sandbox', 'community-preview');
-
-    // 1. If operator has manually toggled full killswitch to 'disabled'
-    if (publicLinkConfig.mode === 'disabled') {
-      if (req.path.startsWith('/api')) {
-        return res.status(403).json({
-          error: 'Link Deactivated',
-          message: 'This shared public link has been temporarily deactivated by the system owner.'
-        });
-      }
-      return res.status(403).send(`
-        <!DOCTYPE html>
-        <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Link Deactivated - HALBiz</title>
-            <style>
-              body { background-color: #0b0f17; color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-              .card { max-width: 480px; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 32px; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); }
-              .badge { display: inline-block; padding: 4px 12px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 9999px; font-size: 11px; font-family: monospace; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; }
-              h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px 0; color: #ffffff; }
-              p { font-size: 14px; color: #9ca3af; line-height: 1.6; margin: 0; }
-              .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #1f2937; font-size: 11px; color: #6b7280; font-family: monospace; }
-            </style>
-          </head>
-          <body>
-            <div class="card">
-              <div class="badge">Access Restricted</div>
-              <h1>Link Deactivated</h1>
-              <p>This shared public link has been temporarily paused by the administrator.</p>
-              <div class="footer">HALBiz Security Isolation • Error 403 Forbidden</div>
-            </div>
-          </body>
-        </html>
-      `);
-    }
-
-    // 2. In Safe Sandbox Mode: Rate limit to avoid DoS & Gemini Quota Exhaustion
-    if (publicLinkConfig.mode === 'safe_sandbox') {
-      const clientIp = getClientIp(req);
-      prunePublicRateMap(Date.now());
-      const now = Date.now();
-      let record = publicIpRateMap.get(clientIp);
-
-      if (!record || now > record.resetAt) {
-        record = { count: 1, resetAt: now + 60000, aiCount: 0, aiResetAt: now + 600000 };
-        publicIpRateMap.set(clientIp, record);
-      } else {
-        record.count++;
-        if (record.count > publicLinkConfig.rateLimitPerMinute) {
-          return res.status(429).json({
-            error: 'Rate Limit Reached',
-            message: 'Community sandbox rate limit reached (60 req/min). Please pause for 30 seconds.'
-          });
-        }
-      }
-
-      // Specialized check for heavy AI routes (prevent Gemini 10k request burnout)
-      const isAiEndpoint = req.path.includes('/ai/') || req.path.includes('/consensus') || req.path.includes('/hermes-lab') || req.path.includes('/generate');
-      if (isAiEndpoint && req.method === 'POST') {
-        if (now > record.aiResetAt) {
-          record.aiCount = 1;
-          record.aiResetAt = now + 600000;
-        } else {
-          record.aiCount++;
-          if (record.aiCount > publicLinkConfig.aiLimitPerTenMin) {
-            return res.status(429).json({
-              error: 'AI Quota Shield Active',
-              message: 'Community AI generation limit reached for this session (5 calls per 10 minutes). Core dashboards and audit tools remain fully interactive.'
-            });
-          }
-        }
-      }
-
-      // Block destructive actions by public visitors
-      if (req.method === 'DELETE' && (req.path.includes('/contractors') || req.path.includes('/purge') || req.path.includes('/reset'))) {
-        return res.status(403).json({
-          error: 'Restricted in Sandbox Mode',
-          message: 'Destructive deletion operations are restricted for public testers to maintain ledger integrity.'
-        });
-      }
-    }
-  }
-
-  next();
+registerHealthRoutes(app, {
+  getDatabaseState: () => applicationDatabaseState,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
-// Liveness: confirms the HTTP process is responding.
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', uptimeSeconds: Math.floor(process.uptime()), timestamp: new Date().toISOString() });
-});
-
-// Readiness: confirms the same PostgreSQL pool used by application queries is usable
-// and the core cross-module tables exist. A live process is not necessarily ready.
-app.get('/api/ready', async (_req, res) => {
-  if (applicationDatabaseState !== 'ready') {
-    return res.status(503).json({
-      ready: false,
-      status: applicationDatabaseState,
-      error: applicationDatabaseState === 'failed'
-        ? 'Application database initialization failed.'
-        : 'Application database initialization is still in progress.'
-    });
-  }
-  let client: any;
-  try {
-    const pool = getApplicationPostgresPool();
-    client = await pool.connect();
-    const result = await client.query(`
-      SELECT
-        to_regclass('public.contractors') IS NOT NULL AS contractors,
-        to_regclass('public.leads') IS NOT NULL AS leads,
-        to_regclass('public.chat_projects') IS NOT NULL AS chat_projects,
-        to_regclass('public.chat_conversations') IS NOT NULL AS chat_conversations,
-        to_regclass('public.chat_messages') IS NOT NULL AS chat_messages,
-        to_regclass('public.lead_events') IS NOT NULL AS lead_events,
-        to_regclass('public.revenue_outcomes') IS NOT NULL AS revenue_outcomes,
-        to_regclass('public.client_projects') IS NOT NULL AS client_projects,
-        to_regclass('public.proposals') IS NOT NULL AS proposals,
-        to_regclass('public.proposal_signing_links') IS NOT NULL AS proposal_signing_links,
-        to_regclass('public.invoices') IS NOT NULL AS invoices,
-        to_regclass('public.invoice_payments') IS NOT NULL AS invoice_payments,
-        to_regclass('public.revenue_records') IS NOT NULL AS revenue_records,
-        to_regclass('public.campaigns') IS NOT NULL AS campaigns,
-        to_regclass('public.work_tasks') IS NOT NULL AS work_tasks,
-        to_regclass('public.work_events') IS NOT NULL AS work_events,
-        to_regclass('public.hermes_lab_artifacts') IS NOT NULL AS hermes_lab_artifacts,
-        to_regclass('public.communications_outbox') IS NOT NULL AS communications_outbox,
-        to_regclass('public.communications_delivery_events') IS NOT NULL AS communications_delivery_events,
-        to_regclass('public.forecasts') IS NOT NULL AS forecasts,
-        to_regclass('public.prediction_outcomes') IS NOT NULL AS prediction_outcomes,
-        to_regclass('public.learning_insights') IS NOT NULL AS learning_insights,
-        to_regclass('public.outreach_sequences') IS NOT NULL AS outreach_sequences,
-        to_regclass('public.revoked_tokens') IS NOT NULL AS revoked_tokens,
-        to_regclass('public.password_reset_tokens') IS NOT NULL AS password_reset_tokens,
-        to_regclass('public.hal_loops') IS NOT NULL AS hal_loops
-    `);
-    const checks = result.rows[0] || {};
-    const missingTables = Object.entries(checks).filter(([, exists]) => exists !== true).map(([name]) => name);
-    if (missingTables.length) {
-      return res.status(503).json({ status: 'not_ready', database: 'connected', missingTables, timestamp: new Date().toISOString() });
-    }
-    return res.json({ status: 'ready', database: 'connected', checkedTables: Object.keys(checks), timestamp: new Date().toISOString() });
-  } catch (error: any) {
-    console.error('[HAL readiness] Database check failed:', error?.message || error);
-    return res.status(503).json({ status: 'not_ready', database: 'unavailable', error: 'The application database is not ready.', timestamp: new Date().toISOString() });
-  } finally {
-    client?.release();
-  }
-});
-
-// Public Link & Community Sandbox Status & Controls
-app.get('/api/public-link/status', (req, res) => {
-  res.json({
-    mode: publicLinkConfig.mode,
-    rateLimitPerMinute: publicLinkConfig.rateLimitPerMinute,
-    aiLimitPerTenMin: publicLinkConfig.aiLimitPerTenMin,
-    sharedUrl: process.env.APP_URL?.trim() || null,
-    isSafeDemoActive: publicLinkConfig.mode === 'safe_sandbox'
-  });
-});
-
-app.post('/api/public-link/mode', express.json(), authenticate, requireRole('admin'), (req, res) => {
-  const { mode } = req.body;
-  if (mode === 'safe_sandbox' || mode === 'disabled' || mode === 'open') {
-    publicLinkConfig.mode = mode;
-    return res.json({ success: true, mode: publicLinkConfig.mode });
-  }
-  return res.status(400).json({ error: 'Invalid mode. Use safe_sandbox, disabled, or open' });
+registerPublicLinkRoutes(app, publicLinkConfig, {
+  authenticate,
+  requireRole,
+  appUrl: process.env.APP_URL,
 });
 
 // Explicit non-intercepting Service Worker cleanup handler
@@ -650,6 +425,7 @@ async function authenticate(req: express.Request, res: express.Response, next: e
     (req as any).contractorId = contractor.id;
     (req as any).contractorEmail = contractor.email;
     (req as any).contractorRole = contractor.role === 'admin' ? 'admin' : 'user';
+    setAuthenticatedRequestActor({ workspaceId: contractor.id, actorId: contractor.id });
     next();
   } catch (err) {
     console.error('[HAL auth] Unable to verify persisted account:', err);
@@ -1427,14 +1203,12 @@ app.post('/api/auth/google', async (req, res) => {
   }
 
   if (!contractor) {
-    // Reconcile a legacy local-only account using its existing ID and role. New
-    // Google registrations are always ordinary users; administrator privilege
-    // must be granted explicitly in the persisted database.
-    const local = db.getContractorByEmail(cleanEmail);
-    const accountId = local?.id || crypto.randomUUID();
-    const displayName = identity.displayName || local?.name || cleanEmail.split('@')[0];
-    const role: 'admin' | 'user' = local?.role === 'admin' ? 'admin' : 'user';
-    const passwordHash = local?.passwordHash || hashPassword(crypto.randomBytes(48).toString('hex'));
+    // PostgreSQL is authoritative. New Google registrations receive ordinary
+    // user privileges; administrator access must be granted explicitly in DB.
+    const accountId = crypto.randomUUID();
+    const displayName = identity.displayName || cleanEmail.split('@')[0];
+    const role: 'admin' | 'user' = 'user';
+    const passwordHash = hashPassword(crypto.randomBytes(48).toString('hex'));
 
     try {
       await pgDb.insert(contractors).values({
@@ -5956,25 +5730,6 @@ app.post('/api/learning/winloss', authenticate, async (req, res) => {
 // ─── AUTONOMOUS OUTREACH SEQUENCE BUILDER ─────────────────────────────────────
 
 async function getTenantOutreachSequences(contractorId: string) {
-  const legacySequences = db.getOutreachSequences(contractorId) || [];
-  for (const legacy of legacySequences) {
-    if (!legacy?.id || !Array.isArray(legacy.steps)) continue;
-    const toDate = (value: any, fallback: Date) => {
-      if (!value) return fallback;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback;
-    };
-    const now = new Date();
-    await pgDb.insert(outreachSequences).values({
-      id: String(legacy.id),
-      contractorId,
-      name: String(legacy.name || 'Imported outreach sequence'),
-      niche: typeof legacy.niche === 'string' ? legacy.niche : 'General',
-      steps: legacy.steps,
-      createdAt: toDate(legacy.createdAt, now),
-      updatedAt: toDate(legacy.createdAt, now)
-    }).onConflictDoNothing();
-  }
   return pgDb.select().from(outreachSequences)
     .where(eq(outreachSequences.contractorId, contractorId))
     .orderBy(desc(outreachSequences.createdAt));
@@ -6643,6 +6398,27 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
+  const [workspaceSmsSettings] = await pgDb.select({ smsEnabled: contractors.smsEnabled })
+    .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+  const twilioStatusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+  const twilioInboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+  const smsAccountSid = cfg.sms.accountSid || '';
+  const smsVirtualNumber = cfg.sms.virtualNumber || '';
+  const smsSenderConfigured = cfg.sms.provider === 'twilio' &&
+    Boolean(smsAccountSid && cfg.sms.authToken && smsVirtualNumber);
+  const [verifiedSmsSender] = smsSenderConfigured
+    ? await pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, smsVirtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, smsAccountSid)
+      )).limit(1)
+    : [];
+  const smsCallbacksConfigured = twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://');
+  const smsLiveDispatchSupported = Boolean(
+    workspaceSmsSettings?.smsEnabled === true &&
+    smsSenderConfigured && verifiedSmsSender && smsCallbacksConfigured
+  );
 
   res.json({
     success: true,
@@ -6673,16 +6449,21 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: false,
-        configured: cfg.sms.enabled,
-        liveDispatchSupported: false,
+        enabled: smsLiveDispatchSupported,
+        configured: smsSenderConfigured,
+        liveDispatchSupported: smsLiveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
         accountSid: cfg.sms.accountSid ? '••••••••' : undefined,
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: cfg.sms.enabled ? 'simulation_only' : 'not_configured'
+        status: smsLiveDispatchSupported ? 'configured_verified' :
+          !smsSenderConfigured ? 'not_configured' :
+          !smsCallbacksConfigured ? 'callback_configuration_required' :
+          !verifiedSmsSender ? 'sender_verification_required' :
+          workspaceSmsSettings?.smsEnabled !== true ? 'disabled_by_workspace' :
+          'callback_configuration_required'
       },
       calendar: {
         enabled: cfg.calendar.enabled,
@@ -6772,26 +6553,96 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
   }
   try {
     const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for durable communications.' });
+
     const result = await runCommunicationsOutboxWorker(pool, async (record) => {
       const bridge = await getBridgesForContractor(record.contractor_id);
-      if (record.provider !== 'resend' || record.channel !== 'email' ||
-          !bridge.email.apiKey || !bridge.email.senderEmail) {
-        throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+      const recipient = decrypt(record.recipient_encrypted);
+      const body = decrypt(record.body_encrypted);
+
+      if (record.provider === 'resend' && record.channel === 'email') {
+        if (!bridge.email.apiKey || !bridge.email.senderEmail) {
+          throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+        }
+        const sent = await sendResendEmail({
+          to: recipient,
+          subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
+          text: body,
+          idempotencyKey: record.idempotency_key
+        }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
+        return { providerMessageId: sent.providerMessageId };
       }
-      const sent = await sendResendEmail({
-        to: decrypt(record.recipient_encrypted),
-        subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
-        text: decrypt(record.body_encrypted),
-        idempotencyKey: record.idempotency_key
-      }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
-      return { providerMessageId: sent.providerMessageId };
+
+      if (record.provider === 'twilio' && record.channel === 'sms') {
+        const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+        const inboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+        if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber ||
+            !statusCallbackUrl.startsWith('https://') || !inboundWebhookUrl.startsWith('https://')) {
+          throw new TwilioConfigurationError('Tenant Twilio sender and HTTPS inbound/status callbacks are not configured.');
+        }
+        const [senderMapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+          eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+          eq(twilioPhoneNumberMappings.contractorId, record.contractor_id),
+          eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+        )).limit(1);
+        if (!senderMapping) throw new TwilioConfigurationError('Tenant Twilio sender has not been verified.');
+        const sent = await sendTwilioSms({
+          to: recipient.replace(/[^+\d]/g, ''),
+          from: bridge.sms.virtualNumber,
+          body,
+          statusCallbackUrl
+        }, { accountSid: bridge.sms.accountSid, authToken: bridge.sms.authToken });
+        return { providerMessageId: sent.providerMessageId };
+      }
+
+      throw new Error('No real outbound adapter is registered for this provider and channel.');
     }, {
       batchSize: Number(process.env.HAL_COMMUNICATIONS_WORKER_BATCH_SIZE) || 10,
-      maxAttempts: 5
+      maxAttempts: 5,
+      canSend: async (record) => {
+        try {
+          const recipient = decrypt(record.recipient_encrypted);
+          const recipientHash = record.recipient_hash || hashRecipient(record.channel as 'email' | 'sms' | 'whatsapp', recipient);
+          const legacyHash = record.channel === 'sms' ? legacyPhoneHash(recipient) : null;
+          return await assertCanSend(pool, {
+            contractorId: record.contractor_id,
+            leadId: record.lead_id,
+            channel: record.channel as 'email' | 'sms' | 'whatsapp',
+            recipientHash,
+            legacyRecipientHash: legacyHash
+          });
+        } catch (error) {
+          return {
+            allowed: false,
+            reason: error instanceof Error && error.name === 'RecipientHashConfigurationError'
+              ? 'recipient_hash_configuration_missing'
+              : 'recipient_or_consent_check_unavailable'
+          };
+        }
+      },
+      quietHours: (record, now) =>
+        getContractorQuietHoursDecision(pool, record.contractor_id, record.channel as 'email' | 'sms' | 'whatsapp', now)
     });
-    return res.json({ success: true, ...result });
+
+    const reconciliation = await reconcileProcessingRows(pool);
+    const workerId = String(process.pid);
+    await pool.query(
+      `INSERT INTO worker_heartbeats (worker_name, worker_id, last_seen_at, details)
+       VALUES ('communications', $1, NOW(), $2::jsonb)
+       ON CONFLICT (worker_name) DO UPDATE
+       SET worker_id=EXCLUDED.worker_id, last_seen_at=EXCLUDED.last_seen_at, details=EXCLUDED.details`,
+      [workerId, JSON.stringify({ ...result, reconciliation })]
+    );
+    if (reconciliation.markedManual > 0 || result.unsupportedDue > 0 || result.manualReconciliation > 0) {
+      console.error('[Communications Outbox] Operator attention required.', {
+        unsupportedDue: result.unsupportedDue,
+        manualReconciliation: result.manualReconciliation,
+        staleRowsMarkedManual: reconciliation.markedManual
+      });
+    }
+    return res.json({ success: true, ...result, reconciliation });
   } catch (error: any) {
-    console.error('[Communications Outbox Worker] Batch failed:', error?.message || error);
+    console.error('[Communications Outbox Worker] Batch failed:', error?.name || 'WorkerError');
     return res.status(503).json({ success: false, error: 'Communications outbox batch could not be processed.' });
   }
 });
@@ -6852,21 +6703,41 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         if (gateError instanceof FailClosedOutreachError) return res.status(409).json({ success: false, code: 'OUTREACH_GROUNDING_BLOCKED', error: gateError.message });
         throw gateError;
       }
-      const phoneHash = crypto.createHash('sha256').update(normalizedRecipient).digest('hex');
-      const [suppression] = await pgDb.select().from(communicationsOptOuts).where(and(
-        eq(communicationsOptOuts.contractorId, contractorId),
-        eq(communicationsOptOuts.channel, 'sms'),
-        eq(communicationsOptOuts.phoneHash, phoneHash)
-      )).limit(1);
-      if (suppression) return res.status(409).json({ success: false, code: 'SMS_RECIPIENT_OPTED_OUT', error: 'This phone number has opted out of SMS. A new explicit opt-in is required before sending.' });
-      const [consent] = await pgDb.select().from(communicationsConsents).where(and(
-        eq(communicationsConsents.contractorId, contractorId),
-        eq(communicationsConsents.leadId, storedLead.id),
-        eq(communicationsConsents.channel, 'sms'),
-        eq(communicationsConsents.status, 'opted_in'),
-        isNull(communicationsConsents.optedOutAt)
-      )).limit(1);
-      if (!consent) return res.status(409).json({ success: false, code: 'SMS_CONSENT_REQUIRED', error: 'No current recorded SMS opt-in exists for this lead.' });
+      const communicationsPool = getApplicationPostgresPool();
+      if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+      let smsRecipientHash: string;
+      let legacySmsRecipientHash: string;
+      try {
+        smsRecipientHash = hashRecipient('sms', normalizedRecipient);
+        legacySmsRecipientHash = legacyPhoneHash(normalizedRecipient);
+      } catch {
+        return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no SMS was sent.' });
+      }
+      const smsEligibility = await assertCanSend(communicationsPool, {
+        contractorId,
+        leadId: storedLead.id,
+        channel: 'sms',
+        recipientHash: smsRecipientHash,
+        legacyRecipientHash: legacySmsRecipientHash
+      });
+      if (smsEligibility.allowed === false) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_POLICY_BLOCKED',
+          reason: smsEligibility.reason,
+          error: 'SMS was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+        });
+      }
+      const smsQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'sms', new Date());
+      if (!smsQuietHours.allowed) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_QUIET_HOURS',
+          deferredUntil: smsQuietHours.nextOpenAt?.toISOString(),
+          reason: smsQuietHours.reason,
+          error: 'SMS was not sent because the workspace is outside its configured sending window.'
+        });
+      }
 
       const bridge = await getBridgesForContractor(contractorId);
       const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
@@ -6913,7 +6784,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       const outboxId = crypto.randomUUID();
       await pgDb.insert(communicationsOutbox).values({
         id: outboxId, contractorId, leadId: storedLead.id, channel: 'sms', provider: 'twilio',
-        recipientEncrypted: encrypt(verifiedPhone), subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
+        recipientEncrypted: encrypt(verifiedPhone), recipientHash: smsRecipientHash, subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
         status: 'processing', idempotencyKey, attempts: 0, lastAttemptAt: new Date(), updatedAt: new Date()
       });
       try {
@@ -6932,15 +6803,26 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
           providerContacted: true, deliveryConfirmed: false, timestamp: submittedAt.toISOString()
         });
       } catch (error: any) {
-        const uncertain = error instanceof TwilioRequestError;
+        const classified = classifyProviderError(error);
+        const nextStatus = classified.failureClass === 'temporary'
+          ? 'retrying'
+          : classified.failureClass === 'uncertain'
+            ? 'requires_manual_reconciliation'
+            : 'failed';
+        const failedAt = new Date();
         await pgDb.update(communicationsOutbox).set({
-          status: uncertain ? 'unknown' : 'failed', attempts: 1, lastAttemptAt: new Date(), updatedAt: new Date(),
-          errorCode: error instanceof TwilioConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : 'PROVIDER_REQUEST_FAILED',
-          errorMessage: String(error?.message || 'Twilio request failed').slice(0, 500)
+          status: nextStatus,
+          attempts: 1,
+          nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+          requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+          lastAttemptAt: failedAt,
+          updatedAt: failedAt,
+          errorCode: classified.code,
+          errorMessage: classified.safeMessage
         }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId), eq(communicationsOutbox.status, 'processing'))).catch(() => undefined);
         return res.status(502).json({
           success: false, code: 'SMS_PROVIDER_REQUEST_FAILED',
-          error: 'Twilio did not confirm submission. Automatic retry is disabled to avoid duplicate texts.'
+          error: 'Twilio did not confirm submission. Check the recorded outbox state before attempting another send.'
         });
       }
     }
@@ -7002,6 +6884,39 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       throw gateError;
     }
 
+    const communicationsPool = getApplicationPostgresPool();
+    if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+    let emailRecipientHash: string;
+    try {
+      emailRecipientHash = hashRecipient('email', verifiedRecipient);
+    } catch {
+      return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no email was sent.' });
+    }
+    const emailEligibility = await assertCanSend(communicationsPool, {
+      contractorId,
+      leadId: storedLead.id,
+      channel: 'email',
+      recipientHash: emailRecipientHash
+    });
+    if (emailEligibility.allowed === false) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_POLICY_BLOCKED',
+        reason: emailEligibility.reason,
+        error: 'Email was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+      });
+    }
+    const emailQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'email', new Date());
+    if (!emailQuietHours.allowed) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_QUIET_HOURS',
+        deferredUntil: emailQuietHours.nextOpenAt?.toISOString(),
+        reason: emailQuietHours.reason,
+        error: 'Email was not sent because the workspace is outside its configured sending window.'
+      });
+    }
+
     const emailBridge = await getBridgesForContractor(contractorId);
     if (emailBridge.email.provider !== 'resend' || !emailBridge.email.apiKey || !emailBridge.email.senderEmail) {
       return res.status(503).json({
@@ -7056,6 +6971,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         channel: 'email',
         provider: 'resend',
         recipientEncrypted: encrypt(verifiedRecipient),
+        recipientHash: emailRecipientHash,
         subjectEncrypted: customizedSubject ? encrypt(customizedSubject) : null,
         bodyEncrypted: encrypt(customizedMessage),
         status: 'processing',
@@ -7081,18 +6997,22 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         from: emailBridge.email.senderEmail
       });
     } catch (err: any) {
-      const providerStatus = Number(String(err?.message || '').match(/HTTP (\d{3})/i)?.[1] || 0);
-      const retryableFailure = !(err instanceof EmailProviderConfigurationError) &&
-        (!providerStatus || providerStatus === 408 || providerStatus === 409 || providerStatus === 425 || providerStatus === 429 || providerStatus >= 500);
-      const nextStatus = retryableFailure ? 'retrying' : 'failed';
+      const classified = classifyProviderError(err);
+      const nextStatus = classified.failureClass === 'temporary'
+        ? 'retrying'
+        : classified.failureClass === 'uncertain'
+          ? 'requires_manual_reconciliation'
+          : 'failed';
+      const failedAt = new Date();
       await pgDb.update(communicationsOutbox).set({
         status: nextStatus,
         attempts: 1,
-        nextAttemptAt: retryableFailure ? new Date(Date.now() + 30000) : null,
-        lastAttemptAt: new Date(),
-        updatedAt: new Date(),
-        errorCode: err instanceof EmailProviderConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : err instanceof EmailProviderRequestError ? 'PROVIDER_REQUEST_FAILED' : 'PROVIDER_UNKNOWN_FAILURE',
-        errorMessage: String(err?.message || 'Provider request failed').slice(0, 500)
+        nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+        requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+        lastAttemptAt: failedAt,
+        updatedAt: failedAt,
+        errorCode: classified.code,
+        errorMessage: classified.safeMessage
       }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId))).catch(() => undefined);
       if (err instanceof EmailProviderConfigurationError) {
         return res.status(503).json({
@@ -7376,7 +7296,8 @@ app.post('/api/outreach/sms/connect-number', authenticate, async (req, res) => {
     const [saved] = await pgDb.select().from(twilioPhoneNumberMappings)
       .where(eq(twilioPhoneNumberMappings.phoneNumber, phoneNumber)).limit(1);
     if (!saved || saved.contractorId !== contractorId) return res.status(409).json({ success: false, error: 'Twilio sender ownership changed during registration.' });
-    return res.json({ success: true, phoneNumber, verified: true });
+    await pgDb.update(contractors).set({ smsEnabled: true }).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, phoneNumber, verified: true, smsEnabled: true });
   } catch (error: any) {
     console.error('[Twilio Number Registration] Failed:', error?.message || error);
     return res.status(503).json({ success: false, error: 'Twilio number ownership verification could not be completed.' });
@@ -7437,6 +7358,228 @@ app.post('/api/outreach/sms/consent', authenticate, async (req, res) => {
   } catch (error: any) {
     console.error('[SMS Consent] Could not persist consent:', error?.message || error);
     return res.status(503).json({ success: false, error: 'SMS consent could not be saved.' });
+  }
+});
+
+
+ // Record explicit consent for any supported recipient channel. Consent is never
+ // inferred from lead creation, imports, a provider connection, or an AI draft.
+app.post('/api/outreach/communications/consent', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const leadId = String(req.body?.leadId || '').trim();
+  const channel = String(req.body?.channel || '');
+  const status = req.body?.status;
+  const source = req.body?.source;
+  const evidence = typeof req.body?.evidence === 'string' ? req.body.evidence.trim() : '';
+  if (!leadId || !['email', 'sms', 'whatsapp'].includes(channel) ||
+      !['opted_in', 'opted_out'].includes(status) ||
+      !['written', 'verbal', 'web_form', 'operator_attestation'].includes(source) ||
+      evidence.length < 8 || evidence.length > 2000) {
+    return res.status(400).json({ success: false, error: 'Provide a saved lead, channel, consent status, source and evidence note.' });
+  }
+
+  try {
+    const [lead] = await pgDb.select().from(leads).where(
+      and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))
+    ).limit(1);
+    if (!lead) return res.status(404).json({ success: false, error: 'Lead not found in this workspace.' });
+
+    const now = new Date();
+    const id = 'consent_' + crypto.createHash('sha256').update(`${contractorId}:${leadId}:${channel}`).digest('hex');
+    await pgDb.insert(communicationsConsents).values({
+      id, contractorId, leadId, channel, status, source,
+      evidenceEncrypted: encrypt(evidence),
+      consentedAt: status === 'opted_in' ? now : null,
+      optedOutAt: status === 'opted_out' ? now : null,
+      createdAt: now, updatedAt: now
+    }).onConflictDoUpdate({
+      target: communicationsConsents.id,
+      set: {
+        status, source, evidenceEncrypted: encrypt(evidence),
+        consentedAt: status === 'opted_in' ? now : null,
+        optedOutAt: status === 'opted_out' ? now : null,
+        updatedAt: now
+      }
+    });
+
+    const savedRecipient = channel === 'email'
+      ? (lead.emailEncrypted ? decrypt(lead.emailEncrypted) : (lead.email || ''))
+      : (lead.phoneEncrypted ? decrypt(lead.phoneEncrypted) : (lead.phone || ''));
+    const normalizedValue = channel === 'email'
+      ? savedRecipient.trim().toLowerCase()
+      : savedRecipient.replace(/[^+\\d]/g, '');
+    if (status === 'opted_out' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      const phoneHash = channel === 'email'
+        ? null
+        : crypto.createHash('sha256').update(normalizedValue).digest('hex');
+      await pgDb.insert(communicationsOptOuts).values({
+        id: 'out_' + crypto.createHash('sha256').update(`${contractorId}:${channel}:${recipientHash}`).digest('hex'),
+        contractorId,
+        channel,
+        phoneHash,
+        recipientHash,
+        phoneEncrypted: channel === 'email' ? null : encrypt(normalizedValue),
+        recipientEncrypted: encrypt(normalizedValue),
+        source: 'operator_opt_out',
+        optedOutAt: now,
+        createdAt: now
+      }).onConflictDoNothing();
+    } else if (status === 'opted_in' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      await pgDb.delete(communicationsOptOuts).where(and(
+        eq(communicationsOptOuts.contractorId, contractorId),
+        eq(communicationsOptOuts.channel, channel),
+        eq(communicationsOptOuts.recipientHash, recipientHash)
+      ));
+      if (channel === 'sms') {
+        const legacyHash = crypto.createHash('sha256').update(normalizedValue).digest('hex');
+        await pgDb.delete(communicationsOptOuts).where(and(
+          eq(communicationsOptOuts.contractorId, contractorId),
+          eq(communicationsOptOuts.channel, 'sms'),
+          eq(communicationsOptOuts.phoneHash, legacyHash)
+        ));
+      }
+    }
+    return res.json({ success: true, leadId, channel, status, recordedAt: now.toISOString() });
+  } catch (error: any) {
+    console.error('[Communications Consent] Could not persist consent:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications consent could not be saved.' });
+  }
+});
+
+
+app.get('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [settings] = await pgDb.select({
+      timezone: contractors.timezone,
+      quietHoursStart: contractors.quietHoursStart,
+      quietHoursEnd: contractors.quietHoursEnd,
+      allowSundaySends: contractors.allowSundaySends,
+      emailEnabled: contractors.emailEnabled,
+      smsEnabled: contractors.smsEnabled,
+      whatsappEnabled: contractors.whatsappEnabled
+    }).from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!settings) return res.status(404).json({ success: false, error: 'Workspace not found.' });
+    return res.json({ success: true, settings: { ...settings, whatsappEnabled: false, whatsappOutboundSupported: false } });
+  } catch (error: any) {
+    console.error('[Communications Settings] Read failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings are unavailable.' });
+  }
+});
+
+app.post('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const input = req.body || {};
+  const update: Record<string, unknown> = {};
+
+  if (input.timezone !== undefined) {
+    if (typeof input.timezone !== 'string' || input.timezone.length > 100) {
+      return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' });
+    }
+    try { new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }).format(new Date()); }
+    catch { return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' }); }
+    update.timezone = input.timezone;
+  }
+  for (const [key, column] of [['quietHoursStart', 'quietHoursStart'], ['quietHoursEnd', 'quietHoursEnd']] as const) {
+    if (input[key] !== undefined) {
+      if (typeof input[key] !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input[key])) {
+        return res.status(400).json({ success: false, error: key + ' must use HH:mm format.' });
+      }
+      update[column] = input[key];
+    }
+  }
+  if (input.allowSundaySends !== undefined) {
+    if (typeof input.allowSundaySends !== 'boolean') return res.status(400).json({ success: false, error: 'allowSundaySends must be boolean.' });
+    update.allowSundaySends = input.allowSundaySends;
+  }
+  if (input.emailEnabled !== undefined) {
+    if (typeof input.emailEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'emailEnabled must be boolean.' });
+    update.emailEnabled = input.emailEnabled;
+  }
+  if (input.smsEnabled !== undefined) {
+    if (typeof input.smsEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'smsEnabled must be boolean.' });
+    if (input.smsEnabled) {
+      const bridge = await getBridgesForContractor(contractorId);
+      const callback = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+      if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber || !callback.startsWith('https://')) {
+        return res.status(409).json({ success: false, error: 'SMS requires a configured Twilio account, verified sender and HTTPS status callback.' });
+      }
+      const [mapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+      )).limit(1);
+      if (!mapping) return res.status(409).json({ success: false, error: 'Verify this workspace Twilio sender before enabling SMS.' });
+    }
+    update.smsEnabled = input.smsEnabled;
+  }
+  if (input.whatsappEnabled === true) {
+    return res.status(409).json({ success: false, code: 'WHATSAPP_OUTBOUND_UNAVAILABLE', error: 'WhatsApp outbound is not enabled because a verified outbound adapter is not implemented.' });
+  }
+  if (input.whatsappEnabled === false) update.whatsappEnabled = false;
+  if (Object.keys(update).length === 0) return res.status(400).json({ success: false, error: 'No valid communications settings were supplied.' });
+
+  try {
+    await pgDb.update(contractors).set(update as any).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, updated: Object.keys(update), whatsappOutboundSupported: false });
+  } catch (error: any) {
+    console.error('[Communications Settings] Update failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings could not be saved.' });
+  }
+});
+
+app.get('/api/admin/automation/health', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [actor] = await pgDb.select({ role: contractors.role })
+      .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!actor || actor.role !== 'admin') {
+      return res.status(403).json({ success: false, error: 'Administrator access is required.' });
+    }
+    const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for automation health.' });
+    const stats = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'queued')::int AS queued,
+         COUNT(*) FILTER (WHERE status = 'retrying')::int AS retrying,
+         COUNT(*) FILTER (WHERE status = 'processing')::int AS processing,
+         COUNT(*) FILTER (WHERE status = 'submitted' AND submitted_at >= NOW() - INTERVAL '24 hours')::int AS submitted24h,
+         COUNT(*) FILTER (WHERE status = 'suppressed' AND suppressed_at >= NOW() - INTERVAL '24 hours')::int AS suppressed24h,
+         COUNT(*) FILTER (WHERE status = 'failed' AND updated_at >= NOW() - INTERVAL '24 hours')::int AS failed24h,
+         COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS deadLetter,
+         COUNT(*) FILTER (WHERE status = 'requires_manual_reconciliation')::int AS manualReconciliation,
+         COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status IN ('queued','retrying'))))::int, 0) AS oldestQueuedSeconds,
+         COUNT(*) FILTER (
+           WHERE status = 'processing'
+             AND COALESCE(processing_started_at, last_attempt_at, updated_at) < NOW() - INTERVAL '15 minutes'
+         )::int AS stuckProcessing,
+         COUNT(*) FILTER (
+           WHERE status IN ('queued','retrying')
+             AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
+             AND NOT ((provider='resend' AND channel='email') OR (provider='twilio' AND channel='sms'))
+         )::int AS unsupportedDue
+       FROM communications_outbox`
+    );
+    const heartbeats = await pool.query(
+      `SELECT worker_name AS "workerName", worker_id AS "workerId", last_seen_at AS "lastSeenAt",
+              (last_seen_at >= NOW() - INTERVAL '2 minutes') AS healthy
+       FROM worker_heartbeats ORDER BY worker_name`
+    );
+    return res.json({
+      success: true,
+      outbox: stats.rows[0] || {},
+      workers: heartbeats.rows,
+      providers: {
+        resend: { platformConfigured: Boolean(process.env.RESEND_API_KEY && process.env.HAL_SENDER_EMAIL) },
+        twilioSms: { platformConfigured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) },
+        whatsappOutbound: { configured: false, supported: false }
+      }
+    });
+  } catch (error: any) {
+    console.error('[Automation Health] Query failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Automation health is temporarily unavailable.' });
   }
 });
 
@@ -8304,35 +8447,6 @@ app.post('/api/invoices/:id/void', authenticate, async (req, res) => {
 app.get('/api/projects', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration: older releases wrote delivery projects to
-    // the local JSON store while the client portal and financials read PostgreSQL.
-    // Copy only this authenticated tenant's legacy records; never overwrite PG rows.
-    const legacyProjects = db.getClientProjects(contractorId);
-    if (legacyProjects.length > 0) {
-      await pgDb.insert(clientProjects).values(legacyProjects.map(project => ({
-        id: project.id,
-        contractorId,
-        leadId: project.leadId || '',
-        clientName: project.clientName || 'Business Owner',
-        businessName: project.businessName,
-        city: project.city,
-        serviceType: project.serviceType,
-        packageTier: project.packageTier,
-        monthlyRetainerUsd: project.monthlyRetainerUsd,
-        startDate: new Date(project.startDate),
-        status: project.status,
-        initialAuditScore: project.initialAuditScore,
-        currentScore: project.currentScore,
-        targetScore: project.targetScore,
-        milestones: project.milestones || [],
-        assets: project.assets || [],
-        notes: project.notes || null,
-        portalAccessToken: project.portalAccessToken,
-        createdAt: new Date(project.createdAt),
-        updatedAt: new Date(project.updatedAt)
-      }))).onConflictDoNothing();
-    }
-
     const projects = await pgDb.select().from(clientProjects)
       .where(eq(clientProjects.contractorId, contractorId))
       .orderBy(desc(clientProjects.createdAt));
@@ -8668,32 +8782,7 @@ app.post('/api/forecasting/google-ads/sync', authenticate, async (req, res) => {
   }
 });
 
-const legacyConnectorCredentialImports = new Map<string, Promise<void>>();
-
-async function importLegacyConnectorCredentialsOnce(contractorId: string): Promise<void> {
-  const inFlight = legacyConnectorCredentialImports.get(contractorId);
-  if (inFlight) return inFlight;
-
-  const migration = (async () => {
-    const legacyCredentials = db.getConnectorCredentials(contractorId) || {};
-    for (const [service, value] of Object.entries(legacyCredentials)) {
-      if (typeof value !== 'string' || !value) continue;
-      await importConnectorCredentialIfAbsent(contractorId, service, value);
-    }
-  })();
-  legacyConnectorCredentialImports.set(contractorId, migration);
-  try {
-    await migration;
-  } catch (error) {
-    legacyConnectorCredentialImports.delete(contractorId);
-    throw error;
-  }
-}
-
 async function getTenantConnectorCredentials(contractorId: string): Promise<Record<string, string>> {
-  // Read the legacy aggregate once per tenant/process for compatibility, then
-  // use the tested PostgreSQL repository as the sole credential read path.
-  await importLegacyConnectorCredentialsOnce(contractorId);
   return getConnectorCredentials(contractorId);
 }
 
@@ -9772,7 +9861,14 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
       error: 'Sync mode must be preview or commit.'
     });
   }
-  
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    return res.status(410).json({
+      success: false,
+      code: 'LEGACY_JSON_IMPORT_DISABLED',
+      error: 'Production legacy JSON import is disabled. Use the audited offline migration procedure with a verified export and reconciliation report.'
+    });
+  }
+
   try {
     // Sync into the same pool used by the application, not a second settings-only pool.
     const pool = getApplicationPostgresPool();
@@ -9940,67 +10036,35 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
 
 // ─── SYSTEM AUDIT LOGS ENDPOINT ──────────────────────────────────────────────
 
-app.get('/api/system/postgres-status', authenticate, async (req, res) => {
-  try {
-    const pool = getApplicationPostgresPool();
-    const client = await pool.connect();
-    try {
-      const result = await client.query('SELECT version(), current_database(), current_user;');
-      res.json({
-        connected: true,
-        message: 'Connected to the application PostgreSQL database.',
-        version: String(result.rows[0]?.version || 'PostgreSQL').split(' on ')[0],
-        provider: String(result.rows[0]?.version || '').toLowerCase().includes('neon') ? 'Neon PostgreSQL' : 'PostgreSQL'
-      });
-    } finally {
-      client.release();
-    }
-  } catch (err: any) {
-    res.json({ connected: false, message: err.message });
-  }
+registerSystemRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
+  encrypt,
+  decrypt,
 });
 
-// Non-destructive cryptographic self-test. The probe is generated in memory and never persisted.
-app.get('/api/system/diagnostics/crypto', authenticate, (_req, res) => {
-  try {
-    const probe = `hal-crypto-probe:${crypto.randomBytes(32).toString('hex')}`;
-    const ciphertext = encrypt(probe);
-    const verified = Boolean(ciphertext && ciphertext !== probe && decrypt(ciphertext) === probe);
-    if (!verified) {
-      return res.status(503).json({ status: 'failed', algorithm: 'AES-256-GCM', error: 'Encryption round-trip verification failed.' });
-    }
-    return res.json({ status: 'verified', algorithm: 'AES-256-GCM', roundTrip: true });
-  } catch (error: any) {
-    console.error('[HAL crypto diagnostics] Self-test failed:', error?.message || error);
-    return res.status(503).json({ status: 'failed', error: 'Encryption self-test failed.' });
-  }
+registerOrchestrationRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
 app.get('/api/system/audit-logs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const role = (req as any).contractorRole;
   try {
-    // PostgreSQL is authoritative for new audit records; include legacy entries
-    // during migration so older modules do not disappear from the activity view.
     const persisted = role === 'admin'
       ? await pgDb.select().from(auditLogs).orderBy(desc(auditLogs.timestamp)).limit(500)
       : await pgDb.select().from(auditLogs)
           .where(eq(auditLogs.contractorId, contractorId))
           .orderBy(desc(auditLogs.timestamp)).limit(500);
-    const legacy = role === 'admin' ? db.getAuditLogs() : db.getAuditLogs(contractorId);
-    const merged = new Map<string, any>();
-    for (const item of legacy) merged.set(item.id, item);
-    for (const item of persisted) merged.set(item.id, {
+    return res.json(persisted.map(item => ({
       id: item.id,
       contractorId: item.contractorId,
       action: item.action,
       details: item.details,
       createdAt: item.timestamp,
       source: 'postgres'
-    });
-    return res.json([...merged.values()].sort((a, b) =>
-      new Date(b.createdAt || b.timestamp || 0).getTime() - new Date(a.createdAt || a.timestamp || 0).getTime()
-    ).slice(0, 500));
+    })));
   } catch (err: any) {
     console.error('[HAL Audit] Could not load tenant audit history:', err);
     return res.status(503).json({ error: 'Audit history is temporarily unavailable.' });
@@ -10037,29 +10101,6 @@ app.post('/api/system/audit-logs', authenticate, async (req, res) => {
 app.get('/api/scheduler/jobs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration from the old tenant-local JSON store.
-    // PostgreSQL is authoritative after this read; legacy rows are never
-    // returned directly and cannot overwrite an existing durable record.
-    const legacyJobs = db.getSchedulerJobs(contractorId) || [];
-    const toDate = (value: any, fallback?: Date) => {
-      if (!value) return fallback || null;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback || null;
-    };
-    for (const legacy of legacyJobs) {
-      if (!legacy?.id || !legacy?.job) continue;
-      await pgDb.insert(schedulerJobs).values({
-        id: String(legacy.id),
-        contractorId,
-        job: String(legacy.job),
-        status: String(legacy.status || 'failed'),
-        startedAt: toDate(legacy.startedAt),
-        completedAt: toDate(legacy.completedAt),
-        error: legacy.error ? String(legacy.error) : null,
-        result: typeof legacy.result === 'string' ? legacy.result : legacy.result == null ? null : JSON.stringify(legacy.result),
-        createdAt: toDate(legacy.createdAt, new Date()) as Date
-      }).onConflictDoNothing();
-    }
     const jobs = await pgDb.select().from(schedulerJobs)
       .where(eq(schedulerJobs.contractorId, contractorId))
       .orderBy(desc(schedulerJobs.createdAt)).limit(100);
@@ -11301,6 +11342,15 @@ async function startServer() {
       const pool = getApplicationPostgresPool();
       await bootstrapPostgresTables(pool);
       if (postgresStructuredLedgerEnabled()) {
+        const legacyCounts = db.getLegacyNonLedgerRecordCounts();
+        const unimportedLegacyCollections = Object.entries(legacyCounts)
+          .filter(([, count]) => count > 0);
+        if (unimportedLegacyCollections.length > 0) {
+          const summary = Object.fromEntries(unimportedLegacyCollections);
+          throw new Error(
+            `Legacy JSON contains business records that have not been reconciled into PostgreSQL: ${JSON.stringify(summary)}. Refusing production startup rather than silently discarding legacy state.`
+          );
+        }
         // Legacy JSON is an optional import source, not a runtime dependency.
         // Fresh/replacement instances may have no local file after cutover.
         const legacyLedger = db.hasLegacyStore()
@@ -11314,6 +11364,7 @@ async function startServer() {
           }
           reconciliation = await importLegacyStructuredLedgerEntries(legacyLedger, pool);
         }
+        await ensureStructuredLedgerGenesis(pool);
         const postgresIntegrity = await verifyStructuredLedgerIntegrity(undefined, pool);
         // A valid writer may append after import releases its advisory lock.
         // Verify that the imported prefix remains present, not that the global
@@ -13837,15 +13888,11 @@ async function startServer() {
   });
 
 
-  // ─── API CATCH-ALL (Guarantees NO HTML is ever returned for API routes) ───
-  app.all('/api/*', (req, res) => {
-    res.status(404).json({
-      success: false,
-      error: `API endpoint not found: ${req.method} ${req.path}`
-    });
-  });
+  // The shared API 404 and error handlers sit after all domain routes and before SPA middleware.
+  registerApiErrorHandlers(app);
 
   // ─── VITE DEV SERVER & STATIC FILES MIDDLEWARE ───────────────────────────
+  let closeVite: () => Promise<void> = async () => {};
   if (process.env.NODE_ENV !== 'production') {
     // Development Mode: Mount Vite dev server middleware AFTER all API routes
     const { createServer: createViteServer } = await import('vite');
@@ -13853,6 +13900,7 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    closeVite = () => vite.close();
     app.use(vite.middlewares);
   } else {
     // Production Mode: Serve compiled front-end bundles
@@ -13863,8 +13911,13 @@ async function startServer() {
     });
   }
   
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = listenHttpServer(app, PORT, '0.0.0.0', () => {
     console.log(`[HALBiz Server] Running on port http://0.0.0.0:${PORT}`);
+  });
+
+  registerGracefulShutdown(httpServer, async () => {
+    await closeVite();
+    await getApplicationPostgresPool().end();
   });
 }
 

@@ -3,7 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
+      - build/enterprise-orchestration
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,7 +14,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
@@ -35,45 +38,48 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Set up Bun
+      - name: Set up the pinned Bun toolchain
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - name: Install locked dependencies
+      - name: Install the frozen Bun dependency graph
         run: bun install --frozen-lockfile
+      - name: Enforce one lockfile
+        run: |
+          test -f bun.lock
+          test ! -f package-lock.json
+          test ! -f yarn.lock
+          test ! -f pnpm-lock.yaml
       - name: Set up Python for inference service syntax check
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Check TimesFM service Python syntax
+      - name: Check TimesFM service Python syntax and tests
         run: |
           python -m py_compile services/timesfm/app.py services/timesfm/batch_forecast.py services/timesfm/forecast_contract.py
           python -m unittest discover -s services/timesfm -p 'test_*.py'
       - name: Type-check and run automated tests
-        run: npm run test:ci
+        run: bun run test:ci
+      - name: Verify PostgreSQL migration and persistence invariants
+        run: bun run test:db
+      - name: Verify communications consent, dispatch and reconciliation
+        run: bun run test:communications
+      - name: Verify frontend interaction and navigation integrity
+        run: bun run test:security
+      - name: Verify typed orchestration policy and workflow definitions
+        run: bun run test:orchestration
+      - name: Verify application composition and architecture policy
+        run: bun run test:architecture
+      - name: Capture source, persistence and provider inventory
+        run: bun run inventory:enterprise
       - name: Build production artifacts
-        run: npm run build
-      - name: Install Playwright for browser workflow verification
-        run: npm install --no-save --no-package-lock @playwright/test@1.55.0
+        run: bun run build
+      - name: Install the pinned browser test runner without changing manifests or lockfiles
+        run: bun add --no-save @playwright/test@1.55.0
       - name: Install Chromium for browser workflow verification
-        shell: bash
-        run: |
-          # GitHub-hosted runners occasionally lose DNS while apt installs
-          # Playwright's OS dependencies. Retry the complete install rather
-          # than treating a transient package-mirror outage as a code failure.
-          for attempt in 1 2 3; do
-            if npx playwright install --with-deps chromium; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Chromium/system dependency installation failed (attempt $attempt/3); retrying in 15 seconds."
-              sleep 15
-            fi
-          done
-          echo "Chromium/system dependency installation failed after 3 attempts."
-          exit 1
+        run: bunx --bun playwright@1.55.0 install --with-deps chromium
       - name: Run browser-level proposal acceptance workflow
-        run: npx playwright test
+        run: bunx --bun playwright@1.55.0 test
       - name: Audit production dependency advisories
         run: bun audit --prod --audit-level=high
       - name: Report full dependency audit
