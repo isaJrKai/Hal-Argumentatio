@@ -41,8 +41,9 @@ The first implementation pass changes the navigation shell without deleting comp
 - The AI draft action now reports non-success responses rather than silently doing nothing.
 - A no-op checkbox handler in harvested-lead selection was replaced with a working controlled selection handler.
 - A source scan of all 61 top-level `src/components/*.tsx` files found no empty click/change/submit handlers or `href="#"` placeholder links after the repair. This does not replace a rendered browser interaction audit.
+- The mobile Playwright suite has been updated to exercise the eight primary destinations and advanced routes through the collapsible More tools section, rather than asserting the retired navigation labels.
 
-This is a navigation and interaction-truthfulness pass, not a navigation simplification, not yet the complete visual redesign. The interface still uses the existing shell, top telemetry bar, right inspector and component styling. No file has been deleted.
+This is a navigation simplification and interaction-truthfulness pass, not yet the complete visual redesign. The interface still uses the existing shell, top telemetry bar, right inspector and component styling. No file has been deleted.
 
 Overview remains named Overview rather than Today: the current lead schema does not yet provide the verified next-follow-up scheduling field required to make a due-today queue truthful.
 
