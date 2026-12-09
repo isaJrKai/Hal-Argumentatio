@@ -32,6 +32,7 @@ Status: implementation work in progress on `fix/enterprise-automation-orchestrat
 
 ## Known limitations and required verification
 
+- **Production JSON persistence remains a release blocker.** `src/db/db.ts` still reads `data/db.json` at startup when present and writes it from `save()`. `HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED` only affects legacy ledger initialization; it is not a PostgreSQL-only storage mode and does not stop JSON writes. The affected legacy domains have not been fully migrated, backfilled, row-count reconciled, or given a verified backup/rollback. Do not enable a production JSON prohibition or claim durable PostgreSQL-only persistence until that migration is complete.
 - The current WhatsApp implementation is inbound-only; WhatsApp outbound remains disabled and must not be represented as available.
 - The current sequence endpoints store and retrieve sequence definitions; a production sequence-enrolment execution path was not found in the inspected server routes. Any future enrolment path must call the shared gate before creating a send.
 - The current reconciliation strategy deliberately marks stale, ambiguous provider outcomes for human review. It does not claim an automatic provider lookup by Resend idempotency key.
