@@ -1,6 +1,7 @@
 import { testPostgresConnection, bootstrapPostgresTables } from './src/db/postgres';
 import { migrateExistingLeadPii } from './src/db/leadPiiMigration';
 import express from 'express';
+import { createApp } from './src/app/createApp';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -142,16 +143,9 @@ async function checkStructuredLedgerIntegrity(contractorId?: string) {
 import dotenv from 'dotenv';
 dotenv.config();
 
-const app = express();
+const app = createApp();
 const PORT = 3000;
 let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
-
-app.use(express.json({
-  verify: (req, _res, buffer) => {
-    (req as any).rawBody = Buffer.from(buffer);
-  }
-}));
-app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
 
 
