@@ -25,7 +25,7 @@ import {
 
 export const RightInspector: React.FC = () => {
   const { inspectorState, closeInspector, setInspectorTab, updateInspectorData } = useInspector();
-  const { activeCity, activeNiche, formatCurrency } = useBusinessContext();
+  const { regionalProfile, activeCity, activeNiche, formatCurrency } = useBusinessContext();
 
   if (!inspectorState.isOpen) {
     return null;
@@ -351,26 +351,6 @@ export const RightInspector: React.FC = () => {
               </div>
             </div>
 
-              <div className="flex flex-col gap-1.5">
-                <button 
-                  onClick={() => handleHermesEnhance('lead_pitch')}
-                  className="w-full text-left px-2.5 py-1.5 rounded bg-bg-base border border-border-dim hover:border-indigo-500/60 text-text-primary hover:text-indigo-400 text-xs font-mono flex items-center justify-between transition-colors cursor-pointer"
-                >
-                  <span>✦ Draft Cold Pitch (Outreach)</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-                <button 
-                  onClick={() => handleHermesEnhance('lead_landing')}
-                  className="w-full text-left px-2.5 py-1.5 rounded bg-bg-base border border-border-dim hover:border-indigo-500/60 text-text-primary hover:text-indigo-400 text-xs font-mono flex items-center justify-between transition-colors cursor-pointer"
-                >
-                  <span>✦ Generate High-Speed Lander</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              </div>
-              {hermesSuccessMessage && (
-                <p className="text-[10px] text-positive font-mono mt-1">{hermesSuccessMessage}</p>
-              )}
-            </div>
           </div>
         )}
 
@@ -645,7 +625,7 @@ export const RightInspector: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
-                  <span>Hermes Co-Pilot runs ambiently across all modules</span>
+                  <span>Use the Assistant workspace for grounded drafting and follow-up.</span>
                 </li>
               </ul>
             </div>
