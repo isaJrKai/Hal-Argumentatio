@@ -59,10 +59,7 @@ for (const width of mobileWidths) {
 
   test(`mobile chat history opens as a dismissible drawer at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await page.getByRole('button', { name: 'Open navigation menu' }).click();
-    const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-    await drawer.getByText('HAL Assistant', { exact: true }).click();
-    await expect(drawer).toBeHidden();
+    await chooseMobileNavigation(page, 'HAL Assistant', true);
     const composer = page.locator('.hal-chat-composer');
     await expect(composer).toBeVisible();
     const composerBounds = await composer.boundingBox();
@@ -125,9 +122,7 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
 test('mobile chat composer remains reachable in a short-height viewport', async ({ page }) => {
   await openReviewWorkspace(page, 390);
   await page.setViewportSize({ width: 390, height: 420 });
-  await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-  await drawer.getByText('HAL Assistant', { exact: true }).click();
+  await chooseMobileNavigation(page, 'HAL Assistant', true);
 
   const composer = page.locator('.hal-chat-composer');
   await expect(composer).toBeVisible();
