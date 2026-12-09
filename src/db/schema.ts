@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, doublePrecision, boolean, jsonb, bigint } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, doublePrecision, boolean, jsonb, bigint, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const contractors = pgTable('contractors', {
   id: text('id').primaryKey(),
@@ -459,7 +459,7 @@ export const communicationsOutbox = pgTable('communications_outbox', {
   recipientHash: text('recipient_hash'),
   status: text('status').default('queued').notNull(),
   providerMessageId: text('provider_message_id').unique(),
-  idempotencyKey: text('idempotency_key').notNull().unique(),
+  idempotencyKey: text('idempotency_key').notNull(),
   attempts: integer('attempts').default(0).notNull(),
   nextAttemptAt: timestamp('next_attempt_at'),
   lastAttemptAt: timestamp('last_attempt_at'),
@@ -478,7 +478,10 @@ export const communicationsOutbox = pgTable('communications_outbox', {
   lastErrorMessageSafe: text('last_error_message_safe'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  tenantIdempotency: uniqueIndex('communications_outbox_tenant_idempotency_idx')
+    .on(table.contractorId, table.idempotencyKey),
+}));
 
 export const communicationsOptOuts = pgTable('communications_opt_outs', {
   id: text('id').primaryKey(),
