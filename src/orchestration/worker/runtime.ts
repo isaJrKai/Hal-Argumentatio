@@ -419,6 +419,25 @@ async function persistOutcome(
   }
 }
 
+async function persistAndReturn(
+  pool: Pool,
+  step: CandidateStep,
+  workerId: string,
+  outcome: {
+    status: StepStatus;
+    receiptStatus: ReceiptStatus;
+    output?: Record<string, unknown>;
+    evidence?: Record<string, unknown>;
+    errorCode?: string;
+    safeErrorMessage?: string;
+    providerReference?: string;
+    approvalId?: string;
+  }
+): Promise<StepStatus> {
+  const persisted = await persistOutcome(pool, step, workerId, outcome);
+  return persisted ? outcome.status : 'needs_reconciliation';
+}
+
 async function processClaimedStep(
   pool: Pool,
   step: CandidateStep,
@@ -426,47 +445,43 @@ async function processClaimedStep(
   handlers: WorkflowHandlerRegistry
 ): Promise<StepStatus> {
   if (sha256(step.input_json) !== step.input_hash) {
-    await persistOutcome(pool, step, workerId, {
+    return persistAndReturn(pool, step, workerId, {
       status: 'failed',
       receiptStatus: 'blocked',
       errorCode: 'INPUT_HASH_MISMATCH',
       safeErrorMessage: 'The persisted step input does not match its recorded integrity hash.',
     });
-    return 'failed';
   }
 
   const condition = parseCondition(step.condition_json);
   if (condition) {
     const outputs = await loadStepOutputs(pool, step);
     if (!evaluateWorkflowCondition(condition, outputs)) {
-      await persistOutcome(pool, step, workerId, {
+      return persistAndReturn(pool, step, workerId, {
         status: 'skipped',
         receiptStatus: 'skipped',
         output: { skipped: true, reason: 'WORKFLOW_CONDITION_NOT_MET' },
         evidence: { conditionEvaluated: true },
       });
-      return 'skipped';
     }
   }
 
   const capability = await loadCapability(pool, step);
   if (!capability) {
-    await persistOutcome(pool, step, workerId, {
+    return persistAndReturn(pool, step, workerId, {
       status: 'failed',
       receiptStatus: 'blocked',
       errorCode: 'CAPABILITY_NOT_ENABLED',
       safeErrorMessage: 'The capability is not enabled for execution.',
     });
-    return 'failed';
   }
   if (step.attempt_count > capability.max_attempts) {
-    await persistOutcome(pool, step, workerId, {
+    return persistAndReturn(pool, step, workerId, {
       status: 'failed',
       receiptStatus: 'blocked',
       errorCode: 'CAPABILITY_ATTEMPT_LIMIT',
       safeErrorMessage: 'The capability attempt limit is lower than this workflow step attempt.',
     });
-    return 'failed';
   }
 
   let approvalId: string | undefined;
@@ -479,14 +494,14 @@ async function processClaimedStep(
       payload: step.input_json,
     });
     if (!approval) {
-      await persistOutcome(pool, step, workerId, {
+      return persistAndReturn(pool, step, workerId, {
         status: 'awaiting_approval',
         receiptStatus: 'blocked',
         errorCode: 'HUMAN_APPROVAL_REQUIRED',
         safeErrorMessage: 'A qualifying human approval is required before execution.',
       });
-      return 'awaiting_approval';
     }
+
     const validity = validateApprovalForExecution({
       status: approval.status,
       payloadHash: approval.payload_hash,
@@ -496,7 +511,7 @@ async function processClaimedStep(
     }, payloadHash);
     if (validity.valid === false) {
       const pending = approval.status === 'pending' && new Date(approval.expires_at).getTime() > Date.now();
-      await persistOutcome(pool, step, workerId, {
+      return persistAndReturn(pool, step, workerId, {
         status: pending ? 'awaiting_approval' : 'failed',
         receiptStatus: 'blocked',
         errorCode: validity.reason,
@@ -505,20 +520,18 @@ async function processClaimedStep(
           : 'The approval is invalid, expired or does not match this exact step payload.',
         approvalId: approval.id,
       });
-      return pending ? 'awaiting_approval' : 'failed';
     }
     approvalId = approval.id;
   }
 
   const handler = handlers.get(capability.handler_name);
   if (!handler) {
-    await persistOutcome(pool, step, workerId, {
+    return persistAndReturn(pool, step, workerId, {
       status: 'failed',
       receiptStatus: 'blocked',
       errorCode: 'HANDLER_NOT_REGISTERED',
       safeErrorMessage: 'The enabled capability has no registered runtime handler.',
     });
-    return 'failed';
   }
 
   const context: WorkflowHandlerContext = {
@@ -530,23 +543,16 @@ async function processClaimedStep(
     attempt: step.attempt_count,
   };
 
+  let result: Awaited<ReturnType<typeof handler>>;
   try {
-    const result = await handler(pool, context, step.input_json);
-    await persistOutcome(pool, step, workerId, {
-      status: 'completed',
-      receiptStatus: 'completed',
-      output: result.output,
-      evidence: result.evidence,
-      approvalId,
-    });
-    return 'completed';
+    result = await handler(pool, context, step.input_json);
   } catch (error) {
     const uncertain = Boolean(
       error && typeof error === 'object' &&
       'needsReconciliation' in error &&
       (error as { needsReconciliation?: unknown }).needsReconciliation === true
     );
-    await persistOutcome(pool, step, workerId, {
+    return persistAndReturn(pool, step, workerId, {
       status: uncertain ? 'needs_reconciliation' : 'failed',
       receiptStatus: uncertain ? 'needs_reconciliation' : 'failed',
       errorCode: uncertain ? 'EXECUTION_OUTCOME_UNKNOWN' : 'EXECUTION_FAILED',
@@ -556,8 +562,15 @@ async function processClaimedStep(
       evidence: { errorName: error instanceof Error ? error.name : 'UnknownError' },
       approvalId,
     });
-    return uncertain ? 'needs_reconciliation' : 'failed';
   }
+
+  return persistAndReturn(pool, step, workerId, {
+    status: 'completed',
+    receiptStatus: 'completed',
+    output: result.output,
+    evidence: result.evidence,
+    approvalId,
+  });
 }
 
 export async function runWorkflowWorkerTick(
