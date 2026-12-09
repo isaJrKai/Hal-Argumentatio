@@ -53,7 +53,7 @@ import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
-import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
+import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
 import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
@@ -11364,6 +11364,7 @@ async function startServer() {
           }
           reconciliation = await importLegacyStructuredLedgerEntries(legacyLedger, pool);
         }
+        await ensureStructuredLedgerGenesis(pool);
         const postgresIntegrity = await verifyStructuredLedgerIntegrity(undefined, pool);
         // A valid writer may append after import releases its advisory lock.
         // Verify that the imported prefix remains present, not that the global
