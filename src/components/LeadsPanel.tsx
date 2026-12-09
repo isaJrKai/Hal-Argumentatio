@@ -1025,7 +1025,14 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                             <input
                               type="checkbox"
                               checked={isSelected}
-                              onChange={() => {}}
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={(event) => {
+                                event.stopPropagation();
+                                const next = new Set(selectedIndices);
+                                if (event.target.checked) next.add(index);
+                                else next.delete(index);
+                                setSelectedIndices(next);
+                              }}
                               className="accent-brand rounded cursor-pointer w-4 h-4"
                             />
                           </div>
