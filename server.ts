@@ -18,8 +18,13 @@ import { execSync } from 'child_process';
 import { sendResendEmail, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
 import { verifySvixWebhookSignature } from './src/lib/resendWebhook';
 import { runCommunicationsOutboxWorker } from './src/services/communications/outboxWorker';
+import { classifyProviderError } from './src/services/communications/providerErrors';
+import { assertCanSend } from './src/services/communications/consentGate';
+import { hashRecipient, legacyPhoneHash } from './src/services/communications/recipientHash';
+import { getContractorQuietHoursDecision } from './src/services/communications/quietHours';
+import { reconcileProcessingRows } from './src/services/communications/reconciler';
 import { verifyMetaWebhookSignature, isMetaPhoneNumberId } from './src/lib/whatsappWebhook';
-import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError, TwilioRequestError } from './src/services/communications/twilioSms';
+import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError } from './src/services/communications/twilioSms';
 import { 
   db, 
   encrypt, 
@@ -33,7 +38,7 @@ import {
   Recommendation
 } from './src/db/db';
 import { db as pgDb, createPool as getApplicationPostgresPool } from './src/db/index.ts';
-import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
+import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, workerHeartbeats, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
 import { eq, inArray, desc, and, or, like, sql, gte, lte, gt, isNull } from 'drizzle-orm';
 import { 
   generateLearningFromOutcome, 
@@ -6414,6 +6419,27 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
+  const [workspaceSmsSettings] = await pgDb.select({ smsEnabled: contractors.smsEnabled })
+    .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+  const twilioStatusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+  const twilioInboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+  const smsAccountSid = cfg.sms.accountSid || '';
+  const smsVirtualNumber = cfg.sms.virtualNumber || '';
+  const smsSenderConfigured = cfg.sms.provider === 'twilio' &&
+    Boolean(smsAccountSid && cfg.sms.authToken && smsVirtualNumber);
+  const [verifiedSmsSender] = smsSenderConfigured
+    ? await pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, smsVirtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, smsAccountSid)
+      )).limit(1)
+    : [];
+  const smsCallbacksConfigured = twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://');
+  const smsLiveDispatchSupported = Boolean(
+    workspaceSmsSettings?.smsEnabled === true &&
+    smsSenderConfigured && verifiedSmsSender && smsCallbacksConfigured
+  );
 
   res.json({
     success: true,
@@ -6444,16 +6470,21 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: false,
-        configured: cfg.sms.enabled,
-        liveDispatchSupported: false,
+        enabled: smsLiveDispatchSupported,
+        configured: smsSenderConfigured,
+        liveDispatchSupported: smsLiveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
         accountSid: cfg.sms.accountSid ? '••••••••' : undefined,
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: cfg.sms.enabled ? 'simulation_only' : 'not_configured'
+        status: smsLiveDispatchSupported ? 'configured_verified' :
+          !smsSenderConfigured ? 'not_configured' :
+          !smsCallbacksConfigured ? 'callback_configuration_required' :
+          !verifiedSmsSender ? 'sender_verification_required' :
+          workspaceSmsSettings?.smsEnabled !== true ? 'disabled_by_workspace' :
+          'callback_configuration_required'
       },
       calendar: {
         enabled: cfg.calendar.enabled,
@@ -6543,26 +6574,96 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
   }
   try {
     const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for durable communications.' });
+
     const result = await runCommunicationsOutboxWorker(pool, async (record) => {
       const bridge = await getBridgesForContractor(record.contractor_id);
-      if (record.provider !== 'resend' || record.channel !== 'email' ||
-          !bridge.email.apiKey || !bridge.email.senderEmail) {
-        throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+      const recipient = decrypt(record.recipient_encrypted);
+      const body = decrypt(record.body_encrypted);
+
+      if (record.provider === 'resend' && record.channel === 'email') {
+        if (!bridge.email.apiKey || !bridge.email.senderEmail) {
+          throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+        }
+        const sent = await sendResendEmail({
+          to: recipient,
+          subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
+          text: body,
+          idempotencyKey: record.idempotency_key
+        }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
+        return { providerMessageId: sent.providerMessageId };
       }
-      const sent = await sendResendEmail({
-        to: decrypt(record.recipient_encrypted),
-        subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
-        text: decrypt(record.body_encrypted),
-        idempotencyKey: record.idempotency_key
-      }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
-      return { providerMessageId: sent.providerMessageId };
+
+      if (record.provider === 'twilio' && record.channel === 'sms') {
+        const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+        const inboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+        if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber ||
+            !statusCallbackUrl.startsWith('https://') || !inboundWebhookUrl.startsWith('https://')) {
+          throw new TwilioConfigurationError('Tenant Twilio sender and HTTPS inbound/status callbacks are not configured.');
+        }
+        const [senderMapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+          eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+          eq(twilioPhoneNumberMappings.contractorId, record.contractor_id),
+          eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+        )).limit(1);
+        if (!senderMapping) throw new TwilioConfigurationError('Tenant Twilio sender has not been verified.');
+        const sent = await sendTwilioSms({
+          to: recipient.replace(/[^+\d]/g, ''),
+          from: bridge.sms.virtualNumber,
+          body,
+          statusCallbackUrl
+        }, { accountSid: bridge.sms.accountSid, authToken: bridge.sms.authToken });
+        return { providerMessageId: sent.providerMessageId };
+      }
+
+      throw new Error('No real outbound adapter is registered for this provider and channel.');
     }, {
       batchSize: Number(process.env.HAL_COMMUNICATIONS_WORKER_BATCH_SIZE) || 10,
-      maxAttempts: 5
+      maxAttempts: 5,
+      canSend: async (record) => {
+        try {
+          const recipient = decrypt(record.recipient_encrypted);
+          const recipientHash = record.recipient_hash || hashRecipient(record.channel as 'email' | 'sms' | 'whatsapp', recipient);
+          const legacyHash = record.channel === 'sms' ? legacyPhoneHash(recipient) : null;
+          return await assertCanSend(pool, {
+            contractorId: record.contractor_id,
+            leadId: record.lead_id,
+            channel: record.channel as 'email' | 'sms' | 'whatsapp',
+            recipientHash,
+            legacyRecipientHash: legacyHash
+          });
+        } catch (error) {
+          return {
+            allowed: false,
+            reason: error instanceof Error && error.name === 'RecipientHashConfigurationError'
+              ? 'recipient_hash_configuration_missing'
+              : 'recipient_or_consent_check_unavailable'
+          };
+        }
+      },
+      quietHours: (record, now) =>
+        getContractorQuietHoursDecision(pool, record.contractor_id, record.channel as 'email' | 'sms' | 'whatsapp', now)
     });
-    return res.json({ success: true, ...result });
+
+    const reconciliation = await reconcileProcessingRows(pool);
+    const workerId = String(process.pid);
+    await pool.query(
+      `INSERT INTO worker_heartbeats (worker_name, worker_id, last_seen_at, details)
+       VALUES ('communications', $1, NOW(), $2::jsonb)
+       ON CONFLICT (worker_name) DO UPDATE
+       SET worker_id=EXCLUDED.worker_id, last_seen_at=EXCLUDED.last_seen_at, details=EXCLUDED.details`,
+      [workerId, JSON.stringify({ ...result, reconciliation })]
+    );
+    if (reconciliation.markedManual > 0 || result.unsupportedDue > 0 || result.manualReconciliation > 0) {
+      console.error('[Communications Outbox] Operator attention required.', {
+        unsupportedDue: result.unsupportedDue,
+        manualReconciliation: result.manualReconciliation,
+        staleRowsMarkedManual: reconciliation.markedManual
+      });
+    }
+    return res.json({ success: true, ...result, reconciliation });
   } catch (error: any) {
-    console.error('[Communications Outbox Worker] Batch failed:', error?.message || error);
+    console.error('[Communications Outbox Worker] Batch failed:', error?.name || 'WorkerError');
     return res.status(503).json({ success: false, error: 'Communications outbox batch could not be processed.' });
   }
 });
@@ -6623,21 +6724,41 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         if (gateError instanceof FailClosedOutreachError) return res.status(409).json({ success: false, code: 'OUTREACH_GROUNDING_BLOCKED', error: gateError.message });
         throw gateError;
       }
-      const phoneHash = crypto.createHash('sha256').update(normalizedRecipient).digest('hex');
-      const [suppression] = await pgDb.select().from(communicationsOptOuts).where(and(
-        eq(communicationsOptOuts.contractorId, contractorId),
-        eq(communicationsOptOuts.channel, 'sms'),
-        eq(communicationsOptOuts.phoneHash, phoneHash)
-      )).limit(1);
-      if (suppression) return res.status(409).json({ success: false, code: 'SMS_RECIPIENT_OPTED_OUT', error: 'This phone number has opted out of SMS. A new explicit opt-in is required before sending.' });
-      const [consent] = await pgDb.select().from(communicationsConsents).where(and(
-        eq(communicationsConsents.contractorId, contractorId),
-        eq(communicationsConsents.leadId, storedLead.id),
-        eq(communicationsConsents.channel, 'sms'),
-        eq(communicationsConsents.status, 'opted_in'),
-        isNull(communicationsConsents.optedOutAt)
-      )).limit(1);
-      if (!consent) return res.status(409).json({ success: false, code: 'SMS_CONSENT_REQUIRED', error: 'No current recorded SMS opt-in exists for this lead.' });
+      const communicationsPool = getApplicationPostgresPool();
+      if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+      let smsRecipientHash: string;
+      let legacySmsRecipientHash: string;
+      try {
+        smsRecipientHash = hashRecipient('sms', normalizedRecipient);
+        legacySmsRecipientHash = legacyPhoneHash(normalizedRecipient);
+      } catch {
+        return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no SMS was sent.' });
+      }
+      const smsEligibility = await assertCanSend(communicationsPool, {
+        contractorId,
+        leadId: storedLead.id,
+        channel: 'sms',
+        recipientHash: smsRecipientHash,
+        legacyRecipientHash: legacySmsRecipientHash
+      });
+      if (smsEligibility.allowed === false) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_POLICY_BLOCKED',
+          reason: smsEligibility.reason,
+          error: 'SMS was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+        });
+      }
+      const smsQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'sms', new Date());
+      if (!smsQuietHours.allowed) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_QUIET_HOURS',
+          deferredUntil: smsQuietHours.nextOpenAt?.toISOString(),
+          reason: smsQuietHours.reason,
+          error: 'SMS was not sent because the workspace is outside its configured sending window.'
+        });
+      }
 
       const bridge = await getBridgesForContractor(contractorId);
       const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
@@ -6684,7 +6805,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       const outboxId = crypto.randomUUID();
       await pgDb.insert(communicationsOutbox).values({
         id: outboxId, contractorId, leadId: storedLead.id, channel: 'sms', provider: 'twilio',
-        recipientEncrypted: encrypt(verifiedPhone), subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
+        recipientEncrypted: encrypt(verifiedPhone), recipientHash: smsRecipientHash, subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
         status: 'processing', idempotencyKey, attempts: 0, lastAttemptAt: new Date(), updatedAt: new Date()
       });
       try {
@@ -6703,15 +6824,26 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
           providerContacted: true, deliveryConfirmed: false, timestamp: submittedAt.toISOString()
         });
       } catch (error: any) {
-        const uncertain = error instanceof TwilioRequestError;
+        const classified = classifyProviderError(error);
+        const nextStatus = classified.failureClass === 'temporary'
+          ? 'retrying'
+          : classified.failureClass === 'uncertain'
+            ? 'requires_manual_reconciliation'
+            : 'failed';
+        const failedAt = new Date();
         await pgDb.update(communicationsOutbox).set({
-          status: uncertain ? 'unknown' : 'failed', attempts: 1, lastAttemptAt: new Date(), updatedAt: new Date(),
-          errorCode: error instanceof TwilioConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : 'PROVIDER_REQUEST_FAILED',
-          errorMessage: String(error?.message || 'Twilio request failed').slice(0, 500)
+          status: nextStatus,
+          attempts: 1,
+          nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+          requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+          lastAttemptAt: failedAt,
+          updatedAt: failedAt,
+          errorCode: classified.code,
+          errorMessage: classified.safeMessage
         }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId), eq(communicationsOutbox.status, 'processing'))).catch(() => undefined);
         return res.status(502).json({
           success: false, code: 'SMS_PROVIDER_REQUEST_FAILED',
-          error: 'Twilio did not confirm submission. Automatic retry is disabled to avoid duplicate texts.'
+          error: 'Twilio did not confirm submission. Check the recorded outbox state before attempting another send.'
         });
       }
     }
@@ -6773,6 +6905,39 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       throw gateError;
     }
 
+    const communicationsPool = getApplicationPostgresPool();
+    if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+    let emailRecipientHash: string;
+    try {
+      emailRecipientHash = hashRecipient('email', verifiedRecipient);
+    } catch {
+      return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no email was sent.' });
+    }
+    const emailEligibility = await assertCanSend(communicationsPool, {
+      contractorId,
+      leadId: storedLead.id,
+      channel: 'email',
+      recipientHash: emailRecipientHash
+    });
+    if (emailEligibility.allowed === false) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_POLICY_BLOCKED',
+        reason: emailEligibility.reason,
+        error: 'Email was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+      });
+    }
+    const emailQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'email', new Date());
+    if (!emailQuietHours.allowed) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_QUIET_HOURS',
+        deferredUntil: emailQuietHours.nextOpenAt?.toISOString(),
+        reason: emailQuietHours.reason,
+        error: 'Email was not sent because the workspace is outside its configured sending window.'
+      });
+    }
+
     const emailBridge = await getBridgesForContractor(contractorId);
     if (emailBridge.email.provider !== 'resend' || !emailBridge.email.apiKey || !emailBridge.email.senderEmail) {
       return res.status(503).json({
@@ -6827,6 +6992,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         channel: 'email',
         provider: 'resend',
         recipientEncrypted: encrypt(verifiedRecipient),
+        recipientHash: emailRecipientHash,
         subjectEncrypted: customizedSubject ? encrypt(customizedSubject) : null,
         bodyEncrypted: encrypt(customizedMessage),
         status: 'processing',
@@ -6852,18 +7018,22 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         from: emailBridge.email.senderEmail
       });
     } catch (err: any) {
-      const providerStatus = Number(String(err?.message || '').match(/HTTP (\d{3})/i)?.[1] || 0);
-      const retryableFailure = !(err instanceof EmailProviderConfigurationError) &&
-        (!providerStatus || providerStatus === 408 || providerStatus === 409 || providerStatus === 425 || providerStatus === 429 || providerStatus >= 500);
-      const nextStatus = retryableFailure ? 'retrying' : 'failed';
+      const classified = classifyProviderError(err);
+      const nextStatus = classified.failureClass === 'temporary'
+        ? 'retrying'
+        : classified.failureClass === 'uncertain'
+          ? 'requires_manual_reconciliation'
+          : 'failed';
+      const failedAt = new Date();
       await pgDb.update(communicationsOutbox).set({
         status: nextStatus,
         attempts: 1,
-        nextAttemptAt: retryableFailure ? new Date(Date.now() + 30000) : null,
-        lastAttemptAt: new Date(),
-        updatedAt: new Date(),
-        errorCode: err instanceof EmailProviderConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : err instanceof EmailProviderRequestError ? 'PROVIDER_REQUEST_FAILED' : 'PROVIDER_UNKNOWN_FAILURE',
-        errorMessage: String(err?.message || 'Provider request failed').slice(0, 500)
+        nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+        requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+        lastAttemptAt: failedAt,
+        updatedAt: failedAt,
+        errorCode: classified.code,
+        errorMessage: classified.safeMessage
       }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId))).catch(() => undefined);
       if (err instanceof EmailProviderConfigurationError) {
         return res.status(503).json({
@@ -7147,7 +7317,8 @@ app.post('/api/outreach/sms/connect-number', authenticate, async (req, res) => {
     const [saved] = await pgDb.select().from(twilioPhoneNumberMappings)
       .where(eq(twilioPhoneNumberMappings.phoneNumber, phoneNumber)).limit(1);
     if (!saved || saved.contractorId !== contractorId) return res.status(409).json({ success: false, error: 'Twilio sender ownership changed during registration.' });
-    return res.json({ success: true, phoneNumber, verified: true });
+    await pgDb.update(contractors).set({ smsEnabled: true }).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, phoneNumber, verified: true, smsEnabled: true });
   } catch (error: any) {
     console.error('[Twilio Number Registration] Failed:', error?.message || error);
     return res.status(503).json({ success: false, error: 'Twilio number ownership verification could not be completed.' });
@@ -7208,6 +7379,228 @@ app.post('/api/outreach/sms/consent', authenticate, async (req, res) => {
   } catch (error: any) {
     console.error('[SMS Consent] Could not persist consent:', error?.message || error);
     return res.status(503).json({ success: false, error: 'SMS consent could not be saved.' });
+  }
+});
+
+
+ // Record explicit consent for any supported recipient channel. Consent is never
+ // inferred from lead creation, imports, a provider connection, or an AI draft.
+app.post('/api/outreach/communications/consent', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const leadId = String(req.body?.leadId || '').trim();
+  const channel = String(req.body?.channel || '');
+  const status = req.body?.status;
+  const source = req.body?.source;
+  const evidence = typeof req.body?.evidence === 'string' ? req.body.evidence.trim() : '';
+  if (!leadId || !['email', 'sms', 'whatsapp'].includes(channel) ||
+      !['opted_in', 'opted_out'].includes(status) ||
+      !['written', 'verbal', 'web_form', 'operator_attestation'].includes(source) ||
+      evidence.length < 8 || evidence.length > 2000) {
+    return res.status(400).json({ success: false, error: 'Provide a saved lead, channel, consent status, source and evidence note.' });
+  }
+
+  try {
+    const [lead] = await pgDb.select().from(leads).where(
+      and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))
+    ).limit(1);
+    if (!lead) return res.status(404).json({ success: false, error: 'Lead not found in this workspace.' });
+
+    const now = new Date();
+    const id = 'consent_' + crypto.createHash('sha256').update(`${contractorId}:${leadId}:${channel}`).digest('hex');
+    await pgDb.insert(communicationsConsents).values({
+      id, contractorId, leadId, channel, status, source,
+      evidenceEncrypted: encrypt(evidence),
+      consentedAt: status === 'opted_in' ? now : null,
+      optedOutAt: status === 'opted_out' ? now : null,
+      createdAt: now, updatedAt: now
+    }).onConflictDoUpdate({
+      target: communicationsConsents.id,
+      set: {
+        status, source, evidenceEncrypted: encrypt(evidence),
+        consentedAt: status === 'opted_in' ? now : null,
+        optedOutAt: status === 'opted_out' ? now : null,
+        updatedAt: now
+      }
+    });
+
+    const savedRecipient = channel === 'email'
+      ? (lead.emailEncrypted ? decrypt(lead.emailEncrypted) : (lead.email || ''))
+      : (lead.phoneEncrypted ? decrypt(lead.phoneEncrypted) : (lead.phone || ''));
+    const normalizedValue = channel === 'email'
+      ? savedRecipient.trim().toLowerCase()
+      : savedRecipient.replace(/[^+\\d]/g, '');
+    if (status === 'opted_out' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      const phoneHash = channel === 'email'
+        ? null
+        : crypto.createHash('sha256').update(normalizedValue).digest('hex');
+      await pgDb.insert(communicationsOptOuts).values({
+        id: 'out_' + crypto.createHash('sha256').update(`${contractorId}:${channel}:${recipientHash}`).digest('hex'),
+        contractorId,
+        channel,
+        phoneHash,
+        recipientHash,
+        phoneEncrypted: channel === 'email' ? null : encrypt(normalizedValue),
+        recipientEncrypted: encrypt(normalizedValue),
+        source: 'operator_opt_out',
+        optedOutAt: now,
+        createdAt: now
+      }).onConflictDoNothing();
+    } else if (status === 'opted_in' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      await pgDb.delete(communicationsOptOuts).where(and(
+        eq(communicationsOptOuts.contractorId, contractorId),
+        eq(communicationsOptOuts.channel, channel),
+        eq(communicationsOptOuts.recipientHash, recipientHash)
+      ));
+      if (channel === 'sms') {
+        const legacyHash = crypto.createHash('sha256').update(normalizedValue).digest('hex');
+        await pgDb.delete(communicationsOptOuts).where(and(
+          eq(communicationsOptOuts.contractorId, contractorId),
+          eq(communicationsOptOuts.channel, 'sms'),
+          eq(communicationsOptOuts.phoneHash, legacyHash)
+        ));
+      }
+    }
+    return res.json({ success: true, leadId, channel, status, recordedAt: now.toISOString() });
+  } catch (error: any) {
+    console.error('[Communications Consent] Could not persist consent:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications consent could not be saved.' });
+  }
+});
+
+
+app.get('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [settings] = await pgDb.select({
+      timezone: contractors.timezone,
+      quietHoursStart: contractors.quietHoursStart,
+      quietHoursEnd: contractors.quietHoursEnd,
+      allowSundaySends: contractors.allowSundaySends,
+      emailEnabled: contractors.emailEnabled,
+      smsEnabled: contractors.smsEnabled,
+      whatsappEnabled: contractors.whatsappEnabled
+    }).from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!settings) return res.status(404).json({ success: false, error: 'Workspace not found.' });
+    return res.json({ success: true, settings: { ...settings, whatsappEnabled: false, whatsappOutboundSupported: false } });
+  } catch (error: any) {
+    console.error('[Communications Settings] Read failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings are unavailable.' });
+  }
+});
+
+app.post('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const input = req.body || {};
+  const update: Record<string, unknown> = {};
+
+  if (input.timezone !== undefined) {
+    if (typeof input.timezone !== 'string' || input.timezone.length > 100) {
+      return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' });
+    }
+    try { new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }).format(new Date()); }
+    catch { return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' }); }
+    update.timezone = input.timezone;
+  }
+  for (const [key, column] of [['quietHoursStart', 'quietHoursStart'], ['quietHoursEnd', 'quietHoursEnd']] as const) {
+    if (input[key] !== undefined) {
+      if (typeof input[key] !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input[key])) {
+        return res.status(400).json({ success: false, error: key + ' must use HH:mm format.' });
+      }
+      update[column] = input[key];
+    }
+  }
+  if (input.allowSundaySends !== undefined) {
+    if (typeof input.allowSundaySends !== 'boolean') return res.status(400).json({ success: false, error: 'allowSundaySends must be boolean.' });
+    update.allowSundaySends = input.allowSundaySends;
+  }
+  if (input.emailEnabled !== undefined) {
+    if (typeof input.emailEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'emailEnabled must be boolean.' });
+    update.emailEnabled = input.emailEnabled;
+  }
+  if (input.smsEnabled !== undefined) {
+    if (typeof input.smsEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'smsEnabled must be boolean.' });
+    if (input.smsEnabled) {
+      const bridge = await getBridgesForContractor(contractorId);
+      const callback = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+      if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber || !callback.startsWith('https://')) {
+        return res.status(409).json({ success: false, error: 'SMS requires a configured Twilio account, verified sender and HTTPS status callback.' });
+      }
+      const [mapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+      )).limit(1);
+      if (!mapping) return res.status(409).json({ success: false, error: 'Verify this workspace Twilio sender before enabling SMS.' });
+    }
+    update.smsEnabled = input.smsEnabled;
+  }
+  if (input.whatsappEnabled === true) {
+    return res.status(409).json({ success: false, code: 'WHATSAPP_OUTBOUND_UNAVAILABLE', error: 'WhatsApp outbound is not enabled because a verified outbound adapter is not implemented.' });
+  }
+  if (input.whatsappEnabled === false) update.whatsappEnabled = false;
+  if (Object.keys(update).length === 0) return res.status(400).json({ success: false, error: 'No valid communications settings were supplied.' });
+
+  try {
+    await pgDb.update(contractors).set(update as any).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, updated: Object.keys(update), whatsappOutboundSupported: false });
+  } catch (error: any) {
+    console.error('[Communications Settings] Update failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings could not be saved.' });
+  }
+});
+
+app.get('/api/admin/automation/health', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [actor] = await pgDb.select({ role: contractors.role })
+      .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!actor || actor.role !== 'admin') {
+      return res.status(403).json({ success: false, error: 'Administrator access is required.' });
+    }
+    const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for automation health.' });
+    const stats = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'queued')::int AS queued,
+         COUNT(*) FILTER (WHERE status = 'retrying')::int AS retrying,
+         COUNT(*) FILTER (WHERE status = 'processing')::int AS processing,
+         COUNT(*) FILTER (WHERE status = 'submitted' AND submitted_at >= NOW() - INTERVAL '24 hours')::int AS submitted24h,
+         COUNT(*) FILTER (WHERE status = 'suppressed' AND suppressed_at >= NOW() - INTERVAL '24 hours')::int AS suppressed24h,
+         COUNT(*) FILTER (WHERE status = 'failed' AND updated_at >= NOW() - INTERVAL '24 hours')::int AS failed24h,
+         COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS deadLetter,
+         COUNT(*) FILTER (WHERE status = 'requires_manual_reconciliation')::int AS manualReconciliation,
+         COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status IN ('queued','retrying'))))::int, 0) AS oldestQueuedSeconds,
+         COUNT(*) FILTER (
+           WHERE status = 'processing'
+             AND COALESCE(processing_started_at, last_attempt_at, updated_at) < NOW() - INTERVAL '15 minutes'
+         )::int AS stuckProcessing,
+         COUNT(*) FILTER (
+           WHERE status IN ('queued','retrying')
+             AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
+             AND NOT ((provider='resend' AND channel='email') OR (provider='twilio' AND channel='sms'))
+         )::int AS unsupportedDue
+       FROM communications_outbox`
+    );
+    const heartbeats = await pool.query(
+      `SELECT worker_name AS "workerName", worker_id AS "workerId", last_seen_at AS "lastSeenAt",
+              (last_seen_at >= NOW() - INTERVAL '2 minutes') AS healthy
+       FROM worker_heartbeats ORDER BY worker_name`
+    );
+    return res.json({
+      success: true,
+      outbox: stats.rows[0] || {},
+      workers: heartbeats.rows,
+      providers: {
+        resend: { platformConfigured: Boolean(process.env.RESEND_API_KEY && process.env.HAL_SENDER_EMAIL) },
+        twilioSms: { platformConfigured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) },
+        whatsappOutbound: { configured: false, supported: false }
+      }
+    });
+  } catch (error: any) {
+    console.error('[Automation Health] Query failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Automation health is temporarily unavailable.' });
   }
 });
 
