@@ -66,7 +66,9 @@ Liveness and readiness have been extracted to `src/app/routes/healthRoutes.ts`. 
 
 `server.ts` now obtains the Express instance from `createApp()`; most domain routes are still registered in the composition root. This is an initial boundary, not a claim that all route modules have been extracted.
 
-New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers, original webhook-body capture, exact CORS allow-list behaviour, the liveness/readiness state contract and safe API error forwarding. The API error boundary produces structured 404/error responses with request IDs and omits raw exception messages from both responses and logs. An `asyncRoute` adapter is available to route async failures through Express 4's error pipeline; route-by-route adoption remains part of extraction.
+System PostgreSQL/crypto diagnostics have also been extracted to `src/app/routes/systemRoutes.ts` with authentication, pool and cryptography dependencies injected by the composition root. Database and crypto failure responses no longer echo raw connection or provider exception messages.
+
+New integration tests cover request-ID generation, safe upstream ID propagation, rejection of log-injection identifiers, original webhook-body capture, exact CORS allow-list behaviour, liveness/readiness state, authenticated system diagnostics and safe API error forwarding. The API error boundary produces structured 404/error responses with request IDs and omits raw exception messages from both responses and logs. An `asyncRoute` adapter is available to route async failures through Express 4's error pipeline; route-by-route adoption remains part of extraction.
 
 ## Deliberately not changed in Phase 0/1
 
