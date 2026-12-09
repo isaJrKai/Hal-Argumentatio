@@ -153,6 +153,63 @@ suite('PostgreSQL checksummed orchestration migrations', () => {
       .rejects.toMatchObject({ code: '23505' });
   });
 
+
+  it('freezes activated workflow definitions and forbids reactivation after retirement', async () => {
+    await migrationPool.query(
+      `INSERT INTO workflow_definitions (
+        id, workflow_key, version, name, status, definition_json, definition_hash
+      ) VALUES ('wf-a-v1', 'lead_qualification', 1, 'Lead qualification', 'draft', '{}'::jsonb, 'hash-v1')`
+    );
+    await migrationPool.query(
+      "UPDATE workflow_definitions SET status = 'active', activated_at = NOW() WHERE id = 'wf-a-v1'"
+    );
+    await expect(migrationPool.query(
+      "UPDATE workflow_definitions SET definition_json = '{\"changed\":true}'::jsonb WHERE id = 'wf-a-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+    await expect(migrationPool.query(
+      "UPDATE workflow_definitions SET status = 'draft' WHERE id = 'wf-a-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+
+    await migrationPool.query(
+      "UPDATE workflow_definitions SET status = 'retired' WHERE id = 'wf-a-v1'"
+    );
+    await expect(migrationPool.query(
+      "UPDATE workflow_definitions SET status = 'active' WHERE id = 'wf-a-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+    await expect(migrationPool.query(
+      "DELETE FROM workflow_definitions WHERE id = 'wf-a-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+  });
+
+  it('freezes enabled capability contracts while still permitting the capability to be disabled', async () => {
+    await migrationPool.query(
+      `INSERT INTO capability_definitions (
+        id, capability_id, version, name, description, risk_level, handler_name
+      ) VALUES ('cap-lead-qualify-v1', 'lead.qualify', 1, 'Qualify lead', 'Read-only qualification', 'low', 'lead.qualify.v1')`
+    );
+    await migrationPool.query(
+      "UPDATE capability_definitions SET enabled = true WHERE id = 'cap-lead-qualify-v1'"
+    );
+    const enabled = await migrationPool.query(
+      "SELECT frozen FROM capability_definitions WHERE id = 'cap-lead-qualify-v1'"
+    );
+    expect(enabled.rows[0].frozen).toBe(true);
+
+    await expect(migrationPool.query(
+      "UPDATE capability_definitions SET idempotent = true WHERE id = 'cap-lead-qualify-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+
+    await migrationPool.query(
+      "UPDATE capability_definitions SET enabled = false WHERE id = 'cap-lead-qualify-v1'"
+    );
+    await expect(migrationPool.query(
+      "UPDATE capability_definitions SET name = 'Mutated' WHERE id = 'cap-lead-qualify-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+    await expect(migrationPool.query(
+      "DELETE FROM capability_definitions WHERE id = 'cap-lead-qualify-v1'"
+    )).rejects.toMatchObject({ code: '55000' });
+  });
+
   it('requires active workflow-step leases to include owner, token and expiry', async () => {
     await expect(migrationPool.query(
       `INSERT INTO workflow_steps
