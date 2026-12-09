@@ -89,6 +89,7 @@ describe('communications outbox worker', () => {
     const nextOpenAt = new Date('2026-01-01T08:00:00Z');
     const result = await runCommunicationsOutboxWorker(pool as any, vi.fn(), {
       ...allowSend,
+      now: new Date('2026-01-01T07:00:00Z'),
       quietHours: async () => ({ allowed: false, nextOpenAt, reason: 'quiet_hours' }),
     });
     expect(result.deferred).toBe(1);
