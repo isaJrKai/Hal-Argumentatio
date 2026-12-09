@@ -4,6 +4,7 @@ import express from 'express';
 import { createApp } from './src/app/createApp';
 import { resolveAllowedOrigins } from './src/app/cors';
 import { registerHealthRoutes } from './src/app/routes/healthRoutes';
+import { setAuthenticatedRequestActor } from './src/app/requestContext';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -548,6 +549,7 @@ async function authenticate(req: express.Request, res: express.Response, next: e
     (req as any).contractorId = contractor.id;
     (req as any).contractorEmail = contractor.email;
     (req as any).contractorRole = contractor.role === 'admin' ? 'admin' : 'user';
+    setAuthenticatedRequestActor({ workspaceId: contractor.id, actorId: contractor.id });
     next();
   } catch (err) {
     console.error('[HAL auth] Unable to verify persisted account:', err);
