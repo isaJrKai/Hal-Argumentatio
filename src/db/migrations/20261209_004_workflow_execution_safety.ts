@@ -6,6 +6,9 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
   sql: `
     ALTER TABLE capability_definitions
       ADD COLUMN IF NOT EXISTS idempotent BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE capability_definitions
+      ADD COLUMN IF NOT EXISTS frozen BOOLEAN NOT NULL DEFAULT false;
+    UPDATE capability_definitions SET frozen = true WHERE enabled = true;
 
     ALTER TABLE workflow_steps
       ADD COLUMN IF NOT EXISTS depends_on_keys TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
@@ -100,14 +103,15 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
     RETURNS trigger AS $capability_definition$
     BEGIN
       IF TG_OP = 'DELETE' THEN
-        IF OLD.enabled THEN
+        IF OLD.frozen THEN
           RAISE EXCEPTION 'enabled capability definitions are immutable; create a new version'
             USING ERRCODE = '55000';
         END IF;
         RETURN OLD;
       END IF;
 
-      IF OLD.enabled AND (
+      IF OLD.frozen AND (
+        NOT NEW.frozen OR
         NEW.contractor_id IS DISTINCT FROM OLD.contractor_id OR
         NEW.capability_id IS DISTINCT FROM OLD.capability_id OR
         NEW.version IS DISTINCT FROM OLD.version OR
@@ -122,7 +126,18 @@ export const workflowExecutionSafetyMigration: SqlMigration = {
         NEW.max_attempts IS DISTINCT FROM OLD.max_attempts OR
         NEW.idempotent IS DISTINCT FROM OLD.idempotent
       ) THEN
-        RAISE EXCEPTION 'enabled capability definitions are immutable; create a new version'
+        RAISE EXCEPTION 'frozen capability definitions are immutable; create a new version'
+          USING ERRCODE = '55000';
+      END IF;
+
+      IF NEW.enabled THEN
+        NEW.frozen := true;
+      END IF;
+
+      IF false THEN
+        NEW.created_at IS DISTINCT FROM OLD.created_at
+      ) THEN
+        RAISE EXCEPTION 'capability definition timestamps cannot be changed'
           USING ERRCODE = '55000';
       END IF;
       RETURN NEW;
