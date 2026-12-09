@@ -936,3 +936,119 @@ export const executionReceipts = pgTable('execution_receipts', {
   durationMs: integer('duration_ms'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+
+/** Tenant-scoped internal collaboration. External customer messages use a separate domain. */
+export const internalThreads = pgTable('internal_threads', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadType: text('thread_type').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  title: text('title'),
+  visibility: text('visibility').default('workspace').notNull(),
+  status: text('status').default('open').notNull(),
+  createdByType: text('created_by_type').notNull(),
+  createdById: text('created_by_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalThreadParticipants = pgTable('internal_thread_participants', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadId: text('thread_id').notNull(),
+  principalType: text('principal_type').notNull(),
+  principalId: text('principal_id').notNull(),
+  participantRole: text('participant_role').default('participant').notNull(),
+  lastReadMessageId: text('last_read_message_id'),
+  lastReadAt: timestamp('last_read_at', { withTimezone: true }),
+  mutedUntil: timestamp('muted_until', { withTimezone: true }),
+  joinedAt: timestamp('joined_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMessages = pgTable('internal_messages', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  threadId: text('thread_id').notNull(),
+  authorType: text('author_type').notNull(),
+  authorId: text('author_id'),
+  messageType: text('message_type').default('comment').notNull(),
+  body: text('body').notNull(),
+  bodyFormat: text('body_format').default('plain').notNull(),
+  replyToId: text('reply_to_id'),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMessageRevisions = pgTable('internal_message_revisions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  editedByType: text('edited_by_type').notNull(),
+  editedById: text('edited_by_id'),
+  previousBody: text('previous_body').notNull(),
+  newBody: text('new_body').notNull(),
+  revisionReason: text('revision_reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalMentions = pgTable('internal_mentions', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  messageId: text('message_id').notNull(),
+  mentionedPrincipalType: text('mentioned_principal_type').notNull(),
+  mentionedPrincipalId: text('mentioned_principal_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+});
+
+export const internalNotifications = pgTable('internal_notifications', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  recipientType: text('recipient_type').notNull(),
+  recipientId: text('recipient_id').notNull(),
+  notificationType: text('notification_type').notNull(),
+  priority: text('priority').default('normal').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  entityType: text('entity_type'),
+  entityId: text('entity_id'),
+  threadId: text('thread_id'),
+  deduplicationKey: text('deduplication_key').notNull(),
+  status: text('status').default('queued').notNull(),
+  availableAt: timestamp('available_at', { withTimezone: true }).defaultNow().notNull(),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalEscalations = pgTable('internal_escalations', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  sourceType: text('source_type').notNull(),
+  sourceId: text('source_id').notNull(),
+  severity: text('severity').notNull(),
+  reason: text('reason').notNull(),
+  ownerType: text('owner_type'),
+  ownerId: text('owner_id'),
+  status: text('status').default('open').notNull(),
+  dueAt: timestamp('due_at', { withTimezone: true }),
+  acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const internalEscalationEvents = pgTable('internal_escalation_events', {
+  id: text('id').primaryKey(),
+  contractorId: text('contractor_id').notNull(),
+  escalationId: text('escalation_id').notNull(),
+  eventType: text('event_type').notNull(),
+  actorType: text('actor_type').notNull(),
+  actorId: text('actor_id'),
+  summary: text('summary').notNull(),
+  payloadJson: jsonb('payload_json').default({}).notNull(),
+  occurredAt: timestamp('occurred_at', { withTimezone: true }).defaultNow().notNull(),
+});
