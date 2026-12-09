@@ -38,7 +38,7 @@ describe('Platform administrator tenant and account controls', () => {
 
   it('shows the console only to a persisted administrator session', () => {
     const app = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
-    expect(app).toContain("if (contractor?.role === 'admin')");
+    expect(app).toContain("contractor?.role === 'admin' ? [{ id: 'admin'");
     expect(app).toContain("activeTab === 'admin' && contractor?.role === 'admin'");
   });
 });
