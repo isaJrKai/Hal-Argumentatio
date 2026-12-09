@@ -6976,6 +6976,16 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
           error: 'SMS was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
         });
       }
+      const smsQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'sms', new Date());
+      if (!smsQuietHours.allowed) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_QUIET_HOURS',
+          deferredUntil: smsQuietHours.nextOpenAt?.toISOString(),
+          reason: smsQuietHours.reason,
+          error: 'SMS was not sent because the workspace is outside its configured sending window.'
+        });
+      }
 
       const bridge = await getBridgesForContractor(contractorId);
       const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
@@ -7142,6 +7152,16 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         code: 'COMMUNICATIONS_POLICY_BLOCKED',
         reason: emailEligibility.reason,
         error: 'Email was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+      });
+    }
+    const emailQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'email', new Date());
+    if (!emailQuietHours.allowed) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_QUIET_HOURS',
+        deferredUntil: emailQuietHours.nextOpenAt?.toISOString(),
+        reason: emailQuietHours.reason,
+        error: 'Email was not sent because the workspace is outside its configured sending window.'
       });
     }
 
