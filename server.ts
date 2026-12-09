@@ -3,6 +3,7 @@ import { migrateExistingLeadPii } from './src/db/leadPiiMigration';
 import express from 'express';
 import { createApp } from './src/app/createApp';
 import { resolveAllowedOrigins } from './src/app/cors';
+import { registerHealthRoutes } from './src/app/routes/healthRoutes';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -279,68 +280,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Liveness: confirms the HTTP process is responding.
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', uptimeSeconds: Math.floor(process.uptime()), timestamp: new Date().toISOString() });
-});
-
-// Readiness: confirms the same PostgreSQL pool used by application queries is usable
-// and the core cross-module tables exist. A live process is not necessarily ready.
-app.get('/api/ready', async (_req, res) => {
-  if (applicationDatabaseState !== 'ready') {
-    return res.status(503).json({
-      ready: false,
-      status: applicationDatabaseState,
-      error: applicationDatabaseState === 'failed'
-        ? 'Application database initialization failed.'
-        : 'Application database initialization is still in progress.'
-    });
-  }
-  let client: any;
-  try {
-    const pool = getApplicationPostgresPool();
-    client = await pool.connect();
-    const result = await client.query(`
-      SELECT
-        to_regclass('public.contractors') IS NOT NULL AS contractors,
-        to_regclass('public.leads') IS NOT NULL AS leads,
-        to_regclass('public.chat_projects') IS NOT NULL AS chat_projects,
-        to_regclass('public.chat_conversations') IS NOT NULL AS chat_conversations,
-        to_regclass('public.chat_messages') IS NOT NULL AS chat_messages,
-        to_regclass('public.lead_events') IS NOT NULL AS lead_events,
-        to_regclass('public.revenue_outcomes') IS NOT NULL AS revenue_outcomes,
-        to_regclass('public.client_projects') IS NOT NULL AS client_projects,
-        to_regclass('public.proposals') IS NOT NULL AS proposals,
-        to_regclass('public.proposal_signing_links') IS NOT NULL AS proposal_signing_links,
-        to_regclass('public.invoices') IS NOT NULL AS invoices,
-        to_regclass('public.invoice_payments') IS NOT NULL AS invoice_payments,
-        to_regclass('public.revenue_records') IS NOT NULL AS revenue_records,
-        to_regclass('public.campaigns') IS NOT NULL AS campaigns,
-        to_regclass('public.work_tasks') IS NOT NULL AS work_tasks,
-        to_regclass('public.work_events') IS NOT NULL AS work_events,
-        to_regclass('public.hermes_lab_artifacts') IS NOT NULL AS hermes_lab_artifacts,
-        to_regclass('public.communications_outbox') IS NOT NULL AS communications_outbox,
-        to_regclass('public.communications_delivery_events') IS NOT NULL AS communications_delivery_events,
-        to_regclass('public.forecasts') IS NOT NULL AS forecasts,
-        to_regclass('public.prediction_outcomes') IS NOT NULL AS prediction_outcomes,
-        to_regclass('public.learning_insights') IS NOT NULL AS learning_insights,
-        to_regclass('public.outreach_sequences') IS NOT NULL AS outreach_sequences,
-        to_regclass('public.revoked_tokens') IS NOT NULL AS revoked_tokens,
-        to_regclass('public.password_reset_tokens') IS NOT NULL AS password_reset_tokens,
-        to_regclass('public.hal_loops') IS NOT NULL AS hal_loops
-    `);
-    const checks = result.rows[0] || {};
-    const missingTables = Object.entries(checks).filter(([, exists]) => exists !== true).map(([name]) => name);
-    if (missingTables.length) {
-      return res.status(503).json({ status: 'not_ready', database: 'connected', missingTables, timestamp: new Date().toISOString() });
-    }
-    return res.json({ status: 'ready', database: 'connected', checkedTables: Object.keys(checks), timestamp: new Date().toISOString() });
-  } catch (error: any) {
-    console.error('[HAL readiness] Database check failed:', error?.message || error);
-    return res.status(503).json({ status: 'not_ready', database: 'unavailable', error: 'The application database is not ready.', timestamp: new Date().toISOString() });
-  } finally {
-    client?.release();
-  }
+registerHealthRoutes(app, {
+  getDatabaseState: () => applicationDatabaseState,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
 // Public Link & Community Sandbox Status & Controls
