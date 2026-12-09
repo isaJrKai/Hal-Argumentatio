@@ -33,6 +33,7 @@ export const RightInspector: React.FC = () => {
 
   const { type, title, data, activeTab } = inspectorState;
 
+
   return (
     <>
       {/* Mobile/Tablet Backdrop */}
@@ -174,8 +175,7 @@ export const RightInspector: React.FC = () => {
                   </div>
                 )}
 
-                  )}
-                </div>
+
               </div>
             )}
 
@@ -350,6 +350,7 @@ export const RightInspector: React.FC = () => {
                 <span className="text-accent font-bold">{data?.seoScore != null ? `${data.seoScore}/100` : 'Not assessed'}</span>
               </div>
             </div>
+
 
           </div>
         )}
