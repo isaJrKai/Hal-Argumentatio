@@ -59,6 +59,10 @@ jobs:
         run: bun run test:ci
       - name: Verify PostgreSQL migration and persistence invariants
         run: bun run test:db
+      - name: Verify communications consent, dispatch and reconciliation
+        run: bun run test:communications
+      - name: Verify frontend interaction and navigation integrity
+        run: bun run test:security
       - name: Verify typed orchestration policy and workflow definitions
         run: bun run test:orchestration
       - name: Verify application composition and architecture policy
