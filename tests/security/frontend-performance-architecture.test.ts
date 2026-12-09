@@ -33,7 +33,7 @@ describe('frontend loading and accessibility architecture', () => {
     expect(app).toContain("id: 'map', label: 'Lead Map'");
     expect(app).toContain("id: 'leads', label: 'Leads'");
     expect(app).toContain("group.group !== 'MORE TOOLS' || showMoreNavigation");
-    expect(app.match(/aria-expanded=\\{showMoreNavigation\\}/g)?.length).toBe(2);
+    expect(app.match(/aria-expanded=\{showMoreNavigation\}/g)?.length).toBe(2);
   });
 
   it('uses a mobile chat-history drawer and gives the map priority on small screens', () => {
