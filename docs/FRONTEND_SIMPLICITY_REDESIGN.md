@@ -125,3 +125,18 @@ Required checks include empty handlers, placeholder URLs, simulated success, end
 - Consent, tenant ownership, encryption, audit records and business state transitions remain enforced.
 - Main user flows work on desktop and mobile with keyboard and screen-reader support.
 - No component or capability is removed without dependency and regression evidence.
+
+
+## 10 December 2026 — integrated shell redesign checkpoint
+
+The following visual and navigation changes are implemented on `build/enterprise-orchestration`:
+
+- Sidebar navigation is the sole primary navigation. The legacy second top-row workspace ribbon has been removed so tabs are no longer duplicated in two competing places.
+- Global search, notifications, workspace identity and territory selection are consolidated into one compact header.
+- The contextual inspector remains closed unless a panel explicitly opens it; it is no longer a permanent third column.
+- The sidebar is slightly narrower, its unverified static `v2.0` badge is removed, and workspace content is selectable for copy/paste.
+- The dark and light palettes now use restrained forest/neutral surfaces with subdued borders and a low-noise accent. The decorative intelligence scan line is removed.
+- The inspector's mock Hermes urgency/weather/pitch/landing actions have been removed. They previously simulated a delay and displayed success text without invoking the real Hermes API. Existing genuine content and property editing remains.
+- Regression coverage now checks one navigation surface, honest contextual controls, on-demand inspector visibility and text selection.
+
+This is the first integrated visual-system pass, not a certification that every screen is finished. Remaining release checks include a rendered desktop/mobile walkthrough of primary work paths, keyboard and screen-reader acceptance, responsive review of data-dense panels, and a panel-by-panel action audit. The redesign must continue to consolidate entry points without deleting underlying working business capabilities.
