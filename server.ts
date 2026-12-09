@@ -125,7 +125,7 @@ import {
 
 
 type StructuredLedgerInput = Parameters<typeof db.recordLedgerEntry>[0];
-const postgresStructuredLedgerEnabled = () => process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
+const postgresStructuredLedgerEnabled = () => process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production' || process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
 
 async function recordStructuredLedgerEntry(input: StructuredLedgerInput) {
   return postgresStructuredLedgerEnabled()
@@ -1203,14 +1203,12 @@ app.post('/api/auth/google', async (req, res) => {
   }
 
   if (!contractor) {
-    // Reconcile a legacy local-only account using its existing ID and role. New
-    // Google registrations are always ordinary users; administrator privilege
-    // must be granted explicitly in the persisted database.
-    const local = db.getContractorByEmail(cleanEmail);
-    const accountId = local?.id || crypto.randomUUID();
-    const displayName = identity.displayName || local?.name || cleanEmail.split('@')[0];
-    const role: 'admin' | 'user' = local?.role === 'admin' ? 'admin' : 'user';
-    const passwordHash = local?.passwordHash || hashPassword(crypto.randomBytes(48).toString('hex'));
+    // PostgreSQL is authoritative. New Google registrations receive ordinary
+    // user privileges; administrator access must be granted explicitly in DB.
+    const accountId = crypto.randomUUID();
+    const displayName = identity.displayName || cleanEmail.split('@')[0];
+    const role: 'admin' | 'user' = 'user';
+    const passwordHash = hashPassword(crypto.randomBytes(48).toString('hex'));
 
     try {
       await pgDb.insert(contractors).values({
@@ -5732,25 +5730,6 @@ app.post('/api/learning/winloss', authenticate, async (req, res) => {
 // ─── AUTONOMOUS OUTREACH SEQUENCE BUILDER ─────────────────────────────────────
 
 async function getTenantOutreachSequences(contractorId: string) {
-  const legacySequences = db.getOutreachSequences(contractorId) || [];
-  for (const legacy of legacySequences) {
-    if (!legacy?.id || !Array.isArray(legacy.steps)) continue;
-    const toDate = (value: any, fallback: Date) => {
-      if (!value) return fallback;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback;
-    };
-    const now = new Date();
-    await pgDb.insert(outreachSequences).values({
-      id: String(legacy.id),
-      contractorId,
-      name: String(legacy.name || 'Imported outreach sequence'),
-      niche: typeof legacy.niche === 'string' ? legacy.niche : 'General',
-      steps: legacy.steps,
-      createdAt: toDate(legacy.createdAt, now),
-      updatedAt: toDate(legacy.createdAt, now)
-    }).onConflictDoNothing();
-  }
   return pgDb.select().from(outreachSequences)
     .where(eq(outreachSequences.contractorId, contractorId))
     .orderBy(desc(outreachSequences.createdAt));
@@ -8468,35 +8447,6 @@ app.post('/api/invoices/:id/void', authenticate, async (req, res) => {
 app.get('/api/projects', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration: older releases wrote delivery projects to
-    // the local JSON store while the client portal and financials read PostgreSQL.
-    // Copy only this authenticated tenant's legacy records; never overwrite PG rows.
-    const legacyProjects = db.getClientProjects(contractorId);
-    if (legacyProjects.length > 0) {
-      await pgDb.insert(clientProjects).values(legacyProjects.map(project => ({
-        id: project.id,
-        contractorId,
-        leadId: project.leadId || '',
-        clientName: project.clientName || 'Business Owner',
-        businessName: project.businessName,
-        city: project.city,
-        serviceType: project.serviceType,
-        packageTier: project.packageTier,
-        monthlyRetainerUsd: project.monthlyRetainerUsd,
-        startDate: new Date(project.startDate),
-        status: project.status,
-        initialAuditScore: project.initialAuditScore,
-        currentScore: project.currentScore,
-        targetScore: project.targetScore,
-        milestones: project.milestones || [],
-        assets: project.assets || [],
-        notes: project.notes || null,
-        portalAccessToken: project.portalAccessToken,
-        createdAt: new Date(project.createdAt),
-        updatedAt: new Date(project.updatedAt)
-      }))).onConflictDoNothing();
-    }
-
     const projects = await pgDb.select().from(clientProjects)
       .where(eq(clientProjects.contractorId, contractorId))
       .orderBy(desc(clientProjects.createdAt));
@@ -8832,32 +8782,7 @@ app.post('/api/forecasting/google-ads/sync', authenticate, async (req, res) => {
   }
 });
 
-const legacyConnectorCredentialImports = new Map<string, Promise<void>>();
-
-async function importLegacyConnectorCredentialsOnce(contractorId: string): Promise<void> {
-  const inFlight = legacyConnectorCredentialImports.get(contractorId);
-  if (inFlight) return inFlight;
-
-  const migration = (async () => {
-    const legacyCredentials = db.getConnectorCredentials(contractorId) || {};
-    for (const [service, value] of Object.entries(legacyCredentials)) {
-      if (typeof value !== 'string' || !value) continue;
-      await importConnectorCredentialIfAbsent(contractorId, service, value);
-    }
-  })();
-  legacyConnectorCredentialImports.set(contractorId, migration);
-  try {
-    await migration;
-  } catch (error) {
-    legacyConnectorCredentialImports.delete(contractorId);
-    throw error;
-  }
-}
-
 async function getTenantConnectorCredentials(contractorId: string): Promise<Record<string, string>> {
-  // Read the legacy aggregate once per tenant/process for compatibility, then
-  // use the tested PostgreSQL repository as the sole credential read path.
-  await importLegacyConnectorCredentialsOnce(contractorId);
   return getConnectorCredentials(contractorId);
 }
 
@@ -9936,7 +9861,14 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
       error: 'Sync mode must be preview or commit.'
     });
   }
-  
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    return res.status(410).json({
+      success: false,
+      code: 'LEGACY_JSON_IMPORT_DISABLED',
+      error: 'Production legacy JSON import is disabled. Use the audited offline migration procedure with a verified export and reconciliation report.'
+    });
+  }
+
   try {
     // Sync into the same pool used by the application, not a second settings-only pool.
     const pool = getApplicationPostgresPool();
@@ -10120,27 +10052,19 @@ app.get('/api/system/audit-logs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const role = (req as any).contractorRole;
   try {
-    // PostgreSQL is authoritative for new audit records; include legacy entries
-    // during migration so older modules do not disappear from the activity view.
     const persisted = role === 'admin'
       ? await pgDb.select().from(auditLogs).orderBy(desc(auditLogs.timestamp)).limit(500)
       : await pgDb.select().from(auditLogs)
           .where(eq(auditLogs.contractorId, contractorId))
           .orderBy(desc(auditLogs.timestamp)).limit(500);
-    const legacy = role === 'admin' ? db.getAuditLogs() : db.getAuditLogs(contractorId);
-    const merged = new Map<string, any>();
-    for (const item of legacy) merged.set(item.id, item);
-    for (const item of persisted) merged.set(item.id, {
+    return res.json(persisted.map(item => ({
       id: item.id,
       contractorId: item.contractorId,
       action: item.action,
       details: item.details,
       createdAt: item.timestamp,
       source: 'postgres'
-    });
-    return res.json([...merged.values()].sort((a, b) =>
-      new Date(b.createdAt || b.timestamp || 0).getTime() - new Date(a.createdAt || a.timestamp || 0).getTime()
-    ).slice(0, 500));
+    })));
   } catch (err: any) {
     console.error('[HAL Audit] Could not load tenant audit history:', err);
     return res.status(503).json({ error: 'Audit history is temporarily unavailable.' });
@@ -10177,29 +10101,6 @@ app.post('/api/system/audit-logs', authenticate, async (req, res) => {
 app.get('/api/scheduler/jobs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration from the old tenant-local JSON store.
-    // PostgreSQL is authoritative after this read; legacy rows are never
-    // returned directly and cannot overwrite an existing durable record.
-    const legacyJobs = db.getSchedulerJobs(contractorId) || [];
-    const toDate = (value: any, fallback?: Date) => {
-      if (!value) return fallback || null;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback || null;
-    };
-    for (const legacy of legacyJobs) {
-      if (!legacy?.id || !legacy?.job) continue;
-      await pgDb.insert(schedulerJobs).values({
-        id: String(legacy.id),
-        contractorId,
-        job: String(legacy.job),
-        status: String(legacy.status || 'failed'),
-        startedAt: toDate(legacy.startedAt),
-        completedAt: toDate(legacy.completedAt),
-        error: legacy.error ? String(legacy.error) : null,
-        result: typeof legacy.result === 'string' ? legacy.result : legacy.result == null ? null : JSON.stringify(legacy.result),
-        createdAt: toDate(legacy.createdAt, new Date()) as Date
-      }).onConflictDoNothing();
-    }
     const jobs = await pgDb.select().from(schedulerJobs)
       .where(eq(schedulerJobs.contractorId, contractorId))
       .orderBy(desc(schedulerJobs.createdAt)).limit(100);
