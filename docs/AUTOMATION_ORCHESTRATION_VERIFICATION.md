@@ -24,7 +24,7 @@ Status: implementation work in progress on `fix/enterprise-automation-orchestrat
 - Unsupported provider/channel rows are terminally failed and counted.
 - Additive bootstrap DDL adds the supporting contractor, outbox, opt-out and worker-heartbeat fields.
 - Manual email/SMS dispatch uses the shared consent gate, checks the workspace quiet-hours window, and creates an outbox record before contacting a provider; a general lead/channel consent endpoint is added. Manual dispatch still calls the provider synchronously from the authenticated route rather than queueing exclusively for the worker; this remains an architectural deviation for follow-up.
-- Twilio sender registration enables SMS for that workspace only after ownership verification. The bridge-status endpoint reports live SMS readiness only when the workspace SMS policy is enabled, the sender is owned by that workspace, and required HTTPS callbacks are configured.
+- Twilio sender registration enables SMS for that workspace only after ownership verification. The bridge-status endpoint, manual-send route and worker dispatcher all require the workspace SMS policy, verified sender ownership, and both HTTPS status and inbound STOP/opt-out callbacks before live SMS dispatch.
 - CI is switched to the existing npm lockfile path and focused communications checks are added.
 - An authenticated administrator automation-health endpoint and Admin Console queue/worker view are added.
 - Workspace timezone, quiet-hours, Sunday and channel-enable settings have authenticated API/UI controls.
