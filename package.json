@@ -68,7 +68,9 @@
   "overrides": {
     "@esbuild-kit/core-utils": {
       "esbuild": "0.25.12"
-    }
+    },
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.0"
   },
   "packageManager": "npm@10.8.2"
 }
