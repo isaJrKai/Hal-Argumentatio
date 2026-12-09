@@ -13,7 +13,7 @@ export const externalCommunicationsMigration: SqlMigration = {
       provider_conversation_reference TEXT,
       status TEXT NOT NULL DEFAULT 'open'
         CHECK (status IN ('open', 'closed', 'archived')),
-      subject TEXT,
+      subject_encrypted TEXT,
       last_message_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -133,7 +133,7 @@ export const externalCommunicationsMigration: SqlMigration = {
       policy_version INTEGER NOT NULL CHECK (policy_version > 0),
       payload_hash TEXT NOT NULL,
       reason_code TEXT NOT NULL,
-      reason TEXT NOT NULL,
+      reason_encrypted TEXT NOT NULL,
       actor_type TEXT NOT NULL
         CHECK (actor_type IN ('human', 'agent', 'system', 'integration')),
       actor_id TEXT,
