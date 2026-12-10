@@ -176,6 +176,8 @@ describe('home-service builder skill contracts', () => {
     expect(preview.html).not.toContain('APEX PLUMBING');
     expect(preview.html).not.toContain('Master Trade License');
     expect(preview.html).not.toContain('12,000+');
+    expect(preview.html).not.toContain('Business address not provided');
+    expect(preview.html).not.toContain('Business • </p>');
   });
 
   it('refuses to render a template owned by another workspace', async () => {
