@@ -27,6 +27,7 @@ test('Landing Page Studio saves privately and publishes only the approved versio
       localStorage.setItem('token', value);
     }, registered.token);
     await page.goto('/');
+    await page.locator('aside.w-60').getByRole('button', { name: 'Build', exact: true }).click();
     await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Landing pages', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Contractor Landing Page Studio' })).toBeVisible();
 
