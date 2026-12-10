@@ -1117,7 +1117,7 @@ export default function App() {
                 <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
                   {primaryNavigationGroups.map((group) => (
                     <div key={group.group} className="space-y-1">
-                      <div className="hal-nav-group-label px-3.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>
+                      {group.items.length > 1 && <div className="hal-nav-group-label px-3.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
                       {group.items.map((item) => {
                         const active = activeTab === item.id;
                         return (
@@ -1203,7 +1203,7 @@ export default function App() {
             <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
               {primaryNavigationGroups.map((group) => (
                 <div key={group.group} className="space-y-0.5">
-                  <div className="hal-nav-group-label px-2.5 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>
+                  {group.items.length > 1 && <div className="hal-nav-group-label px-2.5 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
                   {group.items.map((item) => {
                     const active = activeTab === item.id;
                     return (

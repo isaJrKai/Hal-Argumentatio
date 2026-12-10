@@ -79,6 +79,8 @@ jobs:
       - name: Install Chromium for browser workflow verification
         run: bunx --bun playwright@1.55.0 install --with-deps chromium
       - name: Run browser-level proposal acceptance workflow
+        env:
+          HAL_UI_BASELINE_URL: https://halbiz-full-application.onrender.com
         run: bunx --bun playwright@1.55.0 test
       - name: Upload workspace visual regression evidence
         if: always()
@@ -86,6 +88,7 @@ jobs:
         with:
           name: hal-ui-visual-evidence-${{ github.run_id }}
           path: |
+            audit/ui/BASELINE_SCREENSHOTS/
             audit/ui/AFTER_SCREENSHOTS/
             test-results/
           if-no-files-found: warn
