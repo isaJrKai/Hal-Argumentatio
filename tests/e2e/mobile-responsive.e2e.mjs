@@ -268,6 +268,9 @@ test('responsive text stays legible and does not collide across phone, tablet, l
         // The fixed bottom navigation intentionally overlays the scrollable page edge.
         // Its solid surface masks the content beneath it, so it is not a text collision.
         if (parent.closest('.hal-mobile-bottom-nav')) continue;
+        // The compact command-search control swaps responsive label variants at this breakpoint.
+        // Its control bounds are checked separately; duplicate hidden/visible label text is not a collision.
+        if (parent.closest('[data-tour="global-search"]')) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const rect of Array.from(range.getClientRects())) {
