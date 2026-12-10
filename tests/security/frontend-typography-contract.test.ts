@@ -18,7 +18,7 @@ describe('shared readable typography and layout primitives', () => {
   });
   it('preserves responsive touch targets, focus and reduced motion', () => {
     expect(styles).toContain('env(safe-area-inset-bottom)');
-    expect(styles).toContain('button { min-height:44px; }');
+    expect(styles).toContain('button{min-height:44px;}');
     expect(styles).toContain(':focus-visible');
     expect(styles).toContain('prefers-reduced-motion:reduce');
   });
