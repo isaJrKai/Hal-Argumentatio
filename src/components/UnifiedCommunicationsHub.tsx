@@ -562,12 +562,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
           {/* Message Body */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold text-text-secondary">Message Content</label>
+              <label htmlFor="engage-message-content" className="text-[11px] font-semibold text-text-secondary">Message Content</label>
               <span className="text-[10px] font-mono text-text-tertiary">
                 Variables: {'{{businessName}} · {{city}} · {{ownerName}}'}
               </span>
             </div>
             <textarea
+              id="engage-message-content"
               rows={8}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
