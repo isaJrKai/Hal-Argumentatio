@@ -9,6 +9,7 @@ import {
 } from './sectionSkills';
 import type { BuilderSkill, SkillContext } from './types';
 import { areaExtractSkill, intakeInterviewSkill, proofAuditSkill, serviceExtractSkill, tradeClassifySkill } from './intakeSkills';
+import { architectureGateASkill, internalLinksSkill, navigationSkill, sitemapSkill } from './architectureSkills';
 
 export type AnyBuilderSkill = BuilderSkill<z.ZodType, z.ZodType>;
 
@@ -62,3 +63,8 @@ registerBuilderSkill(tradeClassifySkill);
 registerBuilderSkill(serviceExtractSkill);
 registerBuilderSkill(areaExtractSkill);
 registerBuilderSkill(proofAuditSkill);
+
+registerBuilderSkill(sitemapSkill);
+registerBuilderSkill(internalLinksSkill);
+registerBuilderSkill(navigationSkill);
+registerBuilderSkill(architectureGateASkill);
