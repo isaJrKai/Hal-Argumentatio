@@ -69,7 +69,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           <div
             role="button"
             tabIndex={0}
-            aria-label="Go to HALBiz overview"
+            aria-label="HALBiz home"
             onClick={() => setActiveTab('overview')}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
@@ -91,8 +91,17 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         </div>
 
         {/* Global Search Bar (⌘K) */}
-        <div 
+        <div
           data-tour="global-search"
+          role="button"
+          tabIndex={0}
+          aria-label="Search prospects, deals or tools"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onOpenCommandPalette();
+            }
+          }}
           onClick={onOpenCommandPalette}
           className="flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9"
         >
@@ -128,10 +137,10 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             <button
               id="download-app-header-btn"
               onClick={onInstallClick}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/85 text-black text-xs font-mono font-bold transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 group shrink-0"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/85 text-accent-contrast text-xs font-mono font-bold transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 group shrink-0"
               title="Download & Install HAL Desktop or Mobile App (Disappears once downloaded)"
             >
-              <Download className="w-3.5 h-3.5 text-black group-hover:translate-y-0.5 transition-transform" />
+              <Download className="w-3.5 h-3.5 text-accent-contrast group-hover:translate-y-0.5 transition-transform" />
               <span className="hidden sm:inline">DOWNLOAD APP</span>
               <span className="sm:hidden">DOWNLOAD</span>
             </button>
