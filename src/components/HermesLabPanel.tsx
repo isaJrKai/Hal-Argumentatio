@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -198,7 +199,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchEngineStatus = async () => {
     try {
-      const res = await fetch('/api/hermes/status', {
+      const res = await apiFetch('/api/hermes/status', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -212,7 +213,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchCatalog = async () => {
     try {
-      const res = await fetch('/api/hermes/catalog', {
+      const res = await apiFetch('/api/hermes/catalog', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -235,7 +236,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchArtifacts = async () => {
     try {
-      const res = await fetch('/api/hermes/artifacts', {
+      const res = await apiFetch('/api/hermes/artifacts', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -253,7 +254,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchDiagnostics = async () => {
     try {
-      const res = await fetch('/api/hermes/diagnostics', {
+      const res = await apiFetch('/api/hermes/diagnostics', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -267,7 +268,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchMessages = async () => {
     try {
-      const res = await fetch('/api/hermes/chat', {
+      const res = await apiFetch('/api/hermes/chat', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -317,7 +318,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
-      const res = await fetch('/api/hermes/chat', {
+      const res = await apiFetch('/api/hermes/chat', {
         method: 'POST',
         headers: getAuthHeaders({
           'Content-Type': 'application/json'
@@ -392,7 +393,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
     try {
       // Every Lab generation now enters the durable queue before Hermes executes it.
-      const queueResponse = await fetch('/api/work-tasks', {
+      const queueResponse = await apiFetch('/api/work-tasks', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -429,7 +430,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
         return;
       }
 
-      const executionResponse = await fetch('/api/mcp', {
+      const executionResponse = await apiFetch('/api/mcp', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -453,7 +454,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
       }
 
       await fetchArtifacts();
-      const artifactResponse = await fetch('/api/hermes/artifacts', { headers: getAuthHeaders() });
+      const artifactResponse = await apiFetch('/api/hermes/artifacts', { headers: getAuthHeaders() });
       const artifactData = await artifactResponse.json().catch(() => ({}));
       const savedArtifact = Array.isArray(artifactData.artifacts)
         ? artifactData.artifacts.find((artifact: LabArtifact) => artifact.id === result.receipt.artifactId)
@@ -574,7 +575,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const triggerDiagnosticScan = async () => {
     try {
-      const res = await fetch('/api/hermes/diagnostics/scan', {
+      const res = await apiFetch('/api/hermes/diagnostics/scan', {
         method: 'POST',
         headers: getAuthHeaders()
       });
