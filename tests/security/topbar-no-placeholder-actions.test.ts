@@ -3,17 +3,17 @@ import { describe, expect, it } from 'vitest';
 
 const app = readFileSync('src/App.tsx', 'utf8');
 const topBar = readFileSync('src/components/TopTelemetryBar.tsx', 'utf8');
+const navigation = readFileSync('src/app/navigation.ts', 'utf8');
 
 describe('HAL navigation product language and real header actions', () => {
   it('keeps plain work labels in the single sidebar navigation', () => {
-    expect(app).toContain("label: 'Overview'");
-    expect(app).toContain("label: 'Leads'");
-    expect(app).toContain("label: 'Campaigns'");
-    expect(app).toContain("label: 'Outreach'");
-    expect(app).toContain("label: 'Landing Pages'");
-    expect(app).toContain("label: 'Money'");
-    expect(app).toContain("label: 'Insights'");
-    expect(app).toContain("label: 'Settings'");
+    for (const label of ['Today', 'Prospects', 'Sales pipeline', 'Territory map', 'Campaigns', 'Outreach', 'Landing pages', 'Client work', 'Money', 'Insights', 'Settings']) {
+      expect(navigation).toContain(`label: '${label}'`);
+    }
+    for (const workspace of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Operate']) {
+      expect(navigation).toContain(`group: '${workspace}'`);
+    }
+    expect(app).toContain('getPrimaryNavigationGroups');
     expect(app).not.toContain("label: 'Mission Control'");
     expect(app).not.toContain("label: 'Prospect Finder'");
     expect(app).not.toContain("label: 'Map Intelligence'");

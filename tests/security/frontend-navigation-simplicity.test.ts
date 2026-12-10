@@ -32,7 +32,9 @@ describe('HAL six-workspace navigation contract', () => {
   });
 
   it('exposes five primary mobile destinations and the workspace drawer', () => {
-    for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'More']) expect(chrome).toContain(`label: '${label}'`);
+    for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver']) expect(chrome).toContain(`label: '${label}'`);
+    expect(chrome).toContain('aria-label="More workspaces and tools"');
+    expect(chrome).toContain('<span>More</span>');
     expect(app).toContain('<MobileBottomNavigation');
     expect(styles).toContain('grid-template-columns:repeat(6,minmax(0,1fr))');
     expect(styles).toContain('.hal-workspace-shortcuts{display:flex');
