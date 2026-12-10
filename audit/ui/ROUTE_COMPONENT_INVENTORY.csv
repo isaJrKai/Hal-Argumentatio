@@ -1,0 +1,34 @@
+workspace,route_id,visible_name,component,existing_behavior
+Home,overview,Today,OverviewPanel,Retained
+Find,leads,Prospects,LeadsPanel,Retained
+Find,board,Sales pipeline,BoardPanel,Retained
+Find,map,Territory map,MapPanelWithProvider,Retained
+Engage,communications,Outreach,UnifiedCommunicationsHub,Retained
+Engage,campaigns,Campaigns,CampaignsPanel,Retained
+Engage,debrief,Deal notes,DebriefModule,Retained
+Build,landing-studio,Landing pages,LandingPageStudioPanel,Retained
+Build,form-builder,Lead capture forms,FormBuilderPanel,Retained
+Build,email-designer,Email designer,EmailDesignerPanel,Retained
+Build,hermes-lab,Creative studio,HermesLabPanel,Retained
+Build,calculators,ROI calculators,CalculatorsSection,Retained
+Build,whitelabel-reports,Client reports,WhiteLabelReportsStudioPanel,Retained
+Build,document-studio,Documents,DocumentStudioPanel,Retained
+Build,contracts,Contracts,ContractsStudioPanel,Retained
+Deliver,delivery,Client work,DeliveryHub,Retained
+Operate,work-queue,Tasks,WorkQueuePanel,Retained
+Operate,work-history,Work history,WorkLedgerPanel,Retained
+Operate,scheduler,Schedules,HalOpsPanel,Retained
+Operate,connectors,Connections,ConnectorsPanel,Retained
+Operate,financials,Money,FinancialsPanel,Retained
+Operate,forecasts,Insights,IntelligencePanel,Retained
+Operate,staff,Team,StaffPanel,Retained
+Operate,credentials,Settings,SettingsPanel,Retained
+Operate,missions,Missions,MissionsPanel,Retained
+Operate,chat,HAL assistant,ChatBotPanel,Retained
+Operate,loop-engine,Operating loop,HalLoopOperationsView,Retained
+Operate,neural,Decision engine,NeuralPanel,Retained
+Operate,revenue-intelligence,Revenue intelligence,RevenueIntelligenceView,Retained
+Operate,drive,Company vault,GoogleDrivePanel,Retained
+Operate,skills,Verified tools,ToolsPanel,Retained
+Operate,about,Operating guide,SettingsPanel,Retained
+Operate,health,System status,SystemHealthPanel,Retained
