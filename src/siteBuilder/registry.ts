@@ -50,12 +50,8 @@ export async function runRegisteredBuilderSkill(
   return executeBuilderSkill(skill, rawInput, context);
 }
 
-for (const skill of [
-  homeServiceHeroSkill,
-  servicesGridSkill,
-  trustBarSkill,
-  reviewsSkill,
-  aboutSectionSkill,
-]) {
-  registerBuilderSkill(skill);
-}
+registerBuilderSkill(homeServiceHeroSkill);
+registerBuilderSkill(servicesGridSkill);
+registerBuilderSkill(trustBarSkill);
+registerBuilderSkill(reviewsSkill);
+registerBuilderSkill(aboutSectionSkill);
