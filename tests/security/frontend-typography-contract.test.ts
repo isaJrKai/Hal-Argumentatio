@@ -25,6 +25,10 @@ describe('shared readable typography and layout primitives', () => {
       expect(template).not.toMatch(/text-\[(?:8|9|10|11)(?:\.\d+)?px\]/);
     }
   });
+  it('keeps disabled action labels readable', () => {
+    expect(styles).toContain('button:disabled');
+    expect(styles).toContain('opacity: 1 !important;');
+  });
   it('preserves responsive touch targets, focus and reduced motion', () => {
     expect(styles).toContain('env(safe-area-inset-bottom)');
     expect(styles).toContain('button{min-height:44px;}');
