@@ -2,13 +2,27 @@ import type { z } from 'zod';
 import { executeBuilderSkill } from './runtime';
 import {
   aboutSectionSkill,
+  bookingSkill,
+  ctaBandSkill,
+  faqSkill,
+  footerSkill,
+  guaranteeSkill,
   homeServiceHeroSkill,
   reviewsSkill,
+  serviceAreaSkill,
+  serviceDetailSkill,
+  serviceFootprintSkill,
   servicesGridSkill,
   trustBarSkill,
 } from './sectionSkills';
 import type { BuilderSkill, SkillContext } from './types';
-import { areaExtractSkill, intakeInterviewSkill, proofAuditSkill, serviceExtractSkill, tradeClassifySkill } from './intakeSkills';
+import {
+  areaExtractSkill,
+  intakeInterviewSkill,
+  proofAuditSkill,
+  serviceExtractSkill,
+  tradeClassifySkill,
+} from './intakeSkills';
 import { architectureGateASkill, internalLinksSkill, navigationSkill, sitemapSkill } from './architectureSkills';
 import { truthCheckSkill } from './truthCheck';
 
@@ -58,6 +72,14 @@ registerBuilderSkill(servicesGridSkill);
 registerBuilderSkill(trustBarSkill);
 registerBuilderSkill(reviewsSkill);
 registerBuilderSkill(aboutSectionSkill);
+registerBuilderSkill(serviceDetailSkill);
+registerBuilderSkill(serviceAreaSkill);
+registerBuilderSkill(guaranteeSkill);
+registerBuilderSkill(faqSkill);
+registerBuilderSkill(bookingSkill);
+registerBuilderSkill(serviceFootprintSkill);
+registerBuilderSkill(ctaBandSkill);
+registerBuilderSkill(footerSkill);
 
 registerBuilderSkill(intakeInterviewSkill);
 registerBuilderSkill(tradeClassifySkill);
@@ -69,5 +91,4 @@ registerBuilderSkill(sitemapSkill);
 registerBuilderSkill(internalLinksSkill);
 registerBuilderSkill(navigationSkill);
 registerBuilderSkill(architectureGateASkill);
-
 registerBuilderSkill(truthCheckSkill);
