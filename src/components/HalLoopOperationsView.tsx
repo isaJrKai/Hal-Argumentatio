@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   RefreshCw, 
@@ -74,7 +75,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/hal/loops', {
+      const res = await apiFetch('/api/hal/loops', {
         headers: { Authorization: `Bearer ${activeToken}` }
       });
       const data = await res.json();
@@ -96,7 +97,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
 
   const fetchLoopDetail = async (loopId: string) => {
     try {
-      const res = await fetch(`/api/hal/loops/${loopId}`, {
+      const res = await apiFetch(`/api/hal/loops/${loopId}`, {
         headers: { Authorization: `Bearer ${activeToken}` }
       });
       const data = await res.json();
@@ -116,7 +117,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
   const handleInitLoop = async () => {
     setActionLoading(true);
     try {
-      const res = await fetch('/api/hal/loops', {
+      const res = await apiFetch('/api/hal/loops', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -142,7 +143,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
   const handleAdvanceLoop = async (loopId: string) => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/hal/loops/${loopId}/advance`, {
+      const res = await apiFetch(`/api/hal/loops/${loopId}/advance`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -171,7 +172,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
   const handlePauseLoop = async (loopId: string) => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/hal/loops/${loopId}/pause`, {
+      const res = await apiFetch(`/api/hal/loops/${loopId}/pause`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${activeToken}` }
       });
@@ -191,7 +192,7 @@ export default function HalLoopOperationsView({ token }: { token?: string | null
   const handleResumeLoop = async (loopId: string) => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/hal/loops/${loopId}/resume`, {
+      const res = await apiFetch(`/api/hal/loops/${loopId}/resume`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${activeToken}` }
       });
