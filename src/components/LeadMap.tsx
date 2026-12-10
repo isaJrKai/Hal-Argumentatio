@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useEffect, useRef, useState } from 'react';
 import { ServiceZone } from '../lib/indexedDbCache';
 
@@ -295,7 +296,7 @@ export default function LeadMap({
     let cancelled = false;
     const loadEarthquakes = async () => {
       try {
-        const response = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson');
+        const response = await apiFetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson');
         if (!response.ok) throw new Error(`USGS feed returned ${response.status}`);
         const geojson = await response.json();
         if (cancelled) return;
@@ -345,7 +346,7 @@ export default function LeadMap({
         const bounds = map.getBounds();
         const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].join(',');
         const query = `[out:json][timeout:15];(nwr(${bbox})["craft"~"^(plumber|electrician|carpenter|roofer|builder|painter|locksmith|glaziery|tiler|plasterer|hvac|landscaper)$"];);out center 250;`;
-        const response = await fetch('https://overpass-api.de/api/interpreter', {
+        const response = await apiFetch('https://overpass-api.de/api/interpreter', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
           body: 'data=' + encodeURIComponent(query),
