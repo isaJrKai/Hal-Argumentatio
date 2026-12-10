@@ -22,7 +22,7 @@ describe('shared readable typography and layout primitives', () => {
   });
   it('does not emit functional landing-page text below the 12px readable floor', () => {
     for (const template of generatedLandingTemplates) {
-      expect(template).not.toMatch(/text-\\[(?:8|9|10|11)(?:\\.\\d+)?px\\]/);
+      expect(template).not.toMatch(/text-\[(?:8|9|10|11)(?:\.\d+)?px\]/);
     }
   });
   it('preserves responsive touch targets, focus and reduced motion', () => {
