@@ -148,6 +148,7 @@ describe('Tier 1 home-service intake and proof audit skills', () => {
         ...profileContext.proofAssets[0],
         id: 'google-rating-proof',
         source: 'google',
+        evidenceUrl: 'https://evidence.example.test/google-rating',
       }],
     };
     const approved = await executeBuilderSkill(proofAuditSkill, {}, backed);
