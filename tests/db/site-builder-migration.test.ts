@@ -156,16 +156,16 @@ suite('home-service site builder PostgreSQL content model', () => {
 
     await expect(migrationPool.query(`
       INSERT INTO site_deployments
-        (id, workspace_id, site_id, site_version_id, provider, status, url, verified_at)
+        (id, workspace_id, site_id, site_version_id, provider, status, url, verified_at, verification_json)
       VALUES ('unverified-live', 'workspace-c', 'site-c', 'version-c', 'render', 'live',
-        'https://example.test', NULL)
+        'https://example.test', NULL, '{}'::jsonb)
     `)).rejects.toMatchObject({ code: '23514' });
 
     await migrationPool.query(`
       INSERT INTO site_deployments
-        (id, workspace_id, site_id, site_version_id, provider, status, url, verified_at)
+        (id, workspace_id, site_id, site_version_id, provider, status, url, verified_at, verification_json)
       VALUES ('verified-live', 'workspace-c', 'site-c', 'version-c', 'render', 'live',
-        'https://example.test', NOW())
+        'https://example.test', NOW(), '{"httpStatus":"200","structuredDataValid":true,"coreWebVitalsSampled":true}'::jsonb)
     `);
   });
   it('imports a tenant-owned legacy landing page once and holds all inherited claims for owner review', async () => {
@@ -213,18 +213,30 @@ suite('home-service site builder PostgreSQL content model', () => {
       });
 
       const profile = await client.query(
-        'SELECT legal_name, display_name, phone_e164, licence_number, insured, google_rating, offered_services_json, service_areas FROM business_profiles WHERE workspace_id = $1',
+        'SELECT legal_name, display_name, trade, primary_city, phone_e164, licence_number, insured, google_rating, offered_services_json, service_areas FROM business_profiles WHERE workspace_id = $1',
         ['workspace-legacy']
       );
       expect(profile.rows[0]).toMatchObject({
         legal_name: 'Kampala Drain Services Limited',
-        display_name: 'Kampala Drain Services',
-        phone_e164: '+256700000001',
+        display_name: 'Kampala Drain Services Limited',
+        trade: '',
+        primary_city: '',
+        phone_e164: null,
         licence_number: null,
         insured: null,
         google_rating: null,
         offered_services_json: [],
         service_areas: [],
+      });
+      const importedSnapshot = await client.query(
+        'SELECT snapshot_json FROM site_versions WHERE id = $1',
+        [first.siteVersionId]
+      );
+      expect(importedSnapshot.rows[0].snapshot_json.legacyPageConfig).toMatchObject({
+        businessName: 'Kampala Drain Services',
+        trade: 'plumbing',
+        city: 'Kampala',
+        phone: '+256700000001',
       });
 
       const version = await client.query(
