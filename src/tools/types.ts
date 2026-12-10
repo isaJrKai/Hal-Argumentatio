@@ -98,6 +98,7 @@ export interface ToolCacheEntry {
 
 export interface ToolRunRecord {
   id: string;
+  cacheKeyHash?: string;
   workspaceId: string;
   toolId: string;
   toolVersion: number;
