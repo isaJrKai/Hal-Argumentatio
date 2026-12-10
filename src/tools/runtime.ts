@@ -24,6 +24,7 @@ export interface ToolRuntimeDependencies {
     toolRunId: string;
     signal: AbortSignal;
     recordEvidence(record: EvidenceRecord, rawResponseBody: string): Promise<void>;
+    maxEvidenceRecords: number;
   }): GuardedFetch;
   emit?(event: 'tool.run_completed' | 'tool.run_failed', payload: Record<string, unknown>): Promise<void> | void;
   signal?: AbortSignal;
@@ -79,6 +80,16 @@ function acquireConcurrencySlot(
     queues.set(workspaceToolKey, queue);
     signal.addEventListener('abort', abort, { once: true });
   });
+}
+
+function releaseConcurrencySlot(workspaceToolKey: string): void {
+  const active = activeRuns.get(workspaceToolKey) ?? 0;
+  if (active > 1) activeRuns.set(workspaceToolKey, active - 1);
+  else activeRuns.delete(workspaceToolKey);
+  const queue = queues.get(workspaceToolKey);
+  const next = queue?.shift();
+  if (next) next();
+  if (queue && queue.length === 0) queues.delete(workspaceToolKey);
 }
 
 function canonicalJson(value: unknown): string {
@@ -378,6 +389,7 @@ export async function runTool<I, O>(
     toolRunId,
     signal,
     recordEvidence,
+    maxEvidenceRecords: tool.limits.maxCostUnits,
   });
   const context: ToolContext = {
     workspaceId: identity.workspaceId,

@@ -207,6 +207,7 @@ export function createGuardedFetch(input: {
   toolRunId: string;
   signal: AbortSignal;
   recordEvidence(record: EvidenceRecord, rawResponseBody: string): Promise<void>;
+  maxEvidenceRecords: number;
 }): GuardedFetch {
   return {
     async request(urlInput, options = {}): Promise<GuardedFetchResult> {
@@ -219,6 +220,9 @@ export function createGuardedFetch(input: {
       const evidenceRecords: EvidenceRecord[] = [];
       const redirectChain: Array<{ url: string; status: number }> = [];
       for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
+        if (evidenceRecords.length >= input.maxEvidenceRecords) {
+          throw new Error('Tool evidence request budget has been exhausted.');
+        }
         if (current.protocol !== 'http:' && current.protocol !== 'https:') {
           throw new Error('GuardedFetch only permits HTTP and HTTPS destinations.');
         }

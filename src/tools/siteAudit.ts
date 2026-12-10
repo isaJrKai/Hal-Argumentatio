@@ -30,8 +30,8 @@ const auditOutputSchema = z.object({
   redirectChain: claimSchema(z.array(z.object({ url: z.string(), status: z.number().int() }))),
   robotsTxtStatus: claimSchema(z.number().int()).optional(),
   sitemapStatus: claimSchema(z.number().int()).optional(),
-  checkedInternalLinks: claimSchema(z.number().int().nonnegative()),
-  brokenInternalLinks: claimSchema(z.array(z.object({ url: z.string(), status: z.number().int() }))),
+  checkedInternalLinks: claimSchema(z.number().int().nonnegative().nullable()),
+  brokenInternalLinks: claimSchema(z.array(z.object({ url: z.string(), status: z.number().int() })).nullable()),
   notMeasured: z.array(z.string()),
 });
 
@@ -203,6 +203,7 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
     }
 
     const linkEvidence: EvidenceRecord[] = [];
+    let checkedLinkCount = 0;
     const brokenInternalLinks: Array<{ url: string; status: number }> = [];
     const linkSample = facts.internalLinks.slice(0, 12);
     if (facts.internalLinks.length > linkSample.length) {
@@ -214,6 +215,7 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
           method: 'HEAD', timeoutMs: 4_000, maxBytes: 1_024, ttlSeconds: 3_600, source: 'http_fetch',
         });
         linkEvidence.push(...checked.evidenceRecords);
+        checkedLinkCount += 1;
         if (checked.status >= 400) brokenInternalLinks.push({ url: safeDisplayUrl(link), status: checked.status });
       } catch (error) {
         notMeasured.push(`Internal link ${safeDisplayUrl(link)}: ${error instanceof Error ? error.message : 'check failed'}`);
@@ -221,10 +223,7 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
     }
 
     const allEvidence = [...pageEvidence, ...optionalEvidence, ...linkEvidence];
-    if (allEvidence.length > context.budget && false) {
-      // Compile-time guard placeholder: the runtime, not a tool, owns budget enforcement.
-      return { status: 'budget_exceeded', limit: 24 };
-    }
+
     const main = pageEvidence;
     const auditAsOf = new Date().toISOString();
     const output: SiteAuditOutput = {
@@ -243,8 +242,8 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
       structuredDataStatus: claim(contentType?.toLowerCase().includes('text/html') ? facts.structuredDataStatus : 'absent', main),
       redirectCount: claim(Math.max(0, page.redirectChain.length - 1), main),
       redirectChain: claim(page.redirectChain.map((item) => ({ url: safeDisplayUrl(item.url), status: item.status })), pageEvidence),
-      checkedInternalLinks: claim(linkSample.length, linkEvidence.length ? linkEvidence : main),
-      brokenInternalLinks: claim(brokenInternalLinks, linkEvidence.length ? linkEvidence : main),
+      checkedInternalLinks: claim(checkedLinkCount > 0 ? checkedLinkCount : null, linkEvidence.length ? linkEvidence : main),
+      brokenInternalLinks: claim(checkedLinkCount > 0 ? brokenInternalLinks : null, linkEvidence.length ? linkEvidence : main),
       notMeasured,
     };
     if (robotsTxtStatus !== undefined) output.robotsTxtStatus = claim(robotsTxtStatus, optionalEvidence.filter((item) => item.endpoint.includes('robots.txt')));
