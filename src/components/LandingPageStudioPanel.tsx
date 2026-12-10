@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Globe, 
@@ -135,7 +136,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const fetchArtifacts = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/hermes/artifacts', {
+      const res = await apiFetch('/api/hermes/artifacts', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -220,7 +221,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const handleSavePage = async () => {
     setIsSaving(true);
     try {
-      const res = await fetch('/api/landing-pages/save', {
+      const res = await apiFetch('/api/landing-pages/save', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -268,7 +269,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
     }
     if (!window.confirm('Publish this exact saved version publicly?')) return;
     try {
-      const response = await fetch(`/api/landing-pages/${encodeURIComponent(config.id)}/publish`, {
+      const response = await apiFetch(`/api/landing-pages/${encodeURIComponent(config.id)}/publish`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -341,7 +342,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const handleSimulateLead = async () => {
     setIsSimulatingLead(true);
     try {
-      const res = await fetch('/api/public/landing-leads', {
+      const res = await apiFetch('/api/public/landing-leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
