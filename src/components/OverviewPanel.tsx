@@ -395,11 +395,11 @@ export default function OverviewPanel({
             </div>
 
             <div className={`p-3.5 rounded-lg border border-border-dim bg-bg-subtle text-xs text-text-secondary space-y-2`}>
-              <div className="hal-seasonal-focus-row flex items-center justify-between text-xs">
+              <div className="hal-seasonal-focus-row flex flex-col items-start gap-1 text-xs min-w-0">
                 <span className="text-text-primary font-medium">Seasonal focus</span>
-                <span className="text-text-tertiary font-mono text-[11px]">{regionalProfile.climateZone}</span>
+                <span className="text-text-tertiary font-mono text-[11px] leading-snug break-words max-w-full">{regionalProfile.climateZone}</span>
               </div>
-              <p className="text-text-primary font-medium text-xs leading-relaxed">
+              <p className="text-text-primary font-medium text-xs leading-relaxed break-words">
                 {regionalProfile.currentSeasonalFocus}
               </p>
               <div className="flex items-center justify-between text-xs text-text-tertiary pt-2 border-t border-border-dim/40 font-mono">
@@ -526,7 +526,7 @@ export default function OverviewPanel({
           </div>
 
           {/* Brain Integration Telemetry Pills */}
-          <div className="hal-forecast-status-grid grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 pt-1">
+          <div className="hal-forecast-status-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 mb-3 pt-1">
             <div className="hal-forecast-status-item flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
               <Layers className="w-3.5 h-3.5 text-accent shrink-0" />
               <div className="hal-forecast-status-copy min-w-0 flex-1">
