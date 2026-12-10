@@ -47,9 +47,10 @@ interface LeadsPanelProps {
   token: string;
   onRefresh: () => void;
   onCreateLandingPage?: (lead: Lead) => void;
+  onPrepareOutreach?: (lead: Lead) => void;
 }
 
-export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage }: LeadsPanelProps) {
+export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage, onPrepareOutreach }: LeadsPanelProps) {
   const { activeCity, activeNiche, activeIndustry, supportedNiches, supportedCities, addCustomCity } = useBusinessContext();
 
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -1619,6 +1620,18 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                   {selectedLead.notes || 'No profile notes captured.'}
                 </div>
               </div>
+
+              {onPrepareOutreach && (
+                <button
+                  type="button"
+                  onClick={() => onPrepareOutreach(selectedLead)}
+                  className="w-full px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
+                  title="Open this prospect in Engage with a draft addressed to them. Nothing is sent."
+                >
+                  <Send className="inline-block w-3.5 h-3.5 mr-2" />
+                  Prepare outreach draft
+                </button>
+              )}
 
               {onCreateLandingPage && (
                 <button
