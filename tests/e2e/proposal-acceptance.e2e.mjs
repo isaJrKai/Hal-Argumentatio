@@ -36,6 +36,7 @@ test('Document Studio persists, approves, and captures client proposal acceptanc
       localStorage.setItem('token', value);
     }, token);
     await page.goto('/');
+    await page.locator('aside.w-60').getByRole('button', { name: 'Build', exact: true }).click();
     await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Documents', exact: true }).click();
     await expect(page.getByText('Persisted client proposals')).toBeVisible();
 
@@ -92,6 +93,7 @@ test('Document Studio persists, approves, and captures client proposal acceptanc
     });
     expect(activated.status()).toBe(200);
 
+    await page.locator('aside.w-60').getByRole('button', { name: 'Deliver', exact: true }).click();
     await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Client work', exact: true }).click();
     await page.getByText('Browser E2E Mechanical', { exact: true }).first().click();
     await expect(page.getByText('Invoices & receipts')).toBeVisible();
