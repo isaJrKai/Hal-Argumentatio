@@ -395,7 +395,7 @@ export default function OverviewPanel({
             </div>
 
             <div className={`p-3.5 rounded-lg border border-border-dim bg-bg-subtle text-xs text-text-secondary space-y-2`}>
-              <div className="flex items-center justify-between text-xs">
+              <div className="hal-seasonal-focus-row flex items-center justify-between text-xs">
                 <span className="text-text-primary font-medium">Seasonal focus</span>
                 <span className="text-text-tertiary font-mono text-[11px]">{regionalProfile.climateZone}</span>
               </div>
