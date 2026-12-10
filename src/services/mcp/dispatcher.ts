@@ -36,7 +36,9 @@ import { analyzeCampaignPerformance } from '../../lib/campaignAnomaly';
 import { classifyHermesToolResult } from '../../lib/hermesExecution';
 import { claimHermesWorkTask, heartbeatHermesWorkTask, failExpiredHermesWorkTask } from '../../lib/hermesTaskClaim';
 import { validateDomainAndDns } from '../../lib/networkVerification';
-import { searchTerritoryBusinesses } from '../../services/territorySearch';
+import { executeRegisteredTool } from '../../tools/executionService';
+import { presentTerritorySearch } from '../../tools/territorySearch';
+import type { TerritorySearchToolOutput } from '../../tools/territorySearch';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -216,7 +218,7 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'hal_search_territory',
-    description: 'Searches a city or territory for a specified trade or business type using the same live discovery, geocoding, and optional Google Places review enrichment used by the map. Returns source-aware candidates and coordinates where confidently matched. Does not automatically create CRM records or contact businesses.',
+    description: 'Searches Google Places Text Search for public listings, provider-returned coordinates, ratings and review counts. Missing fields remain null. Results are UNVERIFIED_STAGING until a human reviews them; the tool never imports leads or contacts businesses.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -955,7 +957,37 @@ export async function executeMcpTool(
       }
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
-      return searchTerritoryBusinesses({ city, niche, limit });
+      const actorType = actor.actorType === 'human' ? 'human'
+        : actor.actorType === 'agent' ? 'agent'
+        : 'workflow';
+      const run = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit },
+        identity: {
+          workspaceId: contractorId,
+          actor: {
+            type: actorType,
+            id: actor.actorId,
+            permissions: actorType === 'human' ? [] : ['tool.territory_search.run'],
+          },
+          correlationId: `mcp:${crypto.randomUUID()}`,
+          idempotencyKey: `mcp:${crypto.randomUUID()}`,
+        },
+      });
+      if (run.status !== 'ok') {
+        return {
+          success: false,
+          status: run.status,
+          provider: 'provider' in run ? run.provider : 'HAL tool runtime',
+          error: 'reason' in run ? run.reason : 'Territory search did not complete.',
+        };
+      }
+      return {
+        success: true,
+        ...presentTerritorySearch(run.output as TerritorySearchToolOutput),
+        toolRunId: run.runId,
+        evidence: run.evidence,
+      };
     }
 
     default:
