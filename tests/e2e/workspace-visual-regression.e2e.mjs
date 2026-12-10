@@ -48,7 +48,7 @@ test('captures each workspace at phone and desktop widths and verifies URL histo
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?review=1&tab=leads');
-  await expect(page.getByRole('heading', { name: 'Find' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find', exact: true })).toBeVisible();
   await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Sales pipeline' }).click();
   await expect(page).toHaveURL(/tab=board/);
   await page.goBack();
