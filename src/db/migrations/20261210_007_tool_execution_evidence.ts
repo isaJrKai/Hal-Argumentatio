@@ -111,7 +111,7 @@ export const toolExecutionEvidenceMigration: SqlMigration = {
       END IF;
       RETURN NEW;
     END;
-    $;
+    $$;
     DROP TRIGGER IF EXISTS tool_budget_reservations_immutable_update ON tool_budget_reservations;
     CREATE TRIGGER tool_budget_reservations_immutable_update
       BEFORE UPDATE ON tool_budget_reservations
