@@ -560,6 +560,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           <div className="flex flex-wrap items-center gap-2">
             {/* Zone Filter Dropdown */}
             <select
+              aria-label="Filter by service area"
               value={activeZoneId}
               onChange={(e) => setActiveZoneId(e.target.value)}
               className="bg-bg-subtle border border-border-dim rounded-sm px-2.5 py-1 text-xs text-text-primary focus:outline-none focus:border-brand"
@@ -612,6 +613,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                   className="bg-bg-subtle border border-border-dim rounded-sm px-2 py-1 text-xs text-text-primary placeholder:text-text-dim w-36"
                 />
                 <select
+                  aria-label="New service area colour"
                   value={newZoneColor}
                   onChange={(e) => setNewZoneColor(e.target.value)}
                   className="bg-bg-subtle border border-border-dim rounded-sm px-2 py-1 text-xs text-text-primary"
@@ -693,6 +695,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-text-secondary uppercase">City</label>
             <select
+              aria-label="Filter map by city"
               value={cityFilter}
               onChange={(e) => {
                 setCityFilter(e.target.value);
@@ -714,6 +717,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-text-secondary uppercase">Prospect status</label>
             <select
+              aria-label="Filter map by prospect status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -766,6 +770,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               </span>
             </label>
             <select
+              aria-label="Map data overlay"
               value={activeOverlay}
               onChange={(e) => {
                 setActiveOverlay(e.target.value);
