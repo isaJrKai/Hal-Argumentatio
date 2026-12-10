@@ -481,7 +481,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           ${item.value ? `
           <div class="pt-3 border-t border-slate-800/80 flex items-baseline gap-2">
             <span class="text-2xl font-black text-white">${item.value}</span>
-            <span class="text-[11px] text-slate-500">Verified Metric</span>
+            <span class="text-[11px] text-slate-400">Verified Metric</span>
           </div>` : ''}
         </div>`;
       }).join('')}
@@ -640,7 +640,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
       color: #3f3f46 !important;
     }
     .theme-paper-ink .text-slate-400,
-    .theme-paper-ink .text-slate-500 {
+    .theme-paper-ink .text-slate-400 {
       color: #71717a !important;
     }
     .theme-paper-ink .text-slate-600 {
