@@ -40,7 +40,7 @@ test('captures each workspace at phone and desktop widths and verifies URL histo
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: width < 768 ? 844 : 800 });
       await page.goto(`/?review=1&tab=${tab}`);
-      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
       expect(dimensions.document, `${title} overflow at ${width}px`).toBeLessThanOrEqual(width + 1);
       await page.screenshot({ path: `audit/ui/AFTER_SCREENSHOTS/${tab}-${width}.png`, fullPage: true });
