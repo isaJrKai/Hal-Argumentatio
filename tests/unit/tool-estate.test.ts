@@ -18,6 +18,21 @@ describe('evidence-governed tool estate', () => {
     expect(isPrivateIpv6('2606:4700:4700::1111')).toBe(false);
   });
 
+  it('rejects unsafe URL schemes and embedded credentials before network access', async () => {
+    const fetcher = (await import('../../src/tools/guardedFetch')).createGuardedFetch({
+      workspaceId: 'workspace-a',
+      toolRunId: 'run-a',
+      signal: new AbortController().signal,
+      maxEvidenceRecords: 3,
+      recordEvidence: async () => undefined,
+    });
+    await expect(fetcher.request('file:///etc/passwd')).rejects.toThrow(/HTTP and HTTPS/);
+    await expect(fetcher.request('http://user:password@example.com')).rejects.toThrow(/credentials/);
+    await expect(fetcher.request('http://127.0.0.1')).rejects.toThrow(/non-public IPv4/);
+    await expect(fetcher.request('http://169.254.169.254/latest/meta-data')).rejects.toThrow(/non-public IPv4/);
+    await expect(fetcher.request('http://service.local')).rejects.toThrow(/local or non-public hostname/);
+  });
+
   it('registers the real site audit as measured with bounded controls', () => {
     expect(getToolDefinition('site_audit')).toBe(siteAuditTool);
     expect(siteAuditTool.truthMode).toBe('measured');

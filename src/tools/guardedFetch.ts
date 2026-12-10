@@ -214,6 +214,9 @@ export function createGuardedFetch(input: {
       const method = options.method ?? 'GET';
       const timeoutMs = Math.max(1, Math.min(options.timeoutMs ?? 8_000, 30_000));
       const maxBytes = Math.max(1, Math.min(options.maxBytes ?? 2 * 1024 * 1024, 5 * 1024 * 1024));
+      if (!Number.isInteger(input.maxEvidenceRecords) || input.maxEvidenceRecords < 1) {
+        throw new Error('GuardedFetch requires a positive evidence-record budget.');
+      }
       const ttlSeconds = Math.max(0, options.ttlSeconds ?? 300);
       let current = new URL(urlInput);
 

@@ -25,7 +25,7 @@ const auditOutputSchema = z.object({
   canonicalUrl: claimSchema(z.string().nullable()),
   robotsDirectives: claimSchema(z.string().nullable()),
   h1Count: claimSchema(z.number().int().nonnegative()),
-  structuredDataStatus: claimSchema(z.enum(['valid', 'invalid', 'absent'])),
+  structuredDataStatus: claimSchema(z.enum(['valid', 'invalid', 'absent', 'not_html'])),
   redirectCount: claimSchema(z.number().int().nonnegative()),
   redirectChain: claimSchema(z.array(z.object({ url: z.string(), status: z.number().int() }))),
   robotsTxtStatus: claimSchema(z.number().int()).optional(),
@@ -176,6 +176,8 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
     let robotsTxtStatus: number | undefined;
     let sitemapStatus: number | undefined;
     let robotsBody = '';
+  let robotsEvidence: EvidenceRecord[] = [];
+  let sitemapEvidence: EvidenceRecord[] = [];
     try {
       const robotsUrl = new URL('/robots.txt', pageUrl).toString();
       const robots = await context.fetch.request(robotsUrl, {
@@ -183,6 +185,7 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
       });
       robotsTxtStatus = robots.status;
       robotsBody = robots.body;
+      robotsEvidence = robots.evidenceRecords;
       optionalEvidence.push(...robots.evidenceRecords);
     } catch (error) {
       notMeasured.push(`robots.txt: ${error instanceof Error ? error.message : 'fetch failed'}`);
@@ -197,6 +200,7 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
         method: 'GET', timeoutMs: 5_000, maxBytes: 512 * 1024, ttlSeconds: 86_400, source: 'http_fetch',
       });
       sitemapStatus = sitemap.status;
+      sitemapEvidence = sitemap.evidenceRecords;
       optionalEvidence.push(...sitemap.evidenceRecords);
     } catch (error) {
       notMeasured.push(`sitemap.xml: ${error instanceof Error ? error.message : 'fetch failed'}`);
@@ -223,6 +227,9 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
     }
 
     const allEvidence = [...pageEvidence, ...optionalEvidence, ...linkEvidence];
+    if (linkSample.length > 0 && checkedLinkCount === 0) {
+      notMeasured.push('Internal link health: no link probe returned a response.');
+    }
 
     const main = pageEvidence;
     const auditAsOf = new Date().toISOString();
@@ -238,16 +245,16 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
       metaDescription: claim(contentType?.toLowerCase().includes('text/html') ? facts.metaDescription : null, main),
       canonicalUrl: claim(contentType?.toLowerCase().includes('text/html') ? facts.canonicalUrl : null, main),
       robotsDirectives: claim(contentType?.toLowerCase().includes('text/html') ? facts.robotsDirectives : null, main),
-      h1Count: claim(contentType?.toLowerCase().includes('text/html') ? facts.h1Count : 0, main),
-      structuredDataStatus: claim(contentType?.toLowerCase().includes('text/html') ? facts.structuredDataStatus : 'absent', main),
+      h1Count: claim(contentType?.toLowerCase().includes('text/html') ? facts.h1Count : null, main),
+      structuredDataStatus: claim(contentType?.toLowerCase().includes('text/html') ? facts.structuredDataStatus : 'not_html', main),
       redirectCount: claim(Math.max(0, page.redirectChain.length - 1), main),
       redirectChain: claim(page.redirectChain.map((item) => ({ url: safeDisplayUrl(item.url), status: item.status })), pageEvidence),
       checkedInternalLinks: claim(checkedLinkCount > 0 ? checkedLinkCount : null, linkEvidence.length ? linkEvidence : main),
       brokenInternalLinks: claim(checkedLinkCount > 0 ? brokenInternalLinks : null, linkEvidence.length ? linkEvidence : main),
       notMeasured,
     };
-    if (robotsTxtStatus !== undefined) output.robotsTxtStatus = claim(robotsTxtStatus, optionalEvidence.filter((item) => item.endpoint.includes('robots.txt')));
-    if (sitemapStatus !== undefined) output.sitemapStatus = claim(sitemapStatus, optionalEvidence.filter((item) => item.endpoint.includes('sitemap')));
+    if (robotsTxtStatus !== undefined) output.robotsTxtStatus = claim(robotsTxtStatus, robotsEvidence);
+    if (sitemapStatus !== undefined) output.sitemapStatus = claim(sitemapStatus, sitemapEvidence);
     return { status: 'ok', output, evidence: allEvidence, costUnits: allEvidence.length };
   },
 };
