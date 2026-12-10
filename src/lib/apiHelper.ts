@@ -1,5 +1,6 @@
+import { apiFetch } from './apiClient';
 export async function safeFetchJson(url: string, options?: RequestInit): Promise<any> {
-  const res = await fetch(url, options);
+  const res = await apiFetch(url, options);
   const text = await res.text();
   
   if (!res.ok) {
