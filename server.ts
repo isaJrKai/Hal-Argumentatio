@@ -54,9 +54,7 @@ import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
-import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
 import { registerToolRoutes } from './src/tools/httpRoutes';
-import { SkillNotFoundError, ToolUnavailableError } from './src/skills/errors';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from './src/services/mcp/types';
@@ -4707,94 +4705,18 @@ app.get('/api/learning-insights', authenticate, async (req, res) => {
 
 registerToolRoutes(app, authenticate);
 
-// ─── SKILL SYSTEM ENDPOINTS ──────────────────────────────────────────────────
-
-app.get('/api/skills', authenticate, (req, res) => {
-  // Strip execution function to avoid serialisation issues
-  const skills = getAllSkills().map(s => ({
-    id: s.id,
-    name: s.name,
-    description: s.description,
-    category: s.category,
-    icon: s.icon,
-    inputs: s.inputs
-  }));
-  res.json(skills);
-});
-
-app.post('/api/skills/:id/execute', authenticate, async (req, res) => {
-  const contractorId = (req as any).contractorId;
-  const { id } = req.params;
-  const { inputs } = req.body;
-
-  try {
-    const result = await executeSkill(id, inputs || {}, contractorId);
-    
-    // Log Audit Action
-    await persistAuditLog({
-      contractorId,
-      action: 'SKILL_EXECUTED',
-      details: `Executed intelligence skill: "${id}"`
-    });
-
-    res.json(result);
-  } catch (err: any) {
-    console.error(`Skill "${id}" execution failed:`, err);
-    const status = err instanceof SkillNotFoundError ? 404 : err instanceof ToolUnavailableError ? 503 : 500;
-    res.status(status).json({ error: err.message });
-  }
-});
-
-app.post('/api/skills', authenticate, (req, res) => {
-  const { id, name, description, category, icon, inputs } = req.body;
-  if (!id || !name || !description || !category) {
-    return res.status(400).json({ error: 'id, name, description, and category are required' });
-  }
-
-  registerCustomSkill({
-    id,
-    name,
-    description,
-    category,
-    icon: icon || 'Cpu',
-    inputs: inputs || [],
-    execute: async (inp, contractorId) => {
-      if (!process.env.GEMINI_API_KEY) {
-        throw new Error('Custom skill execution is unavailable: GEMINI_API_KEY is not configured.');
-      }
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const prompt = `You are HAL. Analyze the following inputs for the custom capability "${name}" (${description}):
-Inputs: ${JSON.stringify(inp)}
-
-Generate a precise, evidence-based professional report. Clearly separate verified facts, assumptions, and recommendations.`;
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: prompt,
-        config: {
-          systemInstruction: "You are HAL, a professional AI Business Operating Intelligence system. Never fabricate execution, data, or integrations.",
-          temperature: 0.2
-        }
-      });
-      if (!response.text) {
-        throw new Error('Gemini returned an empty response; the custom skill did not produce a report.');
-      }
-      return { report: response.text };
-    }
+// The former Skills API bypassed evidence receipts, workspace budgets and
+// capability policy. All execution now goes through /api/tools/:id/run.
+const retiredSkillsResponse: express.RequestHandler = (_req, res) =>
+  res.status(410).json({
+    error: 'The legacy Skills API has been retired.',
+    replacement: '/api/tools',
+    reason: 'Use the governed tool catalogue and evidence-backed execution API.',
   });
 
-  res.status(201).json({ message: `Skill ${id} successfully registered.` });
-});
-
-app.delete('/api/skills/:id', authenticate, (req, res) => {
-  const { id } = req.params;
-  const success = unregisterCustomSkill(id);
-  if (success) {
-    res.json({ message: `Skill ${id} successfully unregistered.` });
-  } else {
-    res.status(400).json({ error: 'Cannot unregister core built-in skills or skill not found.' });
-  }
-});
+app.all('/api/skills', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id/execute', authenticate, retiredSkillsResponse);
 
 // Helper for resilient chat contractor ID resolution
 function resolveChatContractorId(req: express.Request): string {
