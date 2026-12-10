@@ -52,5 +52,5 @@ test('captures each workspace at phone and desktop widths and verifies URL histo
   await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Sales pipeline' }).click();
   await expect(page).toHaveURL(/tab=board/);
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Find' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find', exact: true })).toBeVisible();
 });
