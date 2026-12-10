@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useEffect, useState } from 'react';
 import { useToast } from '../context/ToastContext';
 import { Card } from './ui/Card';
@@ -43,7 +44,7 @@ export function CommunicationsSetupPanel() {
   const request = async (path: string, method: 'GET' | 'POST', payload?: Record<string, string | boolean>) => {
     const authToken = token();
     if (!authToken) throw new Error('Sign in again before configuring communications.');
-    const response = await fetch(path, {
+    const response = await apiFetch(path, {
       method,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       ...(payload ? { body: JSON.stringify(payload) } : {}),
