@@ -1,6 +1,8 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from './schema.ts';
+import * as baseSchema from './schema.ts';
+import * as toolSchema from './toolSchema.ts';
+const schema = { ...baseSchema, ...toolSchema };
 import { resolveValidSqlHost } from './postgres.ts';
 import { normalizePostgresConnectionString } from './connectionString';
 
