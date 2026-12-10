@@ -76,15 +76,14 @@ export const intakeInterviewSkill: BuilderSkill<
     id: 'intake-is-owner-supplied-only',
     description: 'Every populated draft field is explicitly marked pending owner confirmation and no verified profile is created.',
     check: (output) => {
-      const populated = Object.values(output.draft).filter((value) =>
-        value !== null && !(Array.isArray(value) && value.length === 0)
-      );
+      const statusesMatchAnswers = Object.entries(output.draft).every(([field, value]) => {
+        const supplied = value !== null && !(Array.isArray(value) && value.length === 0);
+        return output.fieldStatus[field] === (supplied
+          ? 'owner_supplied_pending_confirmation'
+          : 'not_supplied');
+      });
       return {
-        passed: output.canCreateVerifiedProfile === false &&
-          populated.every((_value) => true) &&
-          Object.values(output.fieldStatus).every((status) =>
-            status === 'not_supplied' || status === 'owner_supplied_pending_confirmation'
-          ),
+        passed: output.canCreateVerifiedProfile === false && statusesMatchAnswers,
         reason: 'Intake must preserve supplied answers as unconfirmed draft data.',
       };
     },
@@ -108,20 +107,17 @@ export const intakeInterviewSkill: BuilderSkill<
       googleReviewCount: answers.googleReviewCount ?? null,
       guaranteeText: answers.guaranteeText ?? null,
     };
-    const fieldStatus = Object.fromEntries(
-      Object.entries(values).map(([field, value]) => [
-        field,
-        value === null || (Array.isArray(value) && value.length === 0)
-          ? 'not_supplied'
-          : 'owner_supplied_pending_confirmation',
-      ])
-    );
-    const missingRequiredFields = requiredIntakeFields
-      .filter(([field]) => {
+    const fieldStatus: Record<string, 'not_supplied' | 'owner_supplied_pending_confirmation'> = {};
+    for (const [field, value] of Object.entries(values)) {
+      fieldStatus[field] = value === null || (Array.isArray(value) && value.length === 0)
+        ? 'not_supplied'
+        : 'owner_supplied_pending_confirmation';
+    }
+    const missingRequiredFields: Array<(typeof requiredIntakeFields)[number][0]> =
+      requiredIntakeFields.flatMap(([field]) => {
         const value = answers[field as keyof typeof answers];
-        return value === undefined || (Array.isArray(value) && value.length === 0);
-      })
-      .map(([field]) => field);
+        return value === undefined || (Array.isArray(value) && value.length === 0) ? [field] : [];
+      });
     const ownerQuestions: Array<{ field: string; question: string }> = requiredIntakeFields
       .filter(([field]) => missingRequiredFields.includes(field))
       .map(([field, question]) => ({ field, question }));
@@ -345,7 +341,7 @@ export const areaExtractSkill: BuilderSkill<typeof areaExtractInput, typeof area
 const proofAuditInput = z.object({}).strict();
 const proofAuditOutput = z.object({
   claims: z.object({
-    licence: z.enum(['verified', 'missing_profile_value', 'missing_verified_evidence']),
+    licence: z.enum(['verified', 'not_claimed', 'missing_verified_evidence']),
     insurance: z.enum(['verified', 'not_claimed', 'missing_verified_evidence']),
     googleRating: z.enum(['verified', 'not_claimed', 'missing_matching_google_evidence']),
     yearsInBusiness: z.enum(['not_claimed', 'requires_evidence']),
@@ -375,7 +371,7 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
       return {
         passed: output.publishableProofAssetIds.every((id) => verified.has(id)) &&
           (!output.allTrustClaimsCleared ||
-            (output.claims.licence === 'verified' &&
+            ((output.claims.licence === 'verified' || output.claims.licence === 'not_claimed') &&
              (output.claims.insurance !== 'missing_verified_evidence') &&
              (output.claims.googleRating !== 'missing_matching_google_evidence') &&
              output.claims.yearsInBusiness === 'not_claimed' &&
@@ -400,7 +396,7 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
     );
     const claims = {
       licence: context.profile.licenceNumber === null
-        ? 'missing_profile_value' as const
+        ? 'not_claimed' as const
         : hasLicenceProof ? 'verified' as const : 'missing_verified_evidence' as const,
       insurance: context.profile.insured !== true
         ? 'not_claimed' as const
@@ -414,7 +410,6 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
         ? 'not_claimed' as const : 'requires_owner_confirmation' as const,
     };
     const ownerPrompts: string[] = [];
-    if (claims.licence === 'missing_profile_value') ownerPrompts.push('Add the licence number before displaying a licensed claim.');
     if (claims.licence === 'missing_verified_evidence') ownerPrompts.push('Upload and verify the licence document before displaying it.');
     if (claims.insurance === 'missing_verified_evidence') ownerPrompts.push('Upload current insurance evidence before displaying an insured claim.');
     if (claims.googleRating === 'missing_matching_google_evidence') ownerPrompts.push('Connect or verify the Google rating and review count against matching source evidence.');
