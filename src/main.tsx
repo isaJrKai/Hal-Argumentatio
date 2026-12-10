@@ -5,7 +5,8 @@ import './index.css';
 import { BusinessProvider } from './context/BusinessContext.tsx';
 import { ToastProvider } from './context/ToastContext.tsx';
 
-// Propagate active AI model to createRoot(document.getElementById('root')!).render(
+// Propagate active AI model to the API client via explicit request options.
+createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BusinessProvider>
       <ToastProvider>

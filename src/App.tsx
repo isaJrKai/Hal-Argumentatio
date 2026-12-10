@@ -1521,7 +1521,7 @@ export default function App() {
 
       <MobileBottomNavigation activeTab={activeTab} onNavigate={setActiveTab} onOpenMore={() => setIsMobileMenuOpen(true)} />
 
-      {/* APP INSTALLATION MODAL (ADAPTIVE MOBILE & DESKTOP) */>
+      {/* APP INSTALLATION MODAL (ADAPTIVE MOBILE & DESKTOP) */}
       <AnimatePresence>
         {showDesktopInstallModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
