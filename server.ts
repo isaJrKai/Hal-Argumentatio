@@ -5236,8 +5236,21 @@ app.post('/api/missions', authenticate, async (req, res) => {
     // Run the multi-step pipeline asynchronously in the background
     (async () => {
       try {
-        // Step 1: Harvest
-        const harvested = await harvestRealBusinesses(city, niche);
+        // Step 1: Harvest through the measured, workspace-governed territory tool.
+        const missionSearchRun = await executeRegisteredTool({
+          toolId: 'territory_search',
+          input: { city, niche, limit: 50 },
+          identity: {
+            workspaceId: contractorId,
+            actor: { type: 'human', id: contractorId, permissions: [] },
+            correlationId: mission.id,
+            idempotencyKey: `mission:${mission.id}:territory-search:v1`,
+          },
+        });
+        if (missionSearchRun.status !== 'ok') {
+          throw new Error('Territory search unavailable: ' + ('reason' in missionSearchRun ? missionSearchRun.reason : missionSearchRun.status));
+        }
+        const harvested = presentTerritorySearch(missionSearchRun.output as TerritorySearchToolOutput).results;
         const createdLeads: any[] = [];
         let queuedTasks = 0;
         
@@ -5259,31 +5272,31 @@ app.post('/api/missions', authenticate, async (req, res) => {
             id: leadId,
             contractorId,
             businessName: hl.businessName,
-            ownerName: hl.ownerName || 'Unknown Owner',
-            email: rawEmail ? '[ENCRYPTED]' : '',
-            phone: rawPhone ? '[ENCRYPTED]' : '',
+            ownerName: null,
+            email: rawEmail ? '[ENCRYPTED]' : null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'unknown',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city,
             niche: niche,
             source: 'sourced_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes || `Sourced automatically via Territory Conquest in ${city}.`,
-            websiteUrl: hl.websiteUrl,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             seoScore: null,
             performanceScore: null,
             sslStatus: null,
-            googleRating: null,
-            reviewCount: null,
+            googleRating: hl.googleRating ?? null,
+            reviewCount: hl.reviewCount ?? null,
             sentimentScore: null,
-            outreachStrategy: hl.outreachStrategy,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            outreachStrategy: null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: hl.groundingEvidence || null,
           }).returning();
           createdLeads.push(addedLead);
 
@@ -5316,7 +5329,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         const dnsResolvedCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.dnsResolved)).length;
         const tlsSecuredCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.sslSecured)).length;
         steps[1].status = 'completed';
-        (steps[1] as any).result = 'Grounding evidence: ' + verifiedCount + ' verified, ' + stagingCount + ' unverified, ' + rejectedCount + ' rejected; DNS resolved for ' + dnsResolvedCount + '; TLS confirmed for ' + tlsSecuredCount + '. PageSpeed and SEO were not measured.';
+        (steps[1] as any).result = 'Google Places provider evidence records: ' + missionSearchRun.evidence.length + '; ' + stagingCount + ' candidates remain UNVERIFIED_STAGING. DNS, TLS, PageSpeed, SEO, and review sentiment were not measured.';
         steps[1].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
@@ -5326,7 +5339,8 @@ app.post('/api/missions', authenticate, async (req, res) => {
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
         let draftsCreated = 0;
-        for (const lead of createdLeads.slice(0, 5)) {
+        // Do not draft outreach while every imported listing is still UNVERIFIED_STAGING.
+        if (verifiedCount > 0) for (const lead of createdLeads.slice(0, 5)) {
           const draft = await draftOutreachMessage({
             channel: 'email',
             lead: {
@@ -5355,7 +5369,9 @@ app.post('/api/missions', authenticate, async (req, res) => {
         }
 
         steps[2].status = 'completed';
-        (steps[2] as any).result = draftsCreated + ' draft-only email messages were saved to lead activity. No messages were sent.';
+        (steps[2] as any).result = draftsCreated > 0
+          ? draftsCreated + ' draft-only messages were saved. No messages were sent.'
+          : 'No outreach drafts were created: every discovery result remains UNVERIFIED_STAGING pending human qualification. No messages were sent.';
         steps[2].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
