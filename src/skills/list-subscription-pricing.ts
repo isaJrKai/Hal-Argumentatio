@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const listSubscriptionPricingSkill: Skill = {
@@ -116,21 +117,12 @@ Analyze this business model and detail a 3-step marketing and launch playbook de
         systemPrompt,
         0.2
       );
-    } catch (err) {
-      console.error('NEMOTRON calculations failed, using fallback report.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### LEAD-LIST PACKAGING & LAUNCH PLAYBOOK
-
-1. **Offer a Sample Teaser Database (The Cold Outreach Hook):**
-   - Package a 10-line, 100% verified sample list of elite leads in your chosen city/niche. Deliver this sample directly to prospects in your outreach. Let them verify the email delivery rates themselves to prove your lists have 0% bounce rate.
-
-2. **Position as "Trigger Event" Enrichment:**
-   - Rather than selling a static list, market the subscription as a live stream of "Trigger Events" (e.g. newly registered LLCs, businesses running heavy ads but lacking active websites). This converts a commodities purchase into high-value strategic trigger insights, reducing subscription churn.
-
-3. **Deploy "Found Money" Risk-Free Trials:**
-   - Offer a pilot group of 5 agencies the list with a guarantee: "If you do not book at least 1 meeting from this 100-contact list, your subscription is free." This builds overwhelming case studies, enabling you to scale the subscriber base rapidly.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {
