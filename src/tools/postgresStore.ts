@@ -1,6 +1,6 @@
 import { encrypt } from '../db/encryption';
 import type { Pool } from 'pg';
-import type { EvidenceRecord, ToolCacheEntry, ToolRunRecord, ToolStore } from './types';
+import type { EvidenceRecord, ToolCacheEntry, ToolHistoryEntry, ToolRunRecord, ToolStore } from './types';
 
 interface RunRow {
   id: string; tool_id: string; input_hash: string; cache_key_hash: string; status: string;
@@ -14,6 +14,30 @@ interface EvidenceRow {
 
 export class PostgresToolStore implements ToolStore {
   constructor(private readonly pool: Pick<Pool, 'query'>) {}
+
+  async listRecentRuns(workspaceId: string, limit: number): Promise<ToolHistoryEntry[]> {
+    const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+    const result = await this.pool.query<{
+      id: string; tool_id: string; truth_mode: ToolHistoryEntry['truthMode'];
+      status: ToolHistoryEntry['status']; started_at: Date | string;
+      duration_ms: number | null; cost_units: string | number; evidence_ids: string[];
+    }>(
+      `SELECT id, tool_id, truth_mode, status, started_at, duration_ms, cost_units, evidence_ids
+       FROM tool_runs WHERE workspace_id = $1
+       ORDER BY started_at DESC LIMIT $2`,
+      [workspaceId, boundedLimit],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      toolId: row.tool_id,
+      truthMode: row.truth_mode,
+      status: row.status,
+      startedAt: new Date(row.started_at).toISOString(),
+      durationMs: row.duration_ms,
+      costUnits: Number(row.cost_units),
+      evidenceIds: row.evidence_ids,
+    }));
+  }
 
   async findByIdempotency(workspaceId: string, idempotencyKey: string): Promise<ToolCacheEntry | null> {
     const result = await this.pool.query<RunRow>(

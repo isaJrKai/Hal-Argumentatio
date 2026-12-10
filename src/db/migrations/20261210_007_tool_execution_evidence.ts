@@ -121,6 +121,34 @@ export const toolExecutionEvidenceMigration: SqlMigration = {
       BEFORE DELETE ON tool_budget_reservations
       FOR EACH ROW EXECUTE FUNCTION prevent_tool_budget_reservation_mutation();
 
+    INSERT INTO capability_definitions (
+      id, contractor_id, capability_id, version, name, description,
+      risk_level, requires_approval, handler_name,
+      input_schema_json, output_schema_json, timeout_seconds,
+      max_attempts, enabled, idempotent, frozen
+    )
+    SELECT
+      'hal_global_site_audit_v1',
+      NULL,
+      'tool.site_audit.run',
+      1,
+      'Run website technical audit',
+      'Measure public page technical metadata, response behaviour and bounded same-origin links with provider evidence.',
+      'low',
+      false,
+      'site_audit',
+      '{"type":"object","required":["url"]}'::jsonb,
+      '{"type":"object"}'::jsonb,
+      30,
+      1,
+      true,
+      true,
+      true
+    WHERE NOT EXISTS (
+      SELECT 1 FROM capability_definitions
+      WHERE contractor_id IS NULL AND capability_id = 'tool.site_audit.run' AND version = 1
+    );
+
     CREATE OR REPLACE FUNCTION prevent_tool_evidence_mutation() RETURNS trigger
     LANGUAGE plpgsql AS $$
     BEGIN

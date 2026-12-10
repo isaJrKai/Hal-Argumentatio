@@ -120,7 +120,19 @@ export interface ToolRunRecord {
   errorCode?: string;
 }
 
+export interface ToolHistoryEntry {
+  id: string;
+  toolId: string;
+  truthMode: TruthMode;
+  status: ToolRunStatus;
+  startedAt: string;
+  durationMs: number | null;
+  costUnits: number;
+  evidenceIds: string[];
+}
+
 export interface ToolStore {
+  listRecentRuns(workspaceId: string, limit: number): Promise<ToolHistoryEntry[]>;
   findByIdempotency(workspaceId: string, idempotencyKey: string): Promise<ToolCacheEntry | null>;
   findCached(workspaceId: string, toolId: string, inputHash: string, ttlSeconds: number): Promise<ToolCacheEntry | null>;
   countRecentRuns(workspaceId: string, toolId: string, windowSeconds: number): Promise<number>;
