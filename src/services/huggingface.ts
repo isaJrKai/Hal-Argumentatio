@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 /**
  * Hugging Face Inference Client for Nous Research Hermes Models
  */
@@ -28,7 +29,7 @@ export async function callHuggingFaceHermes(
 
       // 1. Try modern Hugging Face Router endpoint
       const routerUrl = `https://router.huggingface.co/hf-inference/models/${model}/v1/chat/completions`;
-      const response = await fetch(routerUrl, {
+      const response = await apiFetch(routerUrl, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${token}`,
@@ -59,7 +60,7 @@ export async function callHuggingFaceHermes(
       const stdController = new AbortController();
       const stdTimeout = setTimeout(() => stdController.abort(), 35000);
 
-      const standardResp = await fetch(standardUrl, {
+      const standardResp = await apiFetch(standardUrl, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${token}`,
