@@ -39,6 +39,7 @@ export interface BuilderProfileContext {
   guaranteeText: string | null;
   currency: string;
   tone: string;
+  hours?: Readonly<Record<string, string>> | null;
 }
 
 export interface BuilderProofAssetContext {
