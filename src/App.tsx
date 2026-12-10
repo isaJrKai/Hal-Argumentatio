@@ -63,7 +63,7 @@ const IntelligencePanel = lazy(() => import('./components/IntelligencePanel'));
 const HalOpsPanel = lazy(() => import('./components/HalOpsPanel'));
 const SettingsPanel = lazy(() => import('./components/SettingsPanel'));
 const MissionsPanel = lazy(() => import('./components/MissionsPanel'));
-const SkillsPanel = lazy(() => import('./components/SkillsPanel'));
+const ToolsPanel = lazy(() => import('./components/ToolsPanel'));
 const CommandPalette = lazy(() => import('./components/CommandPalette'));
 const GuidedTour = lazy(() => import('./components/GuidedTour'));
 const HalOperatingManualPanel = lazy(() => import('./components/HalOperatingManualPanel'));
@@ -1068,7 +1068,7 @@ export default function App() {
         { id: 'neural', label: 'Decision Engine', icon: Network },
         { id: 'revenue-intelligence', label: 'Revenue Intelligence', icon: LineChart },
         { id: 'drive', label: 'Company Vault', icon: FileText },
-        { id: 'skills', label: 'Business Skills', icon: Sparkles },
+        { id: 'skills', label: 'Verified Tools', icon: Sparkles },
         { id: 'scheduler', label: 'Task Schedule', icon: Play },
         { id: 'connectors', label: 'Connected Apps', icon: Share2 },
         { id: 'about', label: 'Operating Manual', icon: BookOpen },
@@ -1435,7 +1435,7 @@ export default function App() {
                   )}
 
                   {activeTab === 'skills' && (
-                    <SkillsPanel 
+                    <ToolsPanel 
                       token={token}
                     />
                   )}
