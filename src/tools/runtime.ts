@@ -341,12 +341,12 @@ export async function runTool<I, O>(
     return result;
   }
 
-  const reserved = await dependencies.budget.reserve(
+  const reservationId = await dependencies.budget.reserve(
     identity.workspaceId,
     tool.id,
     tool.limits.maxCostUnits,
   );
-  if (!reserved) {
+  if (!reservationId) {
     const result: ToolResult<O> = { status: 'budget_exceeded', limit: tool.limits.maxCostUnits };
     await dependencies.store.startRun(baseRecord);
     await finish(dependencies, baseRecord, 'budget_exceeded', now, started, { output: result });
@@ -478,7 +478,7 @@ export async function runTool<I, O>(
   } finally {
     clearTimeout(timer);
     release();
-    await dependencies.budget.settle(identity.workspaceId, tool.id, costUnits).catch((error) => {
+    if (reservationId) await dependencies.budget.settle(reservationId, costUnits).catch((error) => {
       dependencies.logger.error('Failed to settle tool budget reservation.', {
         workspaceId: identity.workspaceId, toolId: tool.id,
         error: error instanceof Error ? error.message : 'unknown',

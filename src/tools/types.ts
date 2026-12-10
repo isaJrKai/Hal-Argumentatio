@@ -130,8 +130,8 @@ export interface ToolStore {
 }
 
 export interface BudgetMeter {
-  reserve(workspaceId: string, toolId: string, maxCostUnits: number): Promise<boolean>;
-  settle(workspaceId: string, toolId: string, actualCostUnits: number): Promise<void>;
+  reserve(workspaceId: string, toolId: string, maxCostUnits: number): Promise<string | null>;
+  settle(reservationId: string, actualCostUnits: number): Promise<void>;
 }
 
 export interface GuardedFetchResult {

@@ -63,6 +63,64 @@ export const toolExecutionEvidenceMigration: SqlMigration = {
     CREATE INDEX IF NOT EXISTS tool_evidence_workspace_run_observed_idx
       ON tool_evidence (workspace_id, tool_run_id, observed_at);
 
+    CREATE TABLE IF NOT EXISTS tool_budget_buckets (
+      workspace_id TEXT NOT NULL,
+      period_start DATE NOT NULL,
+      daily_limit_units NUMERIC(14,4) NOT NULL CHECK (daily_limit_units >= 0),
+      reserved_units NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (reserved_units >= 0),
+      consumed_units NUMERIC(14,4) NOT NULL DEFAULT 0 CHECK (consumed_units >= 0),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (workspace_id, period_start),
+      CONSTRAINT tool_budget_usage_limit_check CHECK (reserved_units + consumed_units <= daily_limit_units)
+    );
+
+    CREATE TABLE IF NOT EXISTS tool_budget_reservations (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      tool_id TEXT NOT NULL,
+      period_start DATE NOT NULL,
+      reserved_units NUMERIC(14,4) NOT NULL CHECK (reserved_units >= 0),
+      actual_units NUMERIC(14,4),
+      status TEXT NOT NULL CHECK (status IN ('reserved','settled')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      settled_at TIMESTAMPTZ,
+      CONSTRAINT tool_budget_reservation_bucket_fk
+        FOREIGN KEY (workspace_id, period_start)
+        REFERENCES tool_budget_buckets (workspace_id, period_start) ON DELETE RESTRICT,
+      CONSTRAINT tool_budget_reservation_settlement_check CHECK (
+        (status = 'reserved' AND actual_units IS NULL AND settled_at IS NULL)
+        OR (status = 'settled' AND actual_units IS NOT NULL AND settled_at IS NOT NULL)
+      )
+    );
+    CREATE INDEX IF NOT EXISTS tool_budget_reservations_workspace_period_idx
+      ON tool_budget_reservations (workspace_id, period_start, status);
+
+    CREATE OR REPLACE FUNCTION prevent_tool_budget_reservation_mutation() RETURNS trigger
+    LANGUAGE plpgsql AS $
+    BEGIN
+      IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Tool budget reservation history cannot be deleted.' USING ERRCODE = '55000';
+      END IF;
+      IF OLD.status = 'settled' THEN
+        RAISE EXCEPTION 'A settled tool budget reservation is immutable.' USING ERRCODE = '55000';
+      END IF;
+      IF ROW(NEW.id, NEW.workspace_id, NEW.tool_id, NEW.period_start, NEW.reserved_units, NEW.created_at)
+        IS DISTINCT FROM
+         ROW(OLD.id, OLD.workspace_id, OLD.tool_id, OLD.period_start, OLD.reserved_units, OLD.created_at) THEN
+        RAISE EXCEPTION 'Tool budget reservation identity is immutable.' USING ERRCODE = '55000';
+      END IF;
+      RETURN NEW;
+    END;
+    $;
+    DROP TRIGGER IF EXISTS tool_budget_reservations_immutable_update ON tool_budget_reservations;
+    CREATE TRIGGER tool_budget_reservations_immutable_update
+      BEFORE UPDATE ON tool_budget_reservations
+      FOR EACH ROW EXECUTE FUNCTION prevent_tool_budget_reservation_mutation();
+    DROP TRIGGER IF EXISTS tool_budget_reservations_immutable_delete ON tool_budget_reservations;
+    CREATE TRIGGER tool_budget_reservations_immutable_delete
+      BEFORE DELETE ON tool_budget_reservations
+      FOR EACH ROW EXECUTE FUNCTION prevent_tool_budget_reservation_mutation();
+
     CREATE OR REPLACE FUNCTION prevent_tool_evidence_mutation() RETURNS trigger
     LANGUAGE plpgsql AS $$
     BEGIN
