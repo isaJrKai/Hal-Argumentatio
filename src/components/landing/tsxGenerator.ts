@@ -64,7 +64,7 @@ export default function ${componentName}() {
       ${sections.announcement_bar?.active ? `
       {/* Top Announcement Bar */}
       <div className="bg-amber-500 text-slate-950 px-4 py-2 text-center text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2">
-        <span className="px-1.5 py-0.5 rounded bg-slate-950 text-amber-400 text-[10px] font-black mr-1">
+        <span className="px-1.5 py-0.5 rounded bg-slate-950 text-amber-400 text-xs font-black mr-1">
           ${sections.announcement_bar.urgencyBadge}
         </span>
         <span>${sections.announcement_bar.text}</span>
@@ -82,12 +82,12 @@ export default function ${componentName}() {
               <span className="font-extrabold text-base sm:text-lg tracking-tight text-white block leading-tight">
                 ${branding.logoText || businessName}
               </span>
-              <span className="text-[11px] text-slate-400 block">${licenseNumber}</span>
+              <span className="text-xs text-slate-400 block">${licenseNumber}</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden sm:block text-right">
-              <div className="text-[10px] uppercase font-bold text-amber-400 tracking-wider">Contact the Business</div>
+              <div className="text-xs uppercase font-bold text-amber-400 tracking-wider">Contact the Business</div>
               <div className="text-sm font-black text-white">${phone || 'Use the quote form'}</div>
             </div>
             <a
@@ -123,7 +123,7 @@ export default function ${componentName}() {
             {/* Lead Form */}
             <div id="lead-form" className="lg:col-span-5">
               <div className="p-6 sm:p-7 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-2xl relative backdrop-blur-md">
-                <div className="absolute -top-3 right-6 bg-emerald-500 text-slate-950 font-black text-[10px] uppercase px-3 py-1 rounded-full shadow-md">
+                <div className="absolute -top-3 right-6 bg-emerald-500 text-slate-950 font-black text-xs uppercase px-3 py-1 rounded-full shadow-md">
                   Request a Quote
                 </div>
                 <h3 className="text-xl font-bold text-white mb-1">
@@ -145,7 +145,7 @@ export default function ${componentName}() {
                     {submitError && <p role="alert" className="text-sm text-rose-400 mb-3">{submitError}</p>}
                     <form onSubmit={handleSubmit} className="space-y-3.5">
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">Full Name *</label>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name *</label>
                       <input
                         type="text"
                         required
@@ -156,7 +156,7 @@ export default function ${componentName}() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">Phone Number *</label>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">Phone Number *</label>
                       <input
                         type="tel"
                         required
@@ -167,7 +167,7 @@ export default function ${componentName}() {
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-300 mb-1">Issue / Service *</label>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">Issue / Service *</label>
                       <textarea
                         rows={2}
                         required
@@ -196,7 +196,7 @@ export default function ${componentName}() {
         {/* Bento Grid Features */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
-            ${sections.bento_features.badge ? `<span className="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[11px] font-bold tracking-wider uppercase">${sections.bento_features.badge}</span>` : ''}
+            ${sections.bento_features.badge ? `<span className="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold tracking-wider uppercase">${sections.bento_features.badge}</span>` : ''}
             <h2 className="text-2xl sm:text-3xl font-black text-white">${sections.bento_features.title}</h2>
             <p className="text-xs sm:text-sm text-slate-400">${sections.bento_features.subtitle}</p>
           </div>
@@ -205,7 +205,7 @@ export default function ${componentName}() {
             <div className="${item.colSpan === '2' ? 'md:col-span-2' : item.colSpan === '3' ? 'md:col-span-3' : 'md:col-span-1'} p-6 rounded-2xl bg-slate-900/70 border border-slate-800 flex flex-col justify-between space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  ${item.tag ? `<span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">${item.tag}</span>` : '<span></span>'}
+                  ${item.tag ? `<span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">${item.tag}</span>` : '<span></span>'}
                   ${item.icon ? `<span className="text-xl">${item.icon}</span>` : ''}
                 </div>
                 <h3 className="text-lg font-bold text-white tracking-tight">${item.title}</h3>
@@ -214,7 +214,7 @@ export default function ${componentName}() {
               ${item.value ? `
               <div className="pt-3 border-t border-slate-800/80 flex items-baseline gap-2">
                 <span className="text-2xl font-black text-white">${item.value}</span>
-                <span className="text-[11px] text-slate-400">Verified Metric</span>
+                <span className="text-xs text-slate-400">Verified Metric</span>
               </div>` : ''}
             </div>`).join('\n')}
           </div>
@@ -224,7 +224,7 @@ export default function ${componentName}() {
         {/* Pricing Packages */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
-            ${sections.pricing_packages.badge ? `<span className="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold tracking-wider uppercase">${sections.pricing_packages.badge}</span>` : ''}
+            ${sections.pricing_packages.badge ? `<span className="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold tracking-wider uppercase">${sections.pricing_packages.badge}</span>` : ''}
             <h2 className="text-2xl sm:text-3xl font-black text-white">${sections.pricing_packages.title}</h2>
             <p className="text-xs sm:text-sm text-slate-400">${sections.pricing_packages.subtitle}</p>
           </div>
