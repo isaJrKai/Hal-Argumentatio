@@ -31,7 +31,7 @@ const providerBackedSkillIds = [
   'pricing_margin_calculator',
   'review_booster',
   'seo_schema_generator',
-  'seo_analyzer',
+  'seo_analytics',
   'talent_arbitrage_bridge',
   'verified_lead_lists',
 ];
