@@ -14,7 +14,7 @@ for (const [tab, title] of workspaces) {
   test(`WCAG accessibility scan for the ${title} workspace`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/?review=1&tab=${tab}`);
-    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -29,7 +29,7 @@ test('200% zoom-equivalent reflow preserves keyboard access and page width', asy
   // 1280 CSS-pixel display; this is a reflow check, not an OS browser zoom command.
   await page.setViewportSize({ width: 640, height: 900 });
   await page.goto('/?review=1&tab=leads');
-  await expect(page.getByRole('heading', { name: 'Find' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Find', exact: true })).toBeVisible();
 
   await page.keyboard.press('Tab');
   const focusState = await page.evaluate(() => {
