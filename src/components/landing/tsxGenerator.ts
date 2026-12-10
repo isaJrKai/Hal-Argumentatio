@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiClient';
 import { LandingPageConfig } from './types';
 
 /**
@@ -36,7 +37,7 @@ export default function ${componentName}() {
 
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/public/landing-leads', {
+      const res = await apiFetch('/api/public/landing-leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
