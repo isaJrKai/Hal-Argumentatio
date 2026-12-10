@@ -113,6 +113,13 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
       [contractorId, leadId]
     );
     expect(pageRecords.rows).toHaveLength(0);
+
+    // The Find-to-Engage handoff selects the same prospect as a draft recipient.
+    // It must not invoke the dispatch endpoint or send a real message.
+    await page.getByRole('button', { name: 'Prepare outreach draft' }).click();
+    await expect(page.getByText('Recipient', { exact: true })).toBeVisible();
+    await expect(page.getByText(businessName, { exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record simulated dispatch' })).toBeVisible();
   } finally {
     if (contractorId) {
       await pool.query('DELETE FROM work_events WHERE contractor_id = $1', [contractorId]);
