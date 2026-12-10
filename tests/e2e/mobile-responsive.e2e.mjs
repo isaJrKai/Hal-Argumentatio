@@ -147,14 +147,15 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
 
     await expect(page.locator('.hal-mobile-workspace:visible').first()).toBeVisible();
     const bounds = await page.evaluate(() => {
-      const visible = Array.from(document.querySelectorAll<HTMLElement>('.hal-mobile-workspace'))
+      const visible = Array.from(document.querySelectorAll('.hal-mobile-workspace'))
         .find(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
       if (!visible) return null;
       const rect = visible.getBoundingClientRect();
       return { width: rect.width, height: rect.height };
     });
     expect(bounds, `${label} should have a visible workspace surface`).not.toBeNull();
-    expect(bounds!.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
+    if (!bounds) throw new Error(`${label} workspace surface was not measurable`);
+    expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
     await expectNoPageOverflow(page, width);
 
     if (label === 'HAL assistant') {
