@@ -84,7 +84,7 @@ const sectionContent = z.discriminatedUnion('type', [
 const sectionSchema = z.object({
   id: z.string().min(1),
   workspaceId: z.string().min(1),
-  state: z.literal('ready'),
+  state: z.enum(['ready', 'needs_input']),
   orderIndex: z.number().int().nonnegative(),
   content: sectionContent,
   boundProofAssetIds: z.array(z.string()).default([]),
