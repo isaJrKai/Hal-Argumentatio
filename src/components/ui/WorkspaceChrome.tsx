@@ -1,4 +1,4 @@
-import { Activity, Compass, Send, Sparkles, MoreHorizontal } from 'lucide-react';
+import { Activity, Compass, Send, Sparkles, Briefcase, MoreHorizontal } from 'lucide-react';
 import { getWorkspaceForTab, type NavigationGroup } from '../../app/navigation';
 
 export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
@@ -23,6 +23,7 @@ const MOBILE_DESTINATIONS = [
   { label: 'Find', tab: 'leads', icon: Compass },
   { label: 'Engage', tab: 'communications', icon: Send },
   { label: 'Build', tab: 'landing-studio', icon: Sparkles },
+  { label: 'Deliver', tab: 'delivery', icon: Briefcase },
 ];
 export function MobileBottomNavigation({ activeTab, onNavigate, onOpenMore }: {
   activeTab: string; onNavigate: (tab: string) => void; onOpenMore: () => void;

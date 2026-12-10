@@ -101,7 +101,7 @@ const UnifiedCommunicationsHub = lazy(() => import('./components/UnifiedCommunic
 
 import { useBusinessContext } from './context/BusinessContext';
 import { apiFetch } from './lib/apiClient';
-import { getInitialWorkspaceTab, getNavigationGroups, getWorkspaceTabFromUrl, syncWorkspaceTabToUrl } from './app/navigation';
+import { getInitialWorkspaceTab, getNavigationGroups, getPrimaryNavigationGroups, getWorkspaceTabFromUrl, syncWorkspaceTabToUrl } from './app/navigation';
 import { MobileBottomNavigation, WorkspaceHeader } from './components/ui/WorkspaceChrome';
 
 import { 
@@ -990,6 +990,7 @@ export default function App() {
   }
 
   const navigationGroups = getNavigationGroups(contractor?.role === 'admin');
+  const primaryNavigationGroups = getPrimaryNavigationGroups(contractor?.role === 'admin');
 
   const unreadNotificationsCount = notifications.filter(notification => !notification.read).length;
   const contractorFirstName = contractor?.name ? contractor.name.split(' ')[0] : 'Operator';
@@ -1114,7 +1115,7 @@ export default function App() {
 
                 {/* Scrollable category list with accessible 44px+ touch targets */}
                 <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-                  {navigationGroups.map((group) => (
+                  {primaryNavigationGroups.map((group) => (
                     <div key={group.group} className="space-y-1">
                       <div className="hal-nav-group-label px-3.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>
                       {group.items.map((item) => {
@@ -1200,7 +1201,7 @@ export default function App() {
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
             <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-              {navigationGroups.map((group) => (
+              {primaryNavigationGroups.map((group) => (
                 <div key={group.group} className="space-y-0.5">
                   <div className="hal-nav-group-label px-2.5 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>
                   {group.items.map((item) => {

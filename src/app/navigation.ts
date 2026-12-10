@@ -57,6 +57,26 @@ export function getNavigationGroups(isAdmin = false): NavigationGroup[] {
 export function getWorkspaceForTab(tab: string): NavigationGroup {
   return WORKSPACE_GROUPS.find(g => g.items.some(i => i.id === tab)) ?? WORKSPACE_GROUPS.find(g => g.id === 'operate')!;
 }
+const WORKSPACE_ENTRY_TABS: Record<string, string> = {
+  home: 'overview',
+  find: 'leads',
+  engage: 'communications',
+  build: 'landing-studio',
+  deliver: 'delivery',
+  operate: 'work-queue',
+};
+
+export function getPrimaryNavigationGroups(isAdmin = false): NavigationGroup[] {
+  return getNavigationGroups(isAdmin).map(group => {
+    const entryId = WORKSPACE_ENTRY_TABS[group.id] ?? group.items[0]?.id;
+    const entry = group.items.find(item => item.id === entryId) ?? group.items[0];
+    return {
+      ...group,
+      items: entry ? [{ ...entry, label: group.group }] : [],
+    };
+  });
+}
+
 export function getInitialWorkspaceTab(): string {
   if (typeof window === 'undefined') return 'overview';
   const tab = new URLSearchParams(window.location.search).get('tab');

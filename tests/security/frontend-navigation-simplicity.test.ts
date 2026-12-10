@@ -12,6 +12,17 @@ describe('HAL six-workspace navigation contract', () => {
     }
   });
 
+  it('keeps the global navigation to six entry points while retaining contextual destinations', () => {
+    expect(navigation).toContain('getPrimaryNavigationGroups');
+    expect(navigation).toContain("find: 'leads'");
+    expect(navigation).toContain("engage: 'communications'");
+    expect(navigation).toContain("build: 'landing-studio'");
+    expect(navigation).toContain("deliver: 'delivery'");
+    expect(navigation).toContain("operate: 'work-queue'");
+    expect(app).toContain('primaryNavigationGroups.map');
+    expect(app).toContain('<WorkspaceHeader activeTab={activeTab} groups={navigationGroups}');
+  });
+
   it('keeps existing operational destinations reachable', () => {
     for (const tab of ['overview', 'leads', 'board', 'map', 'communications', 'campaigns', 'landing-studio', 'form-builder', 'email-designer', 'delivery', 'work-queue', 'connectors', 'health', 'credentials']) {
       expect(navigation).toContain(`id: '${tab}'`);

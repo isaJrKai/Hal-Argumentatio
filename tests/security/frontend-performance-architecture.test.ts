@@ -32,7 +32,8 @@ describe('frontend loading and accessibility architecture', () => {
   it('keeps six workspaces and five primary mobile destinations', () => {
     for (const group of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Operate']) expect(navigation).toContain(`group: '${group}'`);
     expect(chrome).toContain('Primary mobile navigation');
-    for (const tab of ['overview', 'leads', 'communications', 'landing-studio']) expect(chrome).toContain(`tab: '${tab}'`);
+    expect(chrome).toContain("label: 'Deliver', tab: 'delivery'");
+    for (const tab of ['overview', 'leads', 'communications', 'landing-studio', 'delivery']) expect(chrome).toContain(`tab: '${tab}'`);
     expect(app).toContain('aria-current={active ?');
   });
 
