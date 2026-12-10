@@ -65,6 +65,7 @@ async function chooseMobileNavigation(page, label) {
     const section = shortcuts.getByRole('button', { name: label, exact: true });
     await section.scrollIntoViewIfNeeded();
     await section.click();
+    await expect(section).toHaveAttribute('aria-current', 'page');
   }
 }
 
@@ -144,8 +145,9 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
   for (const { label } of coreWorkspaces) {
     await chooseMobileNavigation(page, label);
 
-    const workspace = page.locator('.hal-mobile-workspace');
+    const workspace = page.locator('.hal-mobile-workspace').last();
     await expect(workspace).toBeVisible();
+    await expect.poll(async () => Boolean(await workspace.boundingBox()), { timeout: 10000 }).toBe(true);
     const bounds = await workspace.boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
