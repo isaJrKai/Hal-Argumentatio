@@ -82,8 +82,10 @@ jobs:
         env:
           HAL_UI_BASELINE_URL: https://halbiz-full-application.onrender.com
         run: |
-          bunx --bun playwright test --list
-          bunx --bun playwright test
+          test -x ./node_modules/.bin/playwright
+          ./node_modules/.bin/playwright test --list 2>&1 | tee /tmp/hal-playwright-test-list.txt
+          grep -Eq 'Total: [1-9][0-9]* tests? in [1-9][0-9]* files?' /tmp/hal-playwright-test-list.txt
+          ./node_modules/.bin/playwright test
       - name: Upload workspace visual regression evidence
         if: always()
         uses: actions/upload-artifact@v4
