@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { Lead } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -73,7 +74,7 @@ export default function BoardPanel({ leads, token, onRefresh }: BoardPanelProps)
   const handleDraftSelectedLeadWithHermes = async (lead: Lead) => {
     setIsDraftingWithHermes(true);
     try {
-      const res = await fetch('/api/hermes/execute', {
+      const res = await apiFetch('/api/hermes/execute', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -127,7 +128,7 @@ export default function BoardPanel({ leads, token, onRefresh }: BoardPanelProps)
   const moveLeadToStatus = async (leadId: string, nextStatus: CrmStage): Promise<boolean> => {
     const effectiveToken = token || localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
     try {
-      const res = await fetch(`/api/leads/${leadId}`, {
+      const res = await apiFetch(`/api/leads/${leadId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
