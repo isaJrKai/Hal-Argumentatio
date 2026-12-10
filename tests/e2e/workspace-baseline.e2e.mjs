@@ -14,8 +14,10 @@ test('captures the current live production baseline before the upgrade deploys',
   for (const [width, height] of viewports) {
     await page.setViewportSize({ width, height });
     await page.goto(`${baselineUrl}/`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await expect(page.locator('#root')).toBeVisible({ timeout: 45000 });
-    await page.waitForFunction(() => (document.querySelector('#root')?.children.length ?? 0) > 0, null, { timeout: 45000 });
+    // Render's free production service may be waking from idle on the first request.
+    // Allow the real app shell to hydrate without treating a cold start as a layout failure.
+    await expect(page.locator('#root')).toBeVisible({ timeout: 120000 });
+    await page.waitForFunction(() => (document.querySelector('#root')?.children.length ?? 0) > 0, null, { timeout: 120000 });
     const dimensions = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,

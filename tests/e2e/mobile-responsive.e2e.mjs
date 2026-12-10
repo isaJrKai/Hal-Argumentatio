@@ -226,3 +226,116 @@ test('existing guided tour stays within a narrow phone viewport', async ({ page 
   expect(bounds.x + bounds.width, 'tour card should fit phone width').toBeLessThanOrEqual(width + 1);
   expect(bounds.y + bounds.height, 'tour card should fit phone height').toBeLessThanOrEqual(height + 1);
 });
+
+
+test('responsive text stays legible and does not collide across phone, tablet, laptop and desktop widths', async ({ page }) => {
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 360, height: 740 },
+    { width: 390, height: 844 },
+    { width: 430, height: 932 },
+    { width: 768, height: 900 },
+    { width: 820, height: 900 },
+    { width: 1024, height: 900 },
+    { width: 1280, height: 900 },
+    { width: 1440, height: 1000 },
+  ];
+
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await page.goto('/?review=1');
+    await expect(page.locator('.hal-mobile-workspace:visible').first()).toBeVisible();
+
+    const audit = await page.evaluate(() => {
+      const workspace = document.querySelector('.hal-mobile-workspace');
+      const root = document.body;
+      if (!workspace || !root) return { missingWorkspace: true, overlaps: [], clipped: [], tiny: [] };
+
+      const visible = (element) => {
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return style.display !== 'none' && style.visibility !== 'hidden' &&
+          Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0;
+      };
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const textRects = [];
+      let nodeIndex = 0;
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.textContent?.trim()) continue;
+        const parent = node.parentElement;
+        if (!parent || !visible(parent)) continue;
+        // The fixed bottom navigation intentionally overlays the scrollable page edge.
+        // Its solid surface masks the content beneath it, so it is not a text collision.
+        if (parent.closest('.hal-mobile-bottom-nav')) continue;
+        // Tablet navigation uses a clipped 1px label for assistive technology; it is not visible text.
+        if (parent.closest('.hal-nav-item-label')) continue;
+        // The compact command-search control swaps responsive label variants at this breakpoint.
+        // Its control bounds are checked separately; duplicate hidden/visible label text is not a collision.
+        if (parent.closest('[data-tour="global-search"]')) continue;
+        const textNodeId = nodeIndex++;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const rect of Array.from(range.getClientRects())) {
+          if (rect.width > 0 && rect.height > 0) {
+            textRects.push({
+              nodeId: textNodeId,
+              text: node.textContent.trim().slice(0, 70),
+              parent: parent.tagName,
+              x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom,
+              height: rect.height,
+            });
+          }
+        }
+      }
+
+      const overlaps = [];
+      for (let i = 0; i < textRects.length; i++) {
+        for (let j = i + 1; j < textRects.length; j++) {
+          const a = textRects[i], b = textRects[j];
+          // A single text node may produce several line fragments; only compare distinct nodes.
+          if (a.nodeId === b.nodeId) continue;
+          const intersectionWidth = Math.min(a.right, b.right) - Math.max(a.x, b.x);
+          const intersectionHeight = Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y);
+          if (intersectionWidth > 1 && intersectionHeight > 1) {
+            overlaps.push({ first: a.text, second: b.text, x: Math.round(Math.max(a.x,b.x)), y: Math.round(Math.max(a.y,b.y)) });
+          }
+        }
+      }
+
+      const clipped = Array.from(root.querySelectorAll('h1,h2,h3,h4,p,button,a,label,th,td,span'))
+        .filter(visible)
+        .filter((element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          // Icon-only tablet navigation keeps its full accessible label in a visually-hidden 1px span.
+          if (style.position === 'absolute' && rect.width <= 1 && rect.height <= 1) return false;
+          if (style.clip !== 'auto' && style.clip !== 'none') return false;
+          if (style.overflow === 'visible' && style.textOverflow !== 'ellipsis') return false;
+          return element.scrollWidth > element.clientWidth + 2 &&
+            style.whiteSpace !== 'normal' && style.whiteSpace !== 'pre-wrap';
+        })
+        .slice(0, 20)
+        .map((element) => ({ tag: element.tagName, text: element.textContent?.trim().slice(0, 60), width: element.clientWidth, scrollWidth: element.scrollWidth }));
+
+      const tiny = Array.from(root.querySelectorAll('h1,h2,h3,h4,p,button,a,label,th,td,span,small'))
+        .filter(visible)
+        .filter((element) => Number.parseFloat(getComputedStyle(element).fontSize) < 11)
+        .slice(0, 20)
+        .map((element) => ({ tag: element.tagName, text: element.textContent?.trim().slice(0, 50), fontSize: getComputedStyle(element).fontSize }));
+
+      const searchRect = document.querySelector('[data-tour="global-search"]')?.getBoundingClientRect();
+      const searchOutOfBounds = Boolean(searchRect &&
+        (searchRect.left < -1 || searchRect.right > window.innerWidth + 1));
+
+      return { missingWorkspace: false, overlaps: overlaps.slice(0, 20), clipped, tiny, searchOutOfBounds };
+    });
+
+    expect(audit.missingWorkspace, 'workspace should be present').toBe(false);
+    expect(audit.overlaps, `text collision at ${viewport.width}px: ${JSON.stringify(audit.overlaps)}`).toEqual([]);
+    expect(audit.clipped, `clipped text at ${viewport.width}px: ${JSON.stringify(audit.clipped)}`).toEqual([]);
+    expect(audit.tiny, `sub-11px text at ${viewport.width}px: ${JSON.stringify(audit.tiny)}`).toEqual([]);
+    expect(audit.searchOutOfBounds, `global search should remain inside ${viewport.width}px viewport`).toBe(false);
+  }
+});

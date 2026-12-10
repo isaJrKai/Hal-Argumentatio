@@ -1012,3 +1012,242 @@ button:disabled {
 button:disabled svg {
   opacity: 0.72;
 }
+
+
+/* Responsive text integrity: prevent labels and copy from colliding at narrow widths. */
+.hal-mobile-workspace,
+.hal-mobile-workspace * {
+  min-width: 0;
+}
+
+.hal-mobile-workspace :is(h1,h2,h3,h4,h5,p,li,dt,dd,label,th,td,figcaption,legend) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+  line-height: 1.35;
+}
+
+.hal-mobile-workspace :is(button,a) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.3;
+}
+
+.hal-mobile-workspace :is(input,select,textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hal-mobile-workspace :is(.truncate,[class~="truncate"]) {
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.hal-workspace-header,
+.hal-workspace-heading,
+.hal-workspace-shortcuts {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .hal-workspace-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 10px 12px;
+  }
+
+  .hal-workspace-heading {
+    flex: 0 0 auto;
+  }
+
+  .hal-workspace-shortcuts {
+    width: 100%;
+    max-width: 100%;
+    flex: 0 1 auto;
+    padding-bottom: 2px;
+  }
+
+  .hal-workspace-shortcuts button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+
+  .hal-mobile-workspace :is(button,a) {
+    min-height: 44px;
+  }
+
+  .hal-mobile-workspace :is(h1,h2,h3,h4) {
+    line-height: 1.25;
+  }
+
+  .hal-mobile-workspace :is(.metric-value,.data-cell) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .hal-mobile-workspace :is(table) {
+    table-layout: auto;
+  }
+
+  .hal-mobile-workspace :is(pre,code) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hal-workspace-header {
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .hal-workspace-heading h1 {
+    font-size: clamp(16px, 2vw, 18px);
+  }
+
+  .hal-workspace-shortcuts {
+    flex: 1 1 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .hal-workspace-shortcuts button {
+    flex: 0 0 auto;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .hal-mobile-workspace :is(button,a) {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hal-workspace-header {
+    padding-inline: 16px;
+    gap: 12px;
+  }
+
+  .hal-workspace-shortcuts {
+    flex: 1 1 0;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .hal-mobile-bottom-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding-inline: 2px;
+  }
+
+  .hal-mobile-bottom-nav button {
+    padding-inline: 1px;
+    font-size: 11px;
+    min-width: 0;
+  }
+
+  .hal-mobile-bottom-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+
+/* Overview cards: keep forecast labels and values on separate, readable lines. */
+.hal-forecast-status-item {
+  align-items: flex-start;
+  min-width: 0;
+}
+.hal-forecast-status-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.hal-forecast-status-copy > span {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+/* Donut centre labels use a real vertical rhythm rather than compressed micro-type. */
+.hal-prospect-donut-readout {
+  gap: 4px;
+}
+.hal-prospect-donut-readout > span {
+  display: block;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+/* Dense data tables keep their columns and scroll inside their own frame on phones. */
+.hal-responsive-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.hal-responsive-table {
+  display: table;
+  width: 100%;
+  min-width: 560px;
+  max-width: none;
+  table-layout: auto;
+}
+.hal-responsive-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+@media (max-width: 767px) {
+  .hal-mobile-workspace .hal-responsive-table {
+    display: table !important;
+    width: 560px;
+    min-width: 560px;
+    max-width: none;
+  }
+}
+
+
+/* The 14px root made Tailwind text-xs resolve to 10.5px. Keep supporting copy readable. */
+.text-xs {
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
+
+
+/* Climate-zone values are long and must not compete horizontally with their labels. */
+.hal-seasonal-focus-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.hal-seasonal-focus-row > span {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.35;
+}

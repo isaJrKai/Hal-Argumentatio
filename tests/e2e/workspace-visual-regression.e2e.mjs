@@ -34,11 +34,11 @@ test('captures the shell and checks overflow across the roadmap viewport matrix'
   }
 });
 
-test('captures each workspace at phone and desktop widths and verifies URL history', async ({ page }) => {
+test('captures each workspace at phone, tablet and desktop widths and verifies URL history', async ({ page }) => {
   fs.mkdirSync('audit/ui/AFTER_SCREENSHOTS', { recursive: true });
   for (const [tab, title] of workspaces) {
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: width < 768 ? 844 : 800 });
+    for (const width of [390, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: width < 768 ? 844 : width < 1024 ? 1024 : 900 });
       await page.goto(`/?review=1&tab=${tab}`);
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
       const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
