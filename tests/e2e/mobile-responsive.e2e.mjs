@@ -247,8 +247,9 @@ test('responsive text stays legible and does not collide across phone, tablet, l
     await expect(page.locator('.hal-mobile-workspace:visible').first()).toBeVisible();
 
     const audit = await page.evaluate(() => {
-      const root = document.querySelector('.hal-mobile-workspace');
-      if (!root) return { missingWorkspace: true, overlaps: [], clipped: [], tiny: [] };
+      const workspace = document.querySelector('.hal-mobile-workspace');
+      const root = document.body;
+      if (!workspace || !root) return { missingWorkspace: true, overlaps: [], clipped: [], tiny: [] };
 
       const visible = (element) => {
         const style = getComputedStyle(element);
