@@ -119,7 +119,7 @@ export const OperatingCommandRibbon: React.FC<OperatingCommandRibbonProps> = ({
           {/* Active Local Climate & Regulatory Badge */}
           <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-text-secondary bg-bg-base/70 border border-border-dim/60 px-2.5 py-1 rounded-lg">
             <span className="text-amber-400">⚡</span>
-            <span className="truncate max-w-[210px] text-[10.5px]">
+            <span className="truncate max-w-[150px] lg:max-w-[210px] text-xs leading-snug">
               {regionalProfile.currentSeasonalFocus}
             </span>
           </div>
