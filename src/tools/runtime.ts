@@ -47,31 +47,38 @@ class ToolTimeoutError extends Error {
 const activeRuns = new Map<string, number>();
 const queues = new Map<string, Array<() => void>>();
 
-function acquireConcurrencySlot(toolId: string, limit: number): Promise<() => void> {
-  return new Promise((resolve) => {
-    const active = activeRuns.get(toolId) ?? 0;
-    if (active < limit) {
-      activeRuns.set(toolId, active + 1);
-      resolve(() => releaseConcurrencySlot(toolId));
+function acquireConcurrencySlot(
+  workspaceToolKey: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<() => void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new ToolTimeoutError());
       return;
     }
-    const queue = queues.get(toolId) ?? [];
-    queue.push(() => {
-      activeRuns.set(toolId, (activeRuns.get(toolId) ?? 0) + 1);
-      resolve(() => releaseConcurrencySlot(toolId));
-    });
-    queues.set(toolId, queue);
+    const active = activeRuns.get(workspaceToolKey) ?? 0;
+    if (active < limit) {
+      activeRuns.set(workspaceToolKey, active + 1);
+      resolve(() => releaseConcurrencySlot(workspaceToolKey));
+      return;
+    }
+    const queue = queues.get(workspaceToolKey) ?? [];
+    const start = () => {
+      signal.removeEventListener('abort', abort);
+      activeRuns.set(workspaceToolKey, (activeRuns.get(workspaceToolKey) ?? 0) + 1);
+      resolve(() => releaseConcurrencySlot(workspaceToolKey));
+    };
+    const abort = () => {
+      const position = queue.indexOf(start);
+      if (position >= 0) queue.splice(position, 1);
+      signal.removeEventListener('abort', abort);
+      reject(new ToolTimeoutError());
+    };
+    queue.push(start);
+    queues.set(workspaceToolKey, queue);
+    signal.addEventListener('abort', abort, { once: true });
   });
-}
-
-function releaseConcurrencySlot(toolId: string): void {
-  const active = activeRuns.get(toolId) ?? 0;
-  if (active > 1) activeRuns.set(toolId, active - 1);
-  else activeRuns.delete(toolId);
-  const queue = queues.get(toolId);
-  const next = queue?.shift();
-  if (next) next();
-  if (queue && queue.length === 0) queues.delete(toolId);
 }
 
 function canonicalJson(value: unknown): string {
@@ -175,6 +182,7 @@ async function finish(
     evidence?: EvidenceRecord[];
     costUnits?: number;
     error?: unknown;
+    providerStatuses?: Record<string, string>;
   } = {},
 ): Promise<void> {
   const finishedAt = now();
@@ -345,13 +353,16 @@ export async function runTool<I, O>(
     return result;
   }
 
-  const release = await acquireConcurrencySlot(tool.id, tool.limits.maxConcurrency);
   const controller = new AbortController();
   const signal = dependencies.signal
     ? AbortSignal.any([controller.signal, dependencies.signal])
     : controller.signal;
   const timer = setTimeout(() => controller.abort(new ToolTimeoutError()), tool.limits.timeoutMs);
+  const workspaceToolKey = `${identity.workspaceId}:${tool.id}`;
+  let release = () => undefined;
   const evidence: EvidenceRecord[] = [];
+  let costUnits = 0;
+
   const recordEvidence = async (record: EvidenceRecord, rawBody: string) => {
     if (record.workspaceId !== identity.workspaceId || record.toolRunId !== toolRunId) {
       throw new Error('Evidence workspace/run identity does not match the authenticated runtime context.');
@@ -382,9 +393,9 @@ export async function runTool<I, O>(
     recordEvidence,
   };
 
-  let costUnits = 0;
-  await dependencies.store.startRun(baseRecord);
   try {
+    release = await acquireConcurrencySlot(workspaceToolKey, tool.limits.maxConcurrency, signal);
+    await dependencies.store.startRun(baseRecord);
     let result: ToolResult<O> | null = null;
     let attempt = 0;
     while (attempt < Math.max(1, tool.limits.maxAttempts)) {
@@ -459,20 +470,20 @@ export async function runTool<I, O>(
     await finish(dependencies, baseRecord, timedOut ? 'timeout' : 'failed', now, started, {
       evidence,
       costUnits,
+      providerStatuses: Object.fromEntries(evidence.map((item) => [item.source, String(item.responseStatus ?? 'unknown')])),
       error,
       output: failed,
-    });
-    await dependencies.emit?.('tool.run_failed', {
-      workspaceId: identity.workspaceId,
-      toolId: tool.id,
-      toolRunId,
-      status: failed.status,
     });
     return failed;
   } finally {
     clearTimeout(timer);
     release();
-    await dependencies.budget.settle(identity.workspaceId, tool.id, costUnits);
+    await dependencies.budget.settle(identity.workspaceId, tool.id, costUnits).catch((error) => {
+      dependencies.logger.error('Failed to settle tool budget reservation.', {
+        workspaceId: identity.workspaceId, toolId: tool.id,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+    });
   }
 }
 
