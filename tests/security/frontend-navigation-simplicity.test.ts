@@ -30,8 +30,8 @@ describe('HAL six-workspace navigation contract', () => {
     }
   });
 
-  it('exposes five mobile destinations', () => {
-    for (const label of ['Home', 'Find', 'Engage', 'Build', 'More']) expect(chrome).toContain(`label: '${label}'`);
+  it('exposes five primary mobile destinations and the workspace drawer', () => {
+    for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'More']) expect(chrome).toContain(`label: '${label}'`);
     expect(app).toContain('<MobileBottomNavigation');
   });
 
