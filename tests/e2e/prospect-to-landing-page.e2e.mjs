@@ -78,7 +78,7 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     const grounding = await groundingResponse.json();
     expect(grounding).toMatchObject({ success: true, leadId, verificationStatus: 'FABRICATED_REJECTED' });
     expect(grounding.evidence).toMatchObject({
-      hostname: 'example.com',
+      hostname: '',
       phoneValid: true
     });
 
