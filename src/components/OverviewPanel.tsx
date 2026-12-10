@@ -1214,7 +1214,7 @@ export default function OverviewPanel({
               </button>
             </div>
             
-            <div className="hal-responsive-table-wrap overflow-x-auto">
+            <div className="hal-responsive-table-wrap overflow-x-auto" role="region" aria-label="Recent business activity" tabIndex={0}>
               <table className="hal-responsive-table w-full border-collapse text-left">
                 <thead>
                   <tr className={`border-b pb-2 ${borderCol}`}>
