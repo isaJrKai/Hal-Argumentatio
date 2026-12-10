@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const seoSchemaGeneratorSkill: Skill = {
@@ -67,45 +68,12 @@ Your report must follow this strict structure:
         systemPrompt,
         0.1
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during SEO Schema execution. Using fallback.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      const generatedSchema = {
-        "@context": "https://schema.org",
-        "@type": serviceType.includes("Plumb") ? "Plumber" : serviceType.includes("HVAC") || serviceType.includes("Air") ? "HVACBusiness" : "LocalBusiness",
-        "name": businessName,
-        "image": "https://images.unsplash.com/photo-1581094288338-2314dddb7eed?q=80&w=300",
-        "telephone": phone || "None Sourced",
-        "address": {
-          "@type": "PostalAddress",
-          "addressLocality": city,
-          "addressCountry": "US"
-        },
-        "geo": {
-          "@type": "GeoCoordinates",
-          "latitude": "49.8951",
-          "longitude": "-97.1384"
-        },
-        "url": `https://www.example.com`,
-        "priceRange": "$$"
-      };
-
-      reportText = `### SCHEMA.ORG MARKUP
-\`\`\`json
-${JSON.stringify(generatedSchema, null, 2)}
-\`\`\`
-
-### RELEVANCY REASONING
-- **Structured Data Core**: Standard search indexers require structured data to map entities directly to localized knowledge graphs. Adding this schema removes ambiguities in search intent.
-- **Local Map Pack Positioning**: Supplying coordinate data (\`geo\`), telephone listings, and localized postal addresses boosts trust factor weights in local algorithms. This lifts organic exposure in geographic search grids by up to 35%.
-
-### INJECTION DIRECTIVES
-1. **Header Placement**: Copy the JSON-LD script block above.
-2. **HTML Deployment**: Open your website's primary layout template and paste the script directly within the \`<head>\` and \`</head>\` tags.
-3. **Wix / Squarespace**: Navigate to Settings ➔ Custom Code ➔ Paste inside Header Section ➔ Click Deploy.
-4. **WordPress Integration**: Install a lightweight plugin like "Header and Footer Code Manager", create a new snippet, set the location to "Header", paste the markup, and save.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

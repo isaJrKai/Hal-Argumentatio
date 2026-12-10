@@ -107,8 +107,8 @@ describe('upstream prospect import and landing-page artifact persistence', () =>
       businessName: 'Fixture Prospect Services',
       city: 'Kampala',
       serviceType: 'general services',
-      sourceType: 'test_fixture',
-      isSynthetic: true,
+      sourceType: 'manual',
+      isSynthetic: false,
       websiteUrl: 'https://example.test',
       verificationStatus: 'UNVERIFIED_STAGING',
       dnsVerified: false

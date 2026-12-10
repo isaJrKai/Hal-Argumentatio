@@ -18,7 +18,7 @@ describe('PostgreSQL-authoritative read failure behavior', () => {
     routeBetween("app.get('/api/campaigns'", "app.get('/api/campaigns/:id/performance'"),
     routeBetween("app.get('/api/recommendations'", "app.post('/api/recommendations/:id/approve'"),
     routeBetween("app.get('/api/forecasts'", "app.get('/api/learning-insights'"),
-    routeBetween("app.get('/api/learning-insights'", "// ─── SKILL SYSTEM ENDPOINTS"),
+    routeBetween("app.get('/api/learning-insights'", "registerToolRoutes(app, authenticate);"),
     routeBetween("app.get('/api/scheduler/jobs'", "app.post('/api/scheduler'")
   ];
 

@@ -15,7 +15,7 @@ export interface Lead {
   predictedLtvUsd: number | null;
   notes?: string;
   isSynthetic?: boolean;
-  sourceType?: 'live_harvest' | 'ai_discovery_unverified' | 'synthetic_fallback' | 'manual' | 'google_ads' | 'spreadsheet_import' | 'openstreetmap_poi' | 'unknown';
+  sourceType?: 'live_harvest' | 'google_places' | 'ai_discovery_unverified' | 'synthetic_fallback' | 'manual' | 'google_ads' | 'spreadsheet_import' | 'openstreetmap_poi' | 'unknown';
   verificationStatus?: 'VERIFIED' | 'UNVERIFIED_STAGING' | 'FABRICATED_REJECTED';
   dnsVerified?: boolean;
   groundingEvidence?: {

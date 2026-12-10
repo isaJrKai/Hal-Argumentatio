@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const talentArbitrageBridgeSkill: Skill = {
@@ -82,39 +83,12 @@ Format your output in beautifully clean, highly professional, hierarchical Markd
         systemPrompt,
         0.25
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during Talent Arbitrage scoping. Using fallback.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      // Elegant, comprehensive fallback report aligning with the user's explicit model instructions
-      reportText = `### 1. STRATEGIC NARROW SERVICE SELECTION: ${serviceCategory.toUpperCase()}
-Choosing a narrow niche is mathematically superior to offering general virtual assistance. By focusing specifically on **${serviceCategory}**, you eliminate onboarding friction and establish a clear, output-oriented value proposition.
-- **Why this works**: Small business owners in **${targetOverseasMarket}** do not want to manage "generalists." They want specialized, repeatable tasks executed flawlessly without high training overheads.
-- **Core Deliverables**: Clear, structured daily/weekly outcomes (e.g., matching daily transactions, clean formatting, rapid task turnaround).
-- **Target Audience Positioning**: Position as the dedicated "**${serviceCategory}** department for growing local businesses."
-
-### 2. QUALITY CONTROL & TALENT VETTING PROTOCOL (${talentLocation.toUpperCase()})
-To command premium pricing, your vetting protocol must reject 95% of candidates, leaving only elite talent.
-- **Stage 1 (English Fluency & Direct Communications Check)**: A short, 10-minute video submission demonstrating active listening, professional tone, and clear written English response.
-- **Stage 2 (Real-World Test Task)**: A timed, simulated **${serviceCategory}** assignment. If they are bookkeeping candidates, they must balance a sample ledger with deliberately injected errors.
-- **Stage 3 (Micro-Trial Period)**: A supervised 10-hour test run on internally managed tasks prior to ever placing the talent with an external client.
-
-### 3. THE "MANAGED SERVICE" TRUST BRIDGE
-The product being sold is trust and active quality control, not cheap labor.
-- **Market Pain Point**: Buyers in **${targetOverseasMarket}** already know offshore labor is cheaper. What prevents them from hiring directly is the fear of bad fits, missed deadlines, or communication black holes.
-- **Your Solution**: You are the local, accountable partner. You handle candidate backup, daily performance logs, and contract administration. If the worker is sick, a backup worker is deployed immediately under your supervision.
-
-### 4. UNIT ECONOMICS & FAIR ARBITRAGE SPREAD
-Maintain strict economic guardrails. Arbitrage must be fair, paying talent sustainable rates relative to local living standards in **${talentLocation}** while capturing a robust agency margin.
-- **Base Talent Wage**: Pay a premium, highly competitive local wage to attract and retain the top 5% of local talent.
-- **Markup Model**: Applying your targeted **${pricingMarkupPercent}% markup**, the spread should yield a highly profitable, scalable recurring revenue stream for your bridge operations.
-- **Value Proposition**: The client gets a top-tier specialist for a fraction of local domestic costs, while the talent receives stable, life-changing income.
-
-### 5. MITIGATING RISK: THE "${riskMitigationOffer.toUpperCase()}" HOOK
-A brand new client has no reason to trust you yet. Overcome this friction by completely removing the downside.
-- **Conversion Strategy**: Pitch "**${riskMitigationOffer}**" with zero setup fees or long-term commitments.
-- **Execution**: Run this trial task using your absolute best, most highly-vetted talent. Once the client experiences seamless, high-quality execution for their pilot, transition them to a monthly managed retainer.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

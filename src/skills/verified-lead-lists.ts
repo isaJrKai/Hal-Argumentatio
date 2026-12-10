@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const verifiedLeadListsSkill: Skill = {
@@ -82,33 +83,12 @@ Format your output in beautifully clean, highly professional, hierarchical Markd
         systemPrompt,
         0.2
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during Lead List scoping. Using fallback.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### 1. RIGOROUS VERIFICATION WORKFLOW (NON-NEGOTIABLE)
-A single bounce or guessed contact pattern damages trust permanently. Our list compilation protocol establishes strict verification rules:
-- **Direct Domain Sourcing**: Confirm emails against the actual live business domains found on **${verificationSources}**.
-- **Source Logging**: Every single record must store a verified source link (e.g., Google Maps link, BBB directory profile, or company contact page URL).
-- **Temporal Integrity**: Every record is tagged with the precise date of verification (e.g., "Verified July 2026").
-- **Unverified Handling**: If a contact cannot be programmatically or manually verified but the business is high-value, it must be labeled explicitly as "Unverified Contact Form Only" rather than guessed.
-
-### 2. DEEP ENRICHMENT & VALUE MULTIPLIERS
-Standard scraping yields low-value sheets. The premium value is in our enriched signals: **${enrichmentSignals}**.
-- **Ad Spend Signal**: Identifies if the business is actively running Google Ads (budget signal).
-- **Reputation Profile**: Reviews count and average score to gauge their market dominance or digital marketing neglect.
-- **Site Performance**: Speed score to identify candidates needing technical SEO support.
-
-### 3. TERRITORY MULTI-TIER LEAD SCORING FOR ${geography.toUpperCase()}
-We separate the list into actionable, value-based tiers:
-- **Tier A (High-Budget, High-Value)**: Established businesses with >25 Google reviews, active website, running paid ads, and dedicated marketing contacts.
-- **Tier B (Mid-Market Opportunities)**: Functional websites, 5-25 reviews, not running ads, obvious website speed or schema gaps.
-- **Tier C (Offline-First / Neglected Profiles)**: Low or zero reviews, no website or placeholder only, no active marketing.
-
-### 4. COMPLIANCE & REVENUE STRATEGY (${pricingStrategy.toUpperCase()})
-- **Regulatory Framework**: Align list compiling strictly with CAN-SPAM, CASL (since New Brunswick is Canada), and GDPR. Only publicly available commercial business contact vectors are cataloged.
-- **Pricing Strategy**: Packaged as requested: **${pricingStrategy}**. High-margin data product sold directly to outreach agencies, web developers, and marketing freelancers.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

@@ -1,8 +1,11 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from './schema.ts';
+import * as baseSchema from './schema.ts';
+import * as toolSchema from './toolSchema.ts';
 import { resolveValidSqlHost } from './postgres.ts';
 import { normalizePostgresConnectionString } from './connectionString';
+
+const schema = { ...baseSchema, ...toolSchema };
 
 // Add global connection pool caching to persist across hot-reloads
 declare global {

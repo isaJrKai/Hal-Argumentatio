@@ -44,17 +44,20 @@ import {
   generateLearningFromOutcome, 
   generateForecastNarrative,
   callGemini,
-  harvestRealBusinesses,
   askHalBot,
   draftOutreachMessage
 } from './src/lib/gemini';
-import { searchTerritoryBusinesses } from './src/services/territorySearch';
+
 import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
-import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
+import { registerToolRoutes } from './src/tools/httpRoutes';
+import { executeRegisteredTool } from './src/tools/executionService';
+import { presentTerritorySearch } from './src/tools/territorySearch';
+import type { TerritorySearchToolOutput } from './src/tools/territorySearch';
+import { toolRuns, toolEvidence } from './src/db/toolSchema';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from './src/services/mcp/types';
@@ -3757,68 +3760,225 @@ app.post('/api/leads/:id/events', authenticate, async (req, res) => {
 
 // ─── PHASE 2 HARVEST & REPLACE ROUTES ────────────────────────────────────────
 
-app.post('/api/leads/harvest', authenticate, async (req, res) => {
-  const { city, niche, activeAi, limit } = req.body;
-  if (!city || !niche) {
-    return res.status(400).json({ error: 'city and niche are required parameters' });
+async function runTerritorySearchForRequest(
+  req: express.Request,
+  res: express.Response,
+  city: string,
+  niche: string,
+  limit: number,
+) {
+  const workspaceId = (req as any).contractorId as string | undefined;
+  if (!workspaceId) {
+    res.status(401).json({ success: false, error: 'Authenticated workspace is missing.' });
+    return null;
   }
-
-  try {
-    const harvestLimit = Math.min(Math.max(Number(limit) || 10, 1), 50);
-    const harvested = await harvestRealBusinesses(city, niche, activeAi, harvestLimit);
-    res.json(harvested);
-  } catch (err: any) {
-    console.error('Failed to harvest real business data:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-
-// Unified map + AI territory discovery. Results are read-only candidates until
-// explicitly imported through the existing tenant-scoped CRM ingestion flow.
-app.post('/api/maps/territory-search', authenticate, async (req, res) => {
-  const { city, niche, limit, activeAi } = req.body || {};
-  if (typeof city !== 'string' || typeof niche !== 'string' || !city.trim() || !niche.trim()) {
-    return res.status(400).json({ success: false, error: 'city and niche are required.' });
-  }
-  try {
-    const result = await searchTerritoryBusinesses({
-      city: city.trim(),
-      niche: niche.trim(),
-      limit,
-      preferredAI: activeAi
+  const run = await executeRegisteredTool({
+    toolId: 'territory_search',
+    input: { city, niche, limit },
+    identity: {
+      workspaceId,
+      actor: { type: 'human', id: workspaceId, permissions: [] },
+      correlationId: req.get('X-Correlation-Id')?.trim() || crypto.randomUUID(),
+      idempotencyKey: req.get('Idempotency-Key')?.trim() || crypto.randomUUID(),
+    },
+  });
+  if (run.status !== 'ok') {
+    const status = run.status === 'invalid_input' ? 400
+      : run.status === 'denied' ? 403
+      : run.status === 'budget_exceeded' ? 429
+      : run.status === 'timeout' ? 504
+      : 502;
+    res.status(status).json({
+      success: false,
+      error: 'reason' in run ? run.reason : 'Territory search did not complete.',
+      status: run.status,
+      provider: 'provider' in run ? run.provider : 'HAL tool runtime',
     });
-    return res.json({ success: true, ...result });
-  } catch (error: any) {
-    console.error('[Territory Search] Failed:', error);
-    return res.status(502).json({ success: false, error: error?.message || 'Territory search failed.' });
+    return null;
+  }
+  const presented = presentTerritorySearch(run.output as TerritorySearchToolOutput);
+  return { ...presented, toolRunId: run.runId };
+}
+
+// Prospect discovery uses the same evidence-governed Google Places tool.
+app.post('/api/leads/harvest', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json(result.results.map((candidate) => ({ ...candidate, toolRunId: result.toolRunId })));
+  } catch (error) {
+    console.error('[Lead Harvest] Governed territory search failed:', error);
+    return res.status(503).json({ error: 'Territory search is temporarily unavailable.' });
   }
 });
 
-// Clean Additive Ingestion Endpoint: Appends discovered leads to pipeline without destructive purging
+// The map displays staged candidates from the same governed search.
+app.post('/api/maps/territory-search', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ success: false, error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('[Territory Search] Governed search failed:', error);
+    return res.status(503).json({ success: false, error: 'Territory search is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/leads/ingest', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { leads: newLeads } = req.body || {};
-
+  if (!contractorId) return res.status(401).json({ error: 'Authenticated workspace is missing.' });
   if (!Array.isArray(newLeads) || newLeads.length === 0 || newLeads.length > 100) {
-    return res.status(400).json({ error: 'Provide between 1 and 100 harvested leads per import.' });
+    return res.status(400).json({ error: 'Provide between 1 and 100 candidates per import.' });
   }
 
   try {
     const existingRows = await pgDb.select({
       businessName: leads.businessName,
       city: leads.city,
-      niche: leads.niche
+      niche: leads.niche,
     }).from(leads).where(eq(leads.contractorId, contractorId));
-    const normalize = (value: any) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const seen = new Set(existingRows.map(row => [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')));
-    const accepted = [];
+    const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const seen = new Set(existingRows.map((row) =>
+      [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')
+    ));
+    const verifiedRuns = new Map<string, { output: any; evidenceIds: string[] }>();
+    const accepted: any[] = [];
     let skippedCount = 0;
 
-    for (const item of newLeads) {
-      if (!item || typeof item.businessName !== 'string' || !item.businessName.trim() ||
-          typeof item.city !== 'string' || !item.city.trim() ||
-          typeof item.serviceType !== 'string' || !item.serviceType.trim()) {
+    for (const incoming of newLeads) {
+      if (!incoming || typeof incoming !== 'object') {
+        skippedCount++;
+        continue;
+      }
+
+      let item: any;
+      if (incoming.sourceType === 'google_places') {
+        const toolRunId = typeof incoming.toolRunId === 'string' ? incoming.toolRunId : '';
+        const placeId = typeof incoming.placeId === 'string' ? incoming.placeId : '';
+        if (!toolRunId || !placeId) {
+          return res.status(403).json({ error: 'Google Places imports require the original toolRunId and placeId.' });
+        }
+
+        let storedRun = verifiedRuns.get(toolRunId);
+        if (!storedRun) {
+          const [run] = await pgDb.select({
+            outputJson: toolRuns.outputJson,
+            evidenceIds: toolRuns.evidenceIds,
+          }).from(toolRuns).where(and(
+            eq(toolRuns.id, toolRunId),
+            eq(toolRuns.workspaceId, contractorId),
+            eq(toolRuns.toolId, 'territory_search'),
+            eq(toolRuns.status, 'succeeded'),
+          )).limit(1);
+          if (!run) {
+            return res.status(403).json({ error: 'Territory search run was not found in this workspace.' });
+          }
+          const output = typeof run.outputJson === 'string' ? JSON.parse(run.outputJson) : run.outputJson;
+          storedRun = { output, evidenceIds: run.evidenceIds ?? [] };
+          verifiedRuns.set(toolRunId, storedRun);
+        }
+
+        const storedOutput = storedRun.output as { results?: Array<Record<string, unknown>> } | null;
+        const candidate = storedOutput?.results?.find((entry) => {
+          const placeClaim = entry.placeId as { value?: unknown } | undefined;
+          return placeClaim?.value === placeId;
+        });
+        if (!candidate) {
+          return res.status(403).json({ error: 'This Place ID is not part of the stored territory search result.' });
+        }
+
+        const claimValue = (key: string): unknown => {
+          const claim = candidate[key];
+          return claim && typeof claim === 'object' && 'value' in claim
+            ? (claim as { value: unknown }).value
+            : null;
+        };
+        const evidenceClaim = candidate.businessName as { evidenceIds?: unknown } | undefined;
+        const evidenceIds = Array.isArray(evidenceClaim?.evidenceIds)
+          ? evidenceClaim.evidenceIds.filter((value): value is string => typeof value === 'string')
+          : [];
+        if (
+          evidenceIds.length === 0 ||
+          evidenceIds.some((evidenceId) => !storedRun!.evidenceIds.includes(evidenceId))
+        ) {
+          return res.status(403).json({ error: 'The candidate is not backed by the recorded tool-run evidence.' });
+        }
+        const savedEvidence = await pgDb.select({ id: toolEvidence.id }).from(toolEvidence).where(and(
+          eq(toolEvidence.workspaceId, contractorId),
+          inArray(toolEvidence.id, evidenceIds),
+        ));
+        if (savedEvidence.length !== new Set(evidenceIds).size) {
+          return res.status(403).json({ error: 'One or more provider evidence records are missing from this workspace.' });
+        }
+
+        const businessName = claimValue('businessName');
+        const city = claimValue('city');
+        const serviceType = claimValue('serviceType');
+        if (typeof businessName !== 'string' || typeof city !== 'string' || typeof serviceType !== 'string') {
+          return res.status(403).json({ error: 'The stored provider candidate is incomplete.' });
+        }
+        item = {
+          businessName,
+          city,
+          serviceType,
+          address: claimValue('address'),
+          websiteUrl: claimValue('websiteUrl'),
+          phone: claimValue('phone'),
+          latitude: claimValue('latitude'),
+          longitude: claimValue('longitude'),
+          locationSource: claimValue('locationSource'),
+          googleRating: claimValue('googleRating'),
+          reviewCount: claimValue('reviewCount'),
+          googleMapsUrl: claimValue('googleMapsUrl'),
+          placeId,
+          toolRunId,
+          sourceType: 'google_places',
+          verificationStatus: 'UNVERIFIED_STAGING',
+          isSynthetic: false,
+          notes: 'Google Places listing. Human verification is required before outreach.',
+          groundingEvidence: candidate.groundingEvidence && typeof candidate.groundingEvidence === 'object'
+            ? candidate.groundingEvidence
+            : { source: 'Google Places Text Search', evidenceIds },
+        };
+      } else {
+        const sourceType = typeof incoming.sourceType === 'string' ? incoming.sourceType : 'unknown';
+        if (incoming.isSynthetic === true || sourceType === 'synthetic_fallback') {
+          return res.status(403).json({ error: 'Synthetic or fallback-generated leads cannot be imported.' });
+        }
+        const allowedSource = ['openstreetmap_poi', 'manual', 'spreadsheet_import', 'google_ads'].includes(sourceType);
+        item = {
+          ...incoming,
+          sourceType: allowedSource ? sourceType : 'unknown',
+          verificationStatus: 'UNVERIFIED_STAGING',
+          isSynthetic: false,
+          googleRating: null,
+          reviewCount: null,
+          reviewScore: null,
+          latitude: null,
+          longitude: null,
+        };
+      }
+
+      if (
+        typeof item.businessName !== 'string' || !item.businessName.trim() ||
+        typeof item.city !== 'string' || !item.city.trim() ||
+        typeof item.serviceType !== 'string' || !item.serviceType.trim()
+      ) {
         skippedCount++;
         continue;
       }
@@ -3832,58 +3992,68 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
     }
 
     if (!accepted.length) {
-      return res.json({ success: true, count: 0, queuedTasks: 0, skippedCount, leads: [], message: 'No new unique prospects were found; existing leads were left unchanged.' });
+      return res.json({
+        success: true, count: 0, queuedTasks: 0, skippedCount, leads: [],
+        message: 'No new unique prospects were found; existing leads were left unchanged.',
+      });
     }
 
     const now = new Date();
     const committed = await pgDb.transaction(async tx => {
       const addedItems: any[] = [];
-
       for (const item of accepted) {
         const id = crypto.randomUUID();
-        const rawEmail = item.email ? String(item.email) : null;
+        const rawEmail = item.sourceType === 'google_places' ? null : (item.email ? String(item.email) : null);
         const rawPhone = item.phone ? String(item.phone) : null;
         const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
         const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
-        const verificationStatus = item.verificationStatus || 'UNVERIFIED_STAGING';
-        const dnsVerified = item.dnsVerified !== undefined ? Boolean(item.dnsVerified) : false;
-        const notes = item.notes || `Harvested business profile. Niche: ${item.serviceType}.`;
+        const verificationStatus = 'UNVERIFIED_STAGING';
+        const dnsVerified = false;
+        const notes = item.notes || 'Imported discovery candidate. Human verification is required before outreach.';
+        const isPlaces = item.sourceType === 'google_places';
 
         const [addedLead] = await tx.insert(leads).values({
           id,
           contractorId,
           businessName: item.businessName.trim(),
-          ownerName: item.ownerName || 'Unknown Owner',
-          email: rawEmail ? '[ENCRYPTED]' : '',
-          phone: rawPhone ? '[ENCRYPTED]' : '',
+          ownerName: null,
+          email: rawEmail ? '[ENCRYPTED]' : null,
+          phone: rawPhone ? '[ENCRYPTED]' : null,
           emailEncrypted,
           phoneEncrypted,
-          isSynthetic: Boolean(item.isSynthetic),
+          isSynthetic: false,
           sourceType: item.sourceType || 'unknown',
           city: item.city.trim(),
           niche: item.serviceType.trim(),
-          source: 'harvested_intelligence',
+          source: isPlaces ? 'google_places_territory_search' : 'manual_import',
           status: 'new',
           urgencyScore: null,
           predictedLtv: null,
           notes,
-          websiteUrl: item.websiteUrl || null,
+          websiteUrl: isPlaces ? (item.websiteUrl || null) : null,
           performanceScore: null,
           sslStatus: null,
-          reviewCount: null,
-          googleRating: null,
+          reviewCount: isPlaces ? (item.reviewCount ?? null) : null,
+          googleRating: isPlaces ? (item.googleRating ?? null) : null,
+          reviewScore: isPlaces ? (item.googleRating ?? null) : null,
           seoScore: null,
           sentimentScore: null,
           verificationStatus,
           dnsVerified,
           groundingEvidence: {
             ...(item.groundingEvidence && typeof item.groundingEvidence === 'object' ? item.groundingEvidence : {}),
-            ...(typeof item.address === 'string' && item.address.trim()
-              ? { businessAddress: item.address.trim() }
-              : {})
+            ...(typeof item.address === 'string' && item.address.trim() ? { businessAddress: item.address.trim() } : {}),
+            ...(isPlaces ? {
+              latitude: item.latitude ?? null,
+              longitude: item.longitude ?? null,
+              locationSource: item.locationSource ?? null,
+              googleMapsUrl: item.googleMapsUrl ?? null,
+              placeId: item.placeId,
+              googlePlacesRunId: item.toolRunId,
+            } : {}),
           },
           createdAt: now,
-          updatedAt: now
+          updatedAt: now,
         }).returning();
 
         await tx.insert(leadEvents).values({
@@ -3891,7 +4061,9 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           leadId: addedLead.id,
           eventType: 'LeadCreated',
           newStage: 'new',
-          notes: 'Imported from the live territory harvester. Verification remains a separate step.'
+          notes: isPlaces
+            ? 'Imported from a recorded Google Places search. Verification remains a separate step.'
+            : 'Imported candidate. Verification remains a separate step.',
         });
 
         const taskId = 'task_' + crypto.randomUUID();
@@ -3901,17 +4073,17 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           contractorId,
           taskType: 'lead_follow_up',
           title: `Review and qualify: ${addedLead.businessName}`,
-          description: 'Review this Maps/territory prospect, confirm its business details and verification evidence, then record the next step in the lead workspace. Do not contact the prospect until the outreach verification gate passes.',
+          description: 'Review this prospect, confirm business details and evidence, then record the next step. Do not contact the prospect until outreach verification checks pass.',
           status: 'queued',
           priority: 'normal',
           assignedWorker: 'human',
           entityType: 'lead',
           entityId: addedLead.id,
           correlationId,
-          input: { source: 'maps_territory_harvest', verificationStatus },
+          input: { source: isPlaces ? 'google_places_territory_search' : 'manual_import', verificationStatus },
           requiresApproval: false,
           createdAt: now,
-          updatedAt: now
+          updatedAt: now,
         });
         await tx.insert(workEvents).values({
           id: 'evt_' + crypto.randomUUID(),
@@ -3924,7 +4096,7 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           sourceModule: 'lead_ingestion',
           correlationId,
           summary: `Created qualification task for ${addedLead.businessName}.`,
-          payload: { taskType: 'lead_follow_up', assignedWorker: 'human', priority: 'normal', status: 'queued', leadId: addedLead.id }
+          payload: { taskType: 'lead_follow_up', assignedWorker: 'human', priority: 'normal', status: 'queued', leadId: addedLead.id },
         });
         await tx.insert(workEvents).values({
           id: 'evt_' + crypto.randomUUID(),
@@ -3937,18 +4109,16 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           sourceModule: 'lead_ingestion',
           correlationId,
           summary: `${addedLead.businessName} was added to the human review queue.`,
-          payload: { taskId, verificationStatus }
+          payload: { taskId, verificationStatus },
         });
-
         addedItems.push(addedLead);
-
       }
 
       await tx.insert(auditLogs).values({
         id: crypto.randomUUID(),
         contractorId,
         action: 'LEADS_INGESTED',
-        details: `Imported ${addedItems.length} unique territory prospects and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`
+        details: `Imported ${addedItems.length} unique candidates and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`,
       });
       return { addedItems };
     });
@@ -3957,17 +4127,17 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
       contractorId,
       'success',
       'Territory Leads Imported',
-      `Imported ${committed.addedItems.length} unique prospects and created ${committed.addedItems.length} human review tasks. Verify each prospect before outreach.`
+      `Imported ${committed.addedItems.length} unique prospects and created ${committed.addedItems.length} human review tasks. Verify each prospect before outreach.`,
     );
     return res.json({
       success: true,
       count: committed.addedItems.length,
       queuedTasks: committed.addedItems.length,
       skippedCount,
-      leads: committed.addedItems
+      leads: committed.addedItems,
     });
   } catch (err: any) {
-    console.error('[HAL Lead Ingest] Atomic import failed:', err);
+    console.error('[HAL Lead Ingest] Evidence-verified import failed:', err);
     return res.status(503).json({ error: err.message || 'Lead import could not be committed. No partial import was reported as successful.' });
   }
 });
@@ -4703,93 +4873,20 @@ app.get('/api/learning-insights', authenticate, async (req, res) => {
   }
 });
 
-// ─── SKILL SYSTEM ENDPOINTS ──────────────────────────────────────────────────
+registerToolRoutes(app, authenticate);
 
-app.get('/api/skills', authenticate, (req, res) => {
-  // Strip execution function to avoid serialisation issues
-  const skills = getAllSkills().map(s => ({
-    id: s.id,
-    name: s.name,
-    description: s.description,
-    category: s.category,
-    icon: s.icon,
-    inputs: s.inputs
-  }));
-  res.json(skills);
-});
-
-app.post('/api/skills/:id/execute', authenticate, async (req, res) => {
-  const contractorId = (req as any).contractorId;
-  const { id } = req.params;
-  const { inputs } = req.body;
-
-  try {
-    const result = await executeSkill(id, inputs || {}, contractorId);
-    
-    // Log Audit Action
-    await persistAuditLog({
-      contractorId,
-      action: 'SKILL_EXECUTED',
-      details: `Executed intelligence skill: "${id}"`
-    });
-
-    res.json(result);
-  } catch (err: any) {
-    console.error(`Skill "${id}" execution failed:`, err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/skills', authenticate, (req, res) => {
-  const { id, name, description, category, icon, inputs } = req.body;
-  if (!id || !name || !description || !category) {
-    return res.status(400).json({ error: 'id, name, description, and category are required' });
-  }
-
-  registerCustomSkill({
-    id,
-    name,
-    description,
-    category,
-    icon: icon || 'Cpu',
-    inputs: inputs || [],
-    execute: async (inp, contractorId) => {
-      if (!process.env.GEMINI_API_KEY) {
-        throw new Error('Custom skill execution is unavailable: GEMINI_API_KEY is not configured.');
-      }
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const prompt = `You are HAL. Analyze the following inputs for the custom capability "${name}" (${description}):
-Inputs: ${JSON.stringify(inp)}
-
-Generate a precise, evidence-based professional report. Clearly separate verified facts, assumptions, and recommendations.`;
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: prompt,
-        config: {
-          systemInstruction: "You are HAL, a professional AI Business Operating Intelligence system. Never fabricate execution, data, or integrations.",
-          temperature: 0.2
-        }
-      });
-      if (!response.text) {
-        throw new Error('Gemini returned an empty response; the custom skill did not produce a report.');
-      }
-      return { report: response.text };
-    }
+// The former Skills API bypassed evidence receipts, workspace budgets and
+// capability policy. All execution now goes through /api/tools/:id/run.
+const retiredSkillsResponse: express.RequestHandler = (_req, res) =>
+  res.status(410).json({
+    error: 'The legacy Skills API has been retired.',
+    replacement: '/api/tools',
+    reason: 'Use the governed tool catalogue and evidence-backed execution API.',
   });
 
-  res.status(201).json({ message: `Skill ${id} successfully registered.` });
-});
-
-app.delete('/api/skills/:id', authenticate, (req, res) => {
-  const { id } = req.params;
-  const success = unregisterCustomSkill(id);
-  if (success) {
-    res.json({ message: `Skill ${id} successfully unregistered.` });
-  } else {
-    res.status(400).json({ error: 'Cannot unregister core built-in skills or skill not found.' });
-  }
-});
+app.all('/api/skills', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id/execute', authenticate, retiredSkillsResponse);
 
 // Helper for resilient chat contractor ID resolution
 function resolveChatContractorId(req: express.Request): string {
@@ -5266,8 +5363,21 @@ app.post('/api/missions', authenticate, async (req, res) => {
     // Run the multi-step pipeline asynchronously in the background
     (async () => {
       try {
-        // Step 1: Harvest
-        const harvested = await harvestRealBusinesses(city, niche);
+        // Step 1: Harvest through the measured, workspace-governed territory tool.
+        const missionSearchRun = await executeRegisteredTool({
+          toolId: 'territory_search',
+          input: { city, niche, limit: 50 },
+          identity: {
+            workspaceId: contractorId,
+            actor: { type: 'human', id: contractorId, permissions: [] },
+            correlationId: mission.id,
+            idempotencyKey: `mission:${mission.id}:territory-search:v1`,
+          },
+        });
+        if (missionSearchRun.status !== 'ok') {
+          throw new Error('Territory search unavailable: ' + ('reason' in missionSearchRun ? missionSearchRun.reason : missionSearchRun.status));
+        }
+        const harvested = presentTerritorySearch(missionSearchRun.output as TerritorySearchToolOutput).results;
         const createdLeads: any[] = [];
         let queuedTasks = 0;
         
@@ -5280,7 +5390,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         // Save the real harvested leads to Database
         for (const hl of harvested) {
           const leadId = 'lead_' + crypto.randomBytes(8).toString('hex');
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
           const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
           const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
@@ -5289,31 +5399,31 @@ app.post('/api/missions', authenticate, async (req, res) => {
             id: leadId,
             contractorId,
             businessName: hl.businessName,
-            ownerName: hl.ownerName || 'Unknown Owner',
-            email: rawEmail ? '[ENCRYPTED]' : '',
-            phone: rawPhone ? '[ENCRYPTED]' : '',
+            ownerName: null,
+            email: rawEmail ? '[ENCRYPTED]' : null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'unknown',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city,
             niche: niche,
             source: 'sourced_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes || `Sourced automatically via Territory Conquest in ${city}.`,
-            websiteUrl: hl.websiteUrl,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             seoScore: null,
             performanceScore: null,
             sslStatus: null,
-            googleRating: null,
-            reviewCount: null,
+            googleRating: hl.googleRating ?? null,
+            reviewCount: hl.reviewCount ?? null,
             sentimentScore: null,
-            outreachStrategy: hl.outreachStrategy,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            outreachStrategy: null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: hl.groundingEvidence || null,
           }).returning();
           createdLeads.push(addedLead);
 
@@ -5346,7 +5456,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         const dnsResolvedCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.dnsResolved)).length;
         const tlsSecuredCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.sslSecured)).length;
         steps[1].status = 'completed';
-        (steps[1] as any).result = 'Grounding evidence: ' + verifiedCount + ' verified, ' + stagingCount + ' unverified, ' + rejectedCount + ' rejected; DNS resolved for ' + dnsResolvedCount + '; TLS confirmed for ' + tlsSecuredCount + '. PageSpeed and SEO were not measured.';
+        (steps[1] as any).result = 'Google Places provider evidence records: ' + missionSearchRun.evidence.length + '; ' + stagingCount + ' candidates remain UNVERIFIED_STAGING. DNS, TLS, PageSpeed, SEO, and review sentiment were not measured.';
         steps[1].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
@@ -5356,7 +5466,8 @@ app.post('/api/missions', authenticate, async (req, res) => {
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
         let draftsCreated = 0;
-        for (const lead of createdLeads.slice(0, 5)) {
+        // Do not draft outreach while every imported listing is still UNVERIFIED_STAGING.
+        if (verifiedCount > 0) for (const lead of createdLeads.slice(0, 5)) {
           const draft = await draftOutreachMessage({
             channel: 'email',
             lead: {
@@ -5385,7 +5496,9 @@ app.post('/api/missions', authenticate, async (req, res) => {
         }
 
         steps[2].status = 'completed';
-        (steps[2] as any).result = draftsCreated + ' draft-only email messages were saved to lead activity. No messages were sent.';
+        (steps[2] as any).result = draftsCreated > 0
+          ? draftsCreated + ' draft-only messages were saved. No messages were sent.'
+          : 'No outreach drafts were created: every discovery result remains UNVERIFIED_STAGING pending human qualification. No messages were sent.';
         steps[2].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
@@ -11977,18 +12090,12 @@ async function startServer() {
   app.post('/api/hal/loops/:id/stage1/gather', authenticate, async (req, res) => {
     const contractorId = (req as any).contractorId;
     const { id } = req.params;
-    const { 
-      city = 'Winnipeg', 
-      niche = 'Commercial HVAC', 
-      dataSources = [
-        'local_business_registry',
-        'spatial_quadrant_scanner',
-        'pagespeed_performance_vitals',
-        'ssl_security_layer',
-        'reputation_sentiment_aggregator'
-      ],
-      saveToLeads = true
-    } = req.body || {};
+    const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+    const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+    const saveToLeads = req.body?.saveToLeads === true;
+    if (!city || !niche || city.length > 160 || niche.length > 120) {
+      return res.status(400).json({ success: false, error: 'City and business type are required. No default territory is assumed.' });
+    }
 
     try {
       const [loop] = await pgDb.select().from(halLoops)
@@ -11997,8 +12104,22 @@ async function startServer() {
         return res.status(404).json({ success: false, error: 'Loop not found or unauthorized' });
       }
 
-      // Harvest real local market businesses with SEO, mobile performance, SSL, and sentiment metrics
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Gather only facts returned by the governed Google Places provider.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: id,
+          idempotencyKey: `loop:${id}:stage1:territory-search`,
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const totalDiscovered = harvested.length;
 
       // Prepare tenant-owned lead rows with PII encrypted before PostgreSQL persistence.
@@ -12008,61 +12129,74 @@ async function startServer() {
         businessName: hl.businessName,
         city: hl.city || city,
         niche: hl.serviceType || niche,
-        ownerName: hl.ownerName || null,
+        ownerName: null,
         phone: hl.phone ? '[ENCRYPTED]' : null,
-        email: hl.email ? '[ENCRYPTED]' : null,
+        email: null,
         phoneEncrypted: hl.phone ? encrypt(hl.phone) : null,
-        emailEncrypted: hl.email ? encrypt(hl.email) : null,
-        isSynthetic: hl.isSynthetic ?? false,
-        sourceType: hl.sourceType || 'live_harvest',
-        verificationStatus: hl.verificationStatus || (hl.dnsVerified ? 'VERIFIED' : 'UNVERIFIED_STAGING'),
-        dnsVerified: hl.dnsVerified ?? false,
-        groundingEvidence: hl.groundingEvidence || null,
+        emailEncrypted: null,
+        isSynthetic: false,
+        sourceType: 'google_places',
+        verificationStatus: 'UNVERIFIED_STAGING',
+        dnsVerified: false,
+        groundingEvidence: {
+          ...(hl.groundingEvidence || {}),
+          latitude: hl.latitude,
+          longitude: hl.longitude,
+          locationSource: hl.locationSource,
+          googleMapsUrl: hl.googleMapsUrl,
+          googlePlacesRunId: territoryRun.runId,
+        },
         status: 'new',
         source: 'loop_stage1_harvest',
-        performanceScore: hl.performanceScore ?? null,
-        sslStatus: hl.sslStatus || null,
-        urgencyScore: Math.round((hl.sentimentScore || 0.8) * 100),
-        predictedLtv: Number((hl as any).predictedLtvUsd ?? 0),
-        seoScore: hl.seoScore ?? null,
+        performanceScore: null,
+        sslStatus: null,
+        urgencyScore: null,
+        predictedLtv: null,
+        seoScore: null,
         googleRating: hl.googleRating ?? null,
         reviewCount: hl.reviewCount ?? null,
         reviewScore: hl.googleRating ?? null,
-        sentimentScore: hl.sentimentScore ?? null,
-        outreachStrategy: hl.outreachStrategy || null,
-        notes: hl.notes || null,
+        sentimentScore: null,
+        outreachStrategy: null,
+        notes: hl.notes || 'Google Places listing; human review is required before outreach.',
         createdAt: new Date(),
         updatedAt: new Date()
       })) : [];
 
-      // Compute summary analytics
-      const avgSeoScore = Math.round(harvested.reduce((s, h) => s + (h.seoScore || 70), 0) / (harvested.length || 1));
-      const avgPerformanceScore = Math.round(harvested.reduce((s, h) => s + (h.performanceScore || 65), 0) / (harvested.length || 1));
-      const avgRating = Number((harvested.reduce((s, h) => s + (h.googleRating || 4.5), 0) / (harvested.length || 1)).toFixed(1));
-      const sslSecuredRatio = Math.round((harvested.filter(h => h.sslStatus === 'secured').length / (harvested.length || 1)) * 100);
-      const positiveSentimentRatio = Math.round((harvested.filter(h => (h.sentimentScore || 0) >= 0.7).length / (harvested.length || 1)) * 100);
+      // Summaries are calculated only from fields actually returned by Google Places.
+      const observedRatings = harvested
+        .map((item) => item.googleRating)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+      const avgRating = observedRatings.length
+        ? Number((observedRatings.reduce((sum, value) => sum + value, 0) / observedRatings.length).toFixed(1))
+        : null;
+      const ratedListingCount = observedRatings.length;
 
-      // Deterministic Stage 1 Validation Gates
+      // Stage 1 gates report observed coverage, never default scores.
       const validationGates = {
         recordVolume: {
           passed: totalDiscovered > 0,
-          title: 'Record Volume Requirement',
-          detail: `${totalDiscovered} territory entities ingested and verified (> 0 required)`
+          title: 'Provider Candidate Volume',
+          detail: `${totalDiscovered} Google Places candidates returned; candidates remain UNVERIFIED_STAGING.`
         },
         cryptographicGuard: {
-          passed: true,
-          title: 'Zero-Plaintext Cryptographic PII Vault',
-          detail: 'All phone and email fields stored via AES-256-GCM authenticated cipher'
+          passed: leadsToPersist.every((lead) => !lead.phone || Boolean(lead.phoneEncrypted)),
+          title: 'Contact Data Encryption',
+          detail: saveToLeads
+            ? 'Any returned phone number is encrypted before storage; Google Places did not return email addresses.'
+            : 'No contacts were persisted because saveToLeads was not explicitly requested.'
         },
         technicalFootprint: {
-          passed: true,
-          title: 'Technical Footprint Completeness',
-          detail: `Technical SEO avg ${avgSeoScore}/100, Performance avg ${avgPerformanceScore}/100, SSL secured ${sslSecuredRatio}%`
+          passed: false,
+          status: 'not_measured',
+          title: 'Technical Footprint',
+          detail: 'SEO, PageSpeed, TLS, and sentiment are not measured by territory_search.'
         },
         integrityHash: {
-          passed: true,
-          title: 'Evidence Payload Integrity Anchor',
-          detail: 'Cryptographic SHA-256 hash registered in immutable structured ledger'
+          passed: false,
+          status: 'not_measured',
+          title: 'Evidence Integrity Anchor',
+          detail: 'The provider evidence is stored with the tool run; this stage does not assert an independent ledger-integrity pass.'
         }
       };
 
@@ -12070,36 +12204,46 @@ async function startServer() {
         recordsCount: totalDiscovered,
         gatheredRecords: totalDiscovered,
         sampleSize: totalDiscovered,
-        evidenceVerified: true,
+        providerEvidenceCaptured: true,
+        toolRunId: territoryRun.runId,
+        evidenceRecordCount: territoryRun.evidence.length,
         territory: city,
         niche,
-        dataSources,
-        completenessScore: 95,
+        dataSources: ['Google Places Text Search'],
+        completenessScore: null,
         harvestSummary: {
           totalDiscovered,
-          avgSeoScore,
-          avgPerformanceScore,
-          avgRating,
-          sslSecuredRatio,
-          positiveSentimentRatio
+          ratedListingCount,
+          averageGoogleRating: avgRating,
+          seoScore: null,
+          performanceScore: null,
+          sslSecuredRatio: null,
+          sentimentRatio: null,
         },
         validationGates,
+        notMeasured: [
+          'SEO score',
+          'PageSpeed performance',
+          'TLS and response headers',
+          'Review text and sentiment',
+          'Numeric relevance confidence',
+        ],
         records: harvested.map(h => ({
           businessName: h.businessName,
-          ownerName: h.ownerName || 'General Manager',
           serviceType: h.serviceType,
           city: h.city,
+          address: h.address,
           websiteUrl: h.websiteUrl,
-          seoScore: h.seoScore,
-          performanceScore: h.performanceScore,
-          sslStatus: h.sslStatus,
+          latitude: h.latitude,
+          longitude: h.longitude,
+          locationSource: h.locationSource,
           googleRating: h.googleRating,
           reviewCount: h.reviewCount,
-          sentimentScore: h.sentimentScore,
-          phoneStatus: 'AES-256-GCM Encrypted',
-          emailStatus: 'AES-256-GCM Encrypted',
-          outreachStrategy: h.outreachStrategy,
-          notes: h.notes
+          sourceType: h.sourceType,
+          verificationStatus: 'UNVERIFIED_STAGING',
+          evidenceIds: h.groundingEvidence?.evidenceIds || [],
+          phoneStatus: h.phone ? (saveToLeads ? 'stored_encrypted' : 'not_persisted') : 'not_returned',
+          emailStatus: 'not_returned',
         })),
         timestamp: new Date().toISOString()
       };
@@ -12131,7 +12275,7 @@ async function startServer() {
           entityId: id,
           actor: 'HAL Stage 1 Harvest Engine',
           details: `Harvested and validated ${totalDiscovered} territory entities in ${city} (${niche}) for Operating Loop.`,
-          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, completenessScore: 95 }
+          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, provider: 'google_places_text_search', toolRunId: territoryRun.runId, evidenceRecordCount: territoryRun.evidence.length, completenessScore: null }
         };
         await tx.insert(halLoopEvents).values({
           id: crypto.randomUUID(),
@@ -12145,8 +12289,8 @@ async function startServer() {
             territory: city,
             niche,
             recordsCount: totalDiscovered,
-            completenessScore: 95,
-            validationPassed: true
+            completenessScore: null,
+            validationPassed: false
           }
         });
         await recordStructuredLedgerEntryInTransaction(tx, evidenceLedgerInput);
@@ -13067,8 +13211,22 @@ async function startServer() {
     }
 
     try {
-      // Harvest first: a provider failure must never delete existing seed records.
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Search first through the governed runtime. A failed provider call never purges seeds.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city: city.trim(), niche: niche.trim(), limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: crypto.randomUUID(),
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const committed = await pgDb.transaction(async tx => {
         let purgedCount = 0;
         if (purgeMock) {
@@ -13084,39 +13242,45 @@ async function startServer() {
 
         for (const hl of harvested) {
           const id = crypto.randomUUID();
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
-          const sourceVerified = hl.verificationStatus === 'VERIFIED' && !hl.isSynthetic;
-          const verifiedEmail = sourceVerified ? rawEmail : null;
-          const verifiedPhone = sourceVerified ? rawPhone : null;
-          const emailEncrypted = verifiedEmail ? encrypt(verifiedEmail) : null;
-          const phoneEncrypted = verifiedPhone ? encrypt(verifiedPhone) : null;
+          const emailEncrypted = null;
+          const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
 
           const [addedLead] = await tx.insert(leads).values({
             id,
             contractorId,
             businessName: hl.businessName,
-            ownerName: sourceVerified ? (hl.ownerName || null) : null,
-            email: verifiedEmail ? '[ENCRYPTED]' : null,
-            phone: verifiedPhone ? '[ENCRYPTED]' : null,
+            ownerName: null,
+            email: null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'live_harvest',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city: hl.city || city,
             niche: hl.serviceType || niche,
             source: 'harvested_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes ? `AI-generated research note (not independently verified): ${hl.notes}` : 'AI-assisted discovery candidate; independently verified details are not available.',
-            websiteUrl: sourceVerified ? hl.websiteUrl : null,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             performanceScore: null,
             sslStatus: null,
-            reviewCount: null,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            reviewCount: hl.reviewCount ?? null,
+            googleRating: hl.googleRating ?? null,
+            reviewScore: hl.googleRating ?? null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: {
+              ...(hl.groundingEvidence || {}),
+              latitude: hl.latitude,
+              longitude: hl.longitude,
+              locationSource: hl.locationSource,
+              googleMapsUrl: hl.googleMapsUrl,
+              googlePlacesRunId: territoryRun.runId,
+            },
           }).returning();
 
           await tx.insert(leadEvents).values({
@@ -13124,7 +13288,7 @@ async function startServer() {
             leadId: addedLead.id,
             eventType: 'LeadCreated',
             newStage: 'new',
-            notes: `AI-assisted discovery candidate; verification status: ${(hl as any).verificationStatus || 'UNVERIFIED_STAGING'}.`
+            notes: 'Google Places listing. Human verification is required before outreach; technical checks have not been run.'
           });
 
           const ledgerInput: StructuredLedgerInput = {
@@ -13134,7 +13298,7 @@ async function startServer() {
             entityId: addedLead.id,
             actor: 'HAL Territory Intelligence Harvester',
             details: `Recorded discovery candidate: ${addedLead.businessName} (${addedLead.city}); verification status: ${addedLead.verificationStatus || 'UNVERIFIED_STAGING'}.`,
-            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'harvested_intelligence' }
+            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'google_places', toolRunId: territoryRun.runId, evidenceIds: hl.groundingEvidence?.evidenceIds || [] }
           };
           ledgerInputs.push(ledgerInput);
           await recordStructuredLedgerEntryInTransaction(tx, ledgerInput);
@@ -13205,6 +13369,9 @@ async function startServer() {
         harvestedCount: savedLeads.length,
         queuedTasks,
         verifiedCount: savedLeads.filter(lead => lead.verificationStatus === 'VERIFIED' && !lead.isSynthetic).length,
+        toolRunId: territoryRun.runId,
+        provider: 'Google Places Text Search',
+        evidenceRecordCount: territoryRun.evidence.length,
         unverifiedCount: savedLeads.filter(lead => lead.verificationStatus !== 'VERIFIED' || lead.isSynthetic).length,
         syntheticCount: savedLeads.filter(lead => lead.isSynthetic).length,
         purgedMock: Boolean(purgeMock),

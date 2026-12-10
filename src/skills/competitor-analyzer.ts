@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const competitorAnalyzerSkill: Skill = {
@@ -59,25 +60,12 @@ Compile the report following this structure:
         systemPrompt,
         0.2
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during Competitor Analyzer. Using fallback.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### TERRITORY PENETRATION DIFFICULTY
-The baseline market saturation level for **${niche}** services in **${city}** is rated as **MEDIUM-HIGH**. High volume national franchises like **${competitorNames || 'Roto-Rooter'}** dominate localized search nodes, but they exhibit significant customer service review fatigue, showing rating averages below 4.4. This creates a highly profitable organic entry window for a dedicated, high-quality local provider.
-
-### COMPETITIVE DEFICIT MATRIX
-An audit of local directory listings and map-pack positions highlights the following gaps:
-- **Review Volume Gaps**: National chains possess higher overall numbers but lack continuous fresh reviews. Most review cycles are stale (older than 60 days).
-- **GMB Post Frequencies**: Under 15% of active local providers publish weekly Google Business updates, resulting in stagnant listing trust weights.
-- **Visual Deficit**: Competitor profiles rely on generic stock photography. Original, geo-tagged on-site team photos are missing, reducing customer trust metrics.
-
-### MAPS PACK PENETRATION PLAN
-1. **Target Specific Sub-Zip Codes**: Focus listing keywords on smaller high-value surrounding neighborhoods rather than the generic city center to secure immediate map pack visibility.
-2. **Execute a 30-Day Photo Blitz**: Upload 25 original, high-resolution, mobile-captured, geo-tagged photos of real service vans and technicians at actual jobs inside the target zip codes.
-3. **Automate Fresh Review Capture**: Implement a post-service trigger via SMS (e.g., using the Reputation booster script) to generate a constant run of 5-star reviews containing niche-related keywords (like "${niche} repair in ${city}").
-4. **Publish Weekly Local Offers**: Maintain continuous algorithmic activity on your listing by publishing a weekly "Local Special Offer" post with a direct call-to-action button linking to your conversion landing page.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {
