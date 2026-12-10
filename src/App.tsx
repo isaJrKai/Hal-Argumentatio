@@ -1031,49 +1031,71 @@ export default function App() {
   // Structured navigation hierarchy for left panel (tools not represented in the top ribbon)
   // Eight primary workspaces keep the daily path visible. Advanced and legacy
   // capabilities remain available under More tools until their consolidations pass.
+  // Six clear workspaces. Every existing module remains reachable; this is
+  // a navigation consolidation, not a feature deletion or route rewrite.
   const navigationGroups = [
     {
-      group: 'WORKSPACE',
+      group: 'Home',
       items: [
-        { id: 'overview', label: 'Overview', icon: Activity },
-        { id: 'leads', label: 'Leads', icon: Compass },
-        { id: 'campaigns', label: 'Campaigns', icon: TrendingUp },
-        { id: 'communications', label: 'Outreach', icon: Send },
-        { id: 'landing-studio', label: 'Landing Pages', icon: Globe },
-        { id: 'financials', label: 'Money', icon: DollarSign },
-        { id: 'forecasts', label: 'Insights', icon: LineChart },
-        { id: 'credentials', label: 'Settings', icon: Settings },
+        { id: 'overview', label: 'Today', icon: Activity },
       ],
     },
     {
-      group: 'MORE TOOLS',
+      group: 'Find',
       items: [
-        { id: 'board', label: 'Sales Pipeline', icon: Users },
-        { id: 'map', label: 'Lead Map', icon: Map },
-        { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-        { id: 'work-history', label: 'Work History', icon: Activity },
-        { id: 'delivery', label: 'Client Work', icon: Briefcase },
+        { id: 'leads', label: 'Prospects', icon: Compass },
+        { id: 'board', label: 'Sales pipeline', icon: Users },
+        { id: 'map', label: 'Territory map', icon: Map },
+      ],
+    },
+    {
+      group: 'Engage',
+      items: [
+        { id: 'campaigns', label: 'Campaigns', icon: TrendingUp },
+        { id: 'communications', label: 'Outreach', icon: Send },
+        { id: 'debrief', label: 'Deal notes', icon: Check },
+      ],
+    },
+    {
+      group: 'Build',
+      items: [
+        { id: 'landing-studio', label: 'Landing pages', icon: Globe },
+        { id: 'form-builder', label: 'Lead capture forms', icon: FileCheck },
+        { id: 'email-designer', label: 'Email designer', icon: Mail },
+        { id: 'hermes-lab', label: 'Creative studio', icon: Sparkles },
+        { id: 'calculators', label: 'ROI calculators', icon: Calculator },
+      ],
+    },
+    {
+      group: 'Deliver',
+      items: [
+        { id: 'delivery', label: 'Client work', icon: Briefcase },
         { id: 'contracts', label: 'Contracts', icon: FileCheck2 },
-        { id: 'whitelabel-reports', label: 'Client Reports', icon: Building2 },
-        { id: 'form-builder', label: 'Lead Capture Forms', icon: FileCheck },
-        { id: 'debrief', label: 'Deal Logger', icon: Check },
+        { id: 'whitelabel-reports', label: 'Client reports', icon: Building2 },
         { id: 'document-studio', label: 'Documents', icon: FileText },
-        { id: 'email-designer', label: 'Email Designer', icon: Mail },
-        { id: 'calculators', label: 'ROI Calculators', icon: Calculator },
+      ],
+    },
+    {
+      group: 'Operate',
+      items: [
+        { id: 'financials', label: 'Money', icon: DollarSign },
+        { id: 'forecasts', label: 'Insights', icon: LineChart },
+        { id: 'work-queue', label: 'Tasks', icon: ListTodo },
+        { id: 'work-history', label: 'Work history', icon: Activity },
         { id: 'staff', label: 'Team', icon: Users },
         { id: 'missions', label: 'Missions', icon: Briefcase },
-        { id: 'chat', label: 'HAL Assistant', icon: Bot },
-        { id: 'loop-engine', label: 'Operating Loop', icon: RefreshCw },
-        { id: 'hermes-lab', label: 'Hermes Studio', icon: Sparkles },
-        { id: 'neural', label: 'Decision Engine', icon: Network },
-        { id: 'revenue-intelligence', label: 'Revenue Intelligence', icon: LineChart },
-        { id: 'drive', label: 'Company Vault', icon: FileText },
-        { id: 'skills', label: 'Verified Tools', icon: Sparkles },
-        { id: 'scheduler', label: 'Task Schedule', icon: Play },
-        { id: 'connectors', label: 'Connected Apps', icon: Share2 },
-        { id: 'about', label: 'Operating Manual', icon: BookOpen },
-        { id: 'health', label: 'System Status', icon: Activity },
-        ...(contractor?.role === 'admin' ? [{ id: 'admin', label: 'Admin Console', icon: Shield }] : []),
+        { id: 'chat', label: 'HAL assistant', icon: Bot },
+        { id: 'loop-engine', label: 'Operating loop', icon: RefreshCw },
+        { id: 'neural', label: 'Decision engine', icon: Network },
+        { id: 'revenue-intelligence', label: 'Revenue intelligence', icon: LineChart },
+        { id: 'drive', label: 'Company vault', icon: FileText },
+        { id: 'skills', label: 'Verified tools', icon: Sparkles },
+        { id: 'scheduler', label: 'Task schedule', icon: Play },
+        { id: 'connectors', label: 'Connected apps', icon: Share2 },
+        { id: 'about', label: 'Operating guide', icon: BookOpen },
+        { id: 'health', label: 'System status', icon: Activity },
+        { id: 'credentials', label: 'Settings', icon: Settings },
+        ...(contractor?.role === 'admin' ? [{ id: 'admin', label: 'Admin console', icon: Shield }] : []),
       ],
     },
   ];
