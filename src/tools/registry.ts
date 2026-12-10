@@ -1,6 +1,12 @@
 import { siteAuditTool } from './siteAudit';
+import { territorySearchTool } from './territorySearch';
+import type { ToolDefinition } from './types';
 
-export const HAL_TOOL_REGISTRY = [siteAuditTool] as const;
+export const HAL_TOOL_REGISTRY = [
+  territorySearchTool,
+  siteAuditTool,
+] as const satisfies readonly ToolDefinition<unknown, unknown>[];
+
 export type RegisteredTool = (typeof HAL_TOOL_REGISTRY)[number];
 
 const toolsById = new Map<string, RegisteredTool>(

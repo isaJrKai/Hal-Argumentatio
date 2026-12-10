@@ -218,14 +218,22 @@ async function finish(
   };
   await dependencies.store.finishRun(finalRecord);
   const event = status === 'succeeded' ? 'tool.run_completed' : 'tool.run_failed';
-  await dependencies.emit?.(event, {
+  try {
+    await dependencies.emit?.(event, {
     workspaceId: record.workspaceId,
     toolId: record.toolId,
     toolRunId: record.id,
     status,
     durationMs: finalRecord.durationMs,
     costUnits: finalRecord.costUnits,
-  });
+    });
+  } catch (emitError) {
+    dependencies.logger.error('Tool run event emission failed after the receipt was finalized.', {
+      toolId: record.toolId,
+      toolRunId: record.id,
+      error: emitError instanceof Error ? emitError.message : 'unknown',
+    });
+  }
 }
 
 function unavailable(provider: string, reason: string, retryable: boolean): ToolResult<never> {
