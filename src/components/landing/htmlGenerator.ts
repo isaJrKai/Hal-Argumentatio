@@ -447,10 +447,10 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
         if (sections.footer?.active) {
           renderedSections += `
   <!-- Footer -->
-  <footer class="border-t border-slate-800/80 py-8 px-4 sm:px-6 mt-12 bg-slate-950 text-center space-y-2 text-xs text-slate-500">
+  <footer class="border-t border-slate-800/80 py-8 px-4 sm:px-6 mt-12 bg-slate-950 text-center space-y-2 text-xs text-slate-400">
     <p class="font-medium text-slate-400">${businessName}${licenseNumber ? ` • ${licenseNumber}` : ''}</p>
     ${sections.footer.address || phone ? `<p>${sections.footer.address || ''}${phone ? ` • Phone: <a href="tel:${cleanPhone}" class="text-amber-400 font-bold hover:underline">${phone}</a>` : ''}</p>` : ''}
-    <p class="text-[11px] text-slate-600">${sections.footer.copyright || '© 2026 All Rights Reserved.'}</p>
+    <p class="text-[11px] text-slate-400">${sections.footer.copyright || '© 2026 All Rights Reserved.'}</p>
   </footer>\n`;
         }
         break;
