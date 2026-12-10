@@ -222,6 +222,7 @@ export function createGuardedFetch(input: {
 
       const evidenceRecords: EvidenceRecord[] = [];
       const redirectChain: Array<{ url: string; status: number }> = [];
+      let requestHeaders = { ...(options.headers ?? {}) };
       for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
         if (evidenceRecords.length >= input.maxEvidenceRecords) {
           throw new Error('Tool evidence request budget has been exhausted.');
@@ -237,7 +238,7 @@ export function createGuardedFetch(input: {
           current,
           address,
           method,
-          options.headers ?? {},
+          requestHeaders,
           input.signal,
           timeoutMs,
           maxBytes,
@@ -266,7 +267,15 @@ export function createGuardedFetch(input: {
         const location = response.headers.location;
         if (response.status >= 300 && response.status < 400 && location) {
           if (redirectCount === 5) throw new Error('GuardedFetch stopped after five redirects.');
-          current = new URL(location, current);
+          const nextUrl = new URL(location, current);
+          if (nextUrl.origin !== current.origin) {
+            requestHeaders = Object.fromEntries(
+              Object.entries(requestHeaders).filter(([name]) =>
+                !['authorization', 'proxy-authorization', 'cookie', 'cookie2', 'host'].includes(name.toLowerCase())
+              ),
+            );
+          }
+          current = nextUrl;
           continue;
         }
         return { ...response, evidence, evidenceRecords, redirectChain };
