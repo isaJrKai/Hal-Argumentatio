@@ -84,7 +84,7 @@ describe('home-service media pipeline', () => {
     await expect(processHomeServiceMedia({ ...input, altText: 'Image' }, adapters()))
       .rejects.toMatchObject({ code: 'ALT_TEXT_LENGTH' });
     await expect(processHomeServiceMedia({ ...input, altText: 'Stock photo' }, adapters()))
-      .rejects.toMatchObject({ code: 'ALT_TEXT_LENGTH' });
+      .rejects.toMatchObject({ code: 'GENERIC_ALT_TEXT' });
   });
 
   it('reduces quality until each variant meets the size budget', async () => {
