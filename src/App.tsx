@@ -316,6 +316,7 @@ export default function App() {
   // Business Data Store
   const [leads, setLeads] = useState<Lead[]>([]);
   const [landingLeadContext, setLandingLeadContext] = useState<any | null>(null);
+  const [engageLeadId, setEngageLeadId] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [revenues, setRevenues] = useState<Revenue[]>([]);
   const [forecasts, setForecasts] = useState<Forecast[]>([]);
@@ -1330,6 +1331,10 @@ export default function App() {
                         setLandingLeadContext(lead);
                         setActiveTab('landing-studio');
                       }}
+                      onPrepareOutreach={(lead) => {
+                        setEngageLeadId(lead.id);
+                        setActiveTab('communications');
+                      }}
                     />
                   )}
 
@@ -1464,6 +1469,7 @@ export default function App() {
                       leads={leads}
                       token={token}
                       onRefresh={fetchAllData}
+                      initialLeadId={engageLeadId}
                     />
                   )}
 
