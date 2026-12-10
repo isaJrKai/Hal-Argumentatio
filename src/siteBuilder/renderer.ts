@@ -326,9 +326,6 @@ function renderPage(page: Page, input: Input): RenderedSitePage {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(page.title)}</title><meta name="description" content="${escapeHtml(page.metaDescription)}"><link rel="canonical" href="${escapeHtml(canonical)}">${scripts}</head><body><header><a href="/">${escapeHtml(input.profile.displayName)}</a></header><main>${content}</main><footer><p>${escapeHtml(input.profile.displayName)}</p>${input.profile.phoneE164 ? `<a href="tel:${escapeHtml(input.profile.phoneE164)}">${escapeHtml(input.profile.phoneE164)}</a>` : ''}</footer></body></html>`;
   return { pageId: page.id, path: page.canonicalPath, canonicalUrl: canonical, html, jsonLd };
 }
-function safeJson(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
-}
 export function renderHomeServiceSite(raw: unknown): RenderedSite {
   const input = inputSchema.parse(raw);
   if (input.profile.workspaceId !== input.workspaceId) throw new Error('Profile workspace mismatch.');
