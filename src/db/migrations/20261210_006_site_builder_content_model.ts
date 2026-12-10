@@ -33,8 +33,8 @@ export const siteBuilderContentModelMigration: SqlMigration = {
       CONSTRAINT business_profiles_years_check CHECK (years_in_business IS NULL OR years_in_business >= 0),
       CONSTRAINT business_profiles_rating_check CHECK (google_rating IS NULL OR google_rating BETWEEN 0 AND 5),
       CONSTRAINT business_profiles_review_count_check CHECK (google_review_count IS NULL OR google_review_count >= 0),
-      CONSTRAINT business_profiles_phone_e164_check CHECK (phone_e164 IS NULL OR phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
-      CONSTRAINT business_profiles_whatsapp_e164_check CHECK (whatsapp_e164 IS NULL OR whatsapp_e164 ~ '^\+[1-9][0-9]{7,14}$'),
+      CONSTRAINT business_profiles_phone_e164_check CHECK (phone_e164 IS NULL OR phone_e164 ~ '^[+][1-9][0-9]{7,14}$'),
+      CONSTRAINT business_profiles_whatsapp_e164_check CHECK (whatsapp_e164 IS NULL OR whatsapp_e164 ~ '^[+][1-9][0-9]{7,14}$'),
       CONSTRAINT business_profiles_currency_check CHECK (currency ~ '^[A-Z]{3}$')
     );
 
