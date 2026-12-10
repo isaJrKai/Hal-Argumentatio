@@ -80,6 +80,16 @@ jobs:
         run: bunx --bun playwright@1.55.0 install --with-deps chromium
       - name: Run browser-level proposal acceptance workflow
         run: bunx --bun playwright@1.55.0 test
+      - name: Upload workspace visual regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hal-ui-visual-evidence-${{ github.run_id }}
+          path: |
+            audit/ui/AFTER_SCREENSHOTS/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Audit production dependency advisories
         run: bun audit --prod --audit-level=high
       - name: Report full dependency audit
