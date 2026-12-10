@@ -88,6 +88,8 @@ export interface ToolActor {
 }
 
 export interface ToolCacheEntry {
+  toolId: string;
+  inputHash: string;
   output: unknown;
   evidence: EvidenceRecord[];
   costUnits: number;
