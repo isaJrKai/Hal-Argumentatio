@@ -6,6 +6,7 @@ import { internalCommunicationsMigration } from './20261209_002_internal_communi
 import { externalCommunicationsMigration } from './20261209_003_external_communications';
 import { workflowExecutionSafetyMigration } from './20261209_004_workflow_execution_safety';
 import { safeCapabilityRegistryMigration } from './20261210_005_seed_safe_capabilities';
+import { siteBuilderContentModelMigration } from './20261210_006_site_builder_content_model';
 
 export interface MigrationResult {
   applied: Array<{ id: string; checksum: string }>;
@@ -18,6 +19,7 @@ export const DATABASE_MIGRATIONS: readonly SqlMigration[] = [
   externalCommunicationsMigration,
   workflowExecutionSafetyMigration,
   safeCapabilityRegistryMigration,
+  siteBuilderContentModelMigration,
 ];
 
 const MIGRATION_JOURNAL_SQL = `

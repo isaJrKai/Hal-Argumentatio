@@ -1171,3 +1171,140 @@ export const communicationPolicyDecisions = pgTable('communication_policy_decisi
   decidedAt: timestamp('decided_at', { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
 });
+
+/**
+ * HAL home-service site builder content model.
+ * workspace_id maps to the authenticated contractor/workspace and is required
+ * on every lookup and write; composite references in the SQL migration prevent
+ * cross-workspace child relationships.
+ */
+export const businessProfiles = pgTable('business_profiles', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  legalName: text('legal_name').notNull(),
+  displayName: text('display_name').notNull(),
+  trade: text('trade').notNull(),
+  primaryCity: text('primary_city').notNull(),
+  serviceAreas: text('service_areas').array().default([]).notNull(),
+  offeredServicesJson: jsonb('offered_services_json').default([]).notNull(),
+  phoneE164: text('phone_e164'),
+  whatsappE164: text('whatsapp_e164'),
+  email: text('email'),
+  hoursJson: jsonb('hours_json').default({}).notNull(),
+  yearsInBusiness: integer('years_in_business'),
+  licenceNumber: text('licence_number'),
+  insured: boolean('insured'),
+  googleRating: doublePrecision('google_rating'),
+  googleReviewCount: integer('google_review_count'),
+  guaranteeText: text('guarantee_text'),
+  currency: text('currency').default('UGX').notNull(),
+  tone: text('tone').default('plain_reassuring').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => ({
+  workspaceUnique: uniqueIndex('business_profiles_workspace_id_unique').on(table.workspaceId),
+}));
+
+export const proofAssets = pgTable('proof_assets', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  profileId: text('profile_id').notNull(),
+  kind: text('kind').notNull(),
+  statement: text('statement'),
+  valueJson: jsonb('value_json').default({}).notNull(),
+  source: text('source').notNull(),
+  verified: boolean('verified').default(false).notNull(),
+  evidenceUrl: text('evidence_url'),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const sites = pgTable('sites', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  businessProfileId: text('business_profile_id').notNull(),
+  siteKey: text('site_key').default('primary').notNull(),
+  primaryDomain: text('primary_domain'),
+  status: text('status').default('draft').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const siteVersions = pgTable('site_versions', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  siteId: text('site_id').notNull(),
+  sourceArtifactId: text('source_artifact_id'),
+  sourceArtifactUpdatedAt: timestamp('source_artifact_updated_at', { withTimezone: true }),
+  number: integer('number').notNull(),
+  snapshotJson: jsonb('snapshot_json').notNull(),
+  contentHash: text('content_hash').notNull(),
+  builtByType: text('built_by_type').notNull(),
+  approvedBy: text('approved_by'),
+  approvedContentHash: text('approved_content_hash'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  qualityReportJson: jsonb('quality_report_json').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+});
+
+export const sitePages = pgTable('pages', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  siteVersionId: text('site_version_id').notNull(),
+  pageType: text('page_type').notNull(),
+  slug: text('slug').notNull(),
+  title: text('title').notNull(),
+  metaDescription: text('meta_description'),
+  primaryKeyword: text('primary_keyword'),
+  canonicalPath: text('canonical_path'),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const siteSections = pgTable('sections', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  pageId: text('page_id').notNull(),
+  type: text('type').notNull(),
+  orderIndex: integer('order_index').notNull(),
+  contentJson: jsonb('content_json').notNull(),
+  boundProfileFields: text('bound_profile_fields').array().default([]).notNull(),
+  boundProofAssetIds: text('bound_proof_asset_ids').array().default([]).notNull(),
+  state: text('state').default('draft').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const mediaAssets = pgTable('media_assets', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  profileId: text('profile_id'),
+  storageKey: text('storage_key').notNull(),
+  sourceUrl: text('source_url'),
+  mimeType: text('mime_type').notNull(),
+  byteSize: bigint('byte_size', { mode: 'number' }).notNull(),
+  width: integer('width'),
+  height: integer('height'),
+  sha256: text('sha256'),
+  altText: text('alt_text'),
+  tradeTag: text('trade_tag'),
+  variantsJson: jsonb('variants_json').default({}).notNull(),
+  status: text('status').default('pending').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const siteDeployments = pgTable('site_deployments', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  siteId: text('site_id').notNull(),
+  siteVersionId: text('site_version_id').notNull(),
+  provider: text('provider').notNull(),
+  environment: text('environment').default('production').notNull(),
+  url: text('url'),
+  deployReference: text('deploy_reference'),
+  status: text('status').default('queued').notNull(),
+  verificationJson: jsonb('verification_json').default({}).notNull(),
+  verifiedAt: timestamp('verified_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+

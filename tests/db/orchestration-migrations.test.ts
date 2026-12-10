@@ -69,6 +69,14 @@ suite('PostgreSQL checksummed orchestration migrations', () => {
       'external_messages',
       'external_message_content_versions',
       'communication_policy_decisions',
+      'business_profiles',
+      'proof_assets',
+      'sites',
+      'site_versions',
+      'pages',
+      'sections',
+      'media_assets',
+      'site_deployments',
     ]) {
       expect(names.has(name), `missing table ${name}`).toBe(true);
     }
