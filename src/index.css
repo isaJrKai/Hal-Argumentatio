@@ -1165,3 +1165,65 @@ button:disabled svg {
     text-overflow: ellipsis;
   }
 }
+
+
+/* Overview cards: keep forecast labels and values on separate, readable lines. */
+.hal-forecast-status-item {
+  align-items: flex-start;
+  min-width: 0;
+}
+.hal-forecast-status-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.hal-forecast-status-copy > span {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+/* Donut centre labels use a real vertical rhythm rather than compressed micro-type. */
+.hal-prospect-donut-readout {
+  gap: 4px;
+}
+.hal-prospect-donut-readout > span {
+  display: block;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+/* Dense data tables keep their columns and scroll inside their own frame on phones. */
+.hal-responsive-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.hal-responsive-table {
+  display: table;
+  width: 100%;
+  min-width: 560px;
+  max-width: none;
+  table-layout: auto;
+}
+.hal-responsive-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+@media (max-width: 767px) {
+  .hal-mobile-workspace .hal-responsive-table {
+    display: table !important;
+    width: 560px;
+    min-width: 560px;
+    max-width: none;
+  }
+}
