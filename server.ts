@@ -12162,8 +12162,8 @@ async function startServer() {
             territory: city,
             niche,
             recordsCount: totalDiscovered,
-            completenessScore: 95,
-            validationPassed: true
+            completenessScore: null,
+            validationPassed: false
           }
         });
         await recordStructuredLedgerEntryInTransaction(tx, evidenceLedgerInput);
@@ -13084,8 +13084,22 @@ async function startServer() {
     }
 
     try {
-      // Harvest first: a provider failure must never delete existing seed records.
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Search first through the governed runtime. A failed provider call never purges seeds.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city: city.trim(), niche: niche.trim(), limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: crypto.randomUUID(),
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const committed = await pgDb.transaction(async tx => {
         let purgedCount = 0;
         if (purgeMock) {
@@ -13103,37 +13117,43 @@ async function startServer() {
           const id = crypto.randomUUID();
           const rawEmail = hl.email ? String(hl.email) : null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
-          const sourceVerified = hl.verificationStatus === 'VERIFIED' && !hl.isSynthetic;
-          const verifiedEmail = sourceVerified ? rawEmail : null;
-          const verifiedPhone = sourceVerified ? rawPhone : null;
-          const emailEncrypted = verifiedEmail ? encrypt(verifiedEmail) : null;
-          const phoneEncrypted = verifiedPhone ? encrypt(verifiedPhone) : null;
+          const emailEncrypted = null;
+          const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
 
           const [addedLead] = await tx.insert(leads).values({
             id,
             contractorId,
             businessName: hl.businessName,
-            ownerName: sourceVerified ? (hl.ownerName || null) : null,
-            email: verifiedEmail ? '[ENCRYPTED]' : null,
-            phone: verifiedPhone ? '[ENCRYPTED]' : null,
+            ownerName: null,
+            email: null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'live_harvest',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city: hl.city || city,
             niche: hl.serviceType || niche,
             source: 'harvested_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes ? `AI-generated research note (not independently verified): ${hl.notes}` : 'AI-assisted discovery candidate; independently verified details are not available.',
-            websiteUrl: sourceVerified ? hl.websiteUrl : null,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             performanceScore: null,
             sslStatus: null,
-            reviewCount: null,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            reviewCount: hl.reviewCount ?? null,
+            googleRating: hl.googleRating ?? null,
+            reviewScore: hl.googleRating ?? null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: {
+              ...(hl.groundingEvidence || {}),
+              latitude: hl.latitude,
+              longitude: hl.longitude,
+              locationSource: hl.locationSource,
+              googleMapsUrl: hl.googleMapsUrl,
+              googlePlacesRunId: territoryRun.runId,
+            },
           }).returning();
 
           await tx.insert(leadEvents).values({
@@ -13141,7 +13161,7 @@ async function startServer() {
             leadId: addedLead.id,
             eventType: 'LeadCreated',
             newStage: 'new',
-            notes: `AI-assisted discovery candidate; verification status: ${(hl as any).verificationStatus || 'UNVERIFIED_STAGING'}.`
+            notes: 'Google Places listing. Human verification is required before outreach; technical checks have not been run.'
           });
 
           const ledgerInput: StructuredLedgerInput = {
@@ -13151,7 +13171,7 @@ async function startServer() {
             entityId: addedLead.id,
             actor: 'HAL Territory Intelligence Harvester',
             details: `Recorded discovery candidate: ${addedLead.businessName} (${addedLead.city}); verification status: ${addedLead.verificationStatus || 'UNVERIFIED_STAGING'}.`,
-            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'harvested_intelligence' }
+            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'google_places', toolRunId: territoryRun.runId, evidenceIds: hl.groundingEvidence?.evidenceIds || [] }
           };
           ledgerInputs.push(ledgerInput);
           await recordStructuredLedgerEntryInTransaction(tx, ledgerInput);
@@ -13222,6 +13242,9 @@ async function startServer() {
         harvestedCount: savedLeads.length,
         queuedTasks,
         verifiedCount: savedLeads.filter(lead => lead.verificationStatus === 'VERIFIED' && !lead.isSynthetic).length,
+        toolRunId: territoryRun.runId,
+        provider: 'Google Places Text Search',
+        evidenceRecordCount: territoryRun.evidence.length,
         unverifiedCount: savedLeads.filter(lead => lead.verificationStatus !== 'VERIFIED' || lead.isSynthetic).length,
         syntheticCount: savedLeads.filter(lead => lead.isSynthetic).length,
         purgedMock: Boolean(purgeMock),
