@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -87,7 +88,7 @@ export default function MissionsPanel({ token, leads, onRefreshLeads }: Missions
   const fetchMissions = async () => {
     try {
       setRefreshing(true);
-      const res = await fetch('/api/missions', {
+      const res = await apiFetch('/api/missions', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -109,7 +110,7 @@ export default function MissionsPanel({ token, leads, onRefreshLeads }: Missions
     e.preventDefault();
     setLaunching(true);
     try {
-      const res = await fetch('/api/missions', {
+      const res = await apiFetch('/api/missions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
