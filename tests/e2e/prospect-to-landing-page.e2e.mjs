@@ -50,7 +50,8 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     }));
 
     await page.goto('/');
-    await page.getByText('Prospects', { exact: true }).first().click();
+    await page.locator('aside.w-60').getByRole('button', { name: 'Find', exact: true }).click();
+    await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Prospects', exact: true }).click();
     await page.getByRole('button', { name: 'Find prospects' }).click();
     await page.getByRole('button', { name: 'EXECUTE SCAN' }).click();
     await expect(page.getByText(businessName, { exact: true }).first()).toBeVisible();
