@@ -980,6 +980,13 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
 .light-theme .text-slate-600 {
   color: #536257 !important;
 }
+.light-theme .bg-amber-500.text-accent-contrast,
+.light-theme .bg-amber-400.text-accent-contrast {
+  color: #172033 !important;
+}
+.light-theme .bg-sky-600.text-white {
+  background-color: #006ba8 !important;
+}
 .light-theme .bg-accent.text-black,
 .light-theme .bg-brand.text-black {
   color: var(--accent-contrast) !important;
