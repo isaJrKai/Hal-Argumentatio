@@ -167,7 +167,7 @@ function safeJson(value: unknown): string {
     .replace(/&/g, '\\u0026');
 }
 function absoluteUrl(origin: string, path: string): string {
-  return new URL(path, `${origin.replace(/\\/$/, '')}/`).toString();
+  return new URL(path, `${origin.replace(/\/$/, '')}/`).toString();
 }
 function safeMediaUrl(storageKey: string, workspaceId: string): string {
   const normalized = storageKey.replace(/\\/g, '/');
@@ -205,7 +205,7 @@ function renderMedia(id: string, input: Input): string {
   return `<img src="${escapeHtml(safeMediaUrl(largest.storageKey, input.workspaceId))}" srcset="${srcset}" sizes="(max-width: 640px) 100vw, 1280px" width="${largest.width}" height="${largest.height}" loading="eager" decoding="async" alt="${escapeHtml(asset.altText)}">`;
 }
 function pageJsonLd(page: Page, input: Input): Record<string, unknown>[] {
-  const origin = input.siteOrigin.replace(/\\/$/, '');
+  const origin = input.siteOrigin.replace(/\/$/, '');
   const canonical = absoluteUrl(origin, page.canonicalPath);
   const output: Record<string, unknown>[] = [];
   if (page.type === 'home') {
