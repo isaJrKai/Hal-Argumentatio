@@ -172,6 +172,7 @@ export function presentTerritorySearch(output: TerritorySearchToolOutput) {
       sourceType: 'google_places',
       verificationStatus: 'UNVERIFIED_STAGING',
       isSynthetic: false,
+      placeId: candidate.placeId.value,
       notes: 'Google Places listing. Human verification is required before outreach.',
       groundingEvidence: candidate.groundingEvidence,
     })),

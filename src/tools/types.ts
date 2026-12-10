@@ -34,7 +34,7 @@ export interface PartialNote {
 }
 
 export type ToolResult<O> =
-  | { status: 'ok'; output: O; evidence: EvidenceRecord[]; costUnits: number; partial?: PartialNote[] }
+  | { status: 'ok'; runId: string; output: O; evidence: EvidenceRecord[]; costUnits: number; partial?: PartialNote[] }
   | { status: 'unavailable'; reason: string; provider: string; retryable: boolean }
   | { status: 'invalid_input'; issues: Array<{ path: string[]; message: string; code: string }> }
   | { status: 'denied'; policy: string; reason: string }

@@ -315,6 +315,7 @@ export async function runTool<I, O>(
     }
     return {
       status: 'ok',
+      runId: previous.runId,
       output: validated.data,
       evidence: previous.evidence,
       costUnits: previous.costUnits,
@@ -345,6 +346,7 @@ export async function runTool<I, O>(
         });
         return {
           status: 'ok',
+          runId: baseRecord.id,
           output: validated.data,
           evidence: cached.evidence,
           costUnits: 0,
@@ -489,7 +491,7 @@ export async function runTool<I, O>(
       costUnits,
       providerStatuses: Object.fromEntries(evidence.map((item) => [item.source, String(item.responseStatus ?? 'unknown')])),
     });
-    return { status: 'ok', output: parsedOutput.data, evidence, costUnits, partial: result.partial };
+    return { status: 'ok', runId: toolRunId, output: parsedOutput.data, evidence, costUnits, partial: result.partial };
   } catch (error) {
     const timedOut = error instanceof ToolTimeoutError || signal.aborted;
     const failed: ToolResult<O> = timedOut
