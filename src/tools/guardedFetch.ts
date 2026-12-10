@@ -134,8 +134,9 @@ function redactEndpoint(input: URL): string {
 function readResponse(
   url: URL,
   address: ResolvedAddress,
-  method: 'GET' | 'HEAD',
+  method: 'GET' | 'HEAD' | 'POST',
   headers: Record<string, string>,
+  body: string | undefined,
   signal: AbortSignal,
   timeoutMs: number,
   maxBytes: number,
@@ -198,6 +199,7 @@ function readResponse(
       cleanup();
       reject(error);
     });
+    if (body) request.write(body);
     request.end();
   });
 }
@@ -212,6 +214,15 @@ export function createGuardedFetch(input: {
   return {
     async request(urlInput, options = {}): Promise<GuardedFetchResult> {
       const method = options.method ?? 'GET';
+      if (!['GET', 'HEAD', 'POST'].includes(method)) {
+        throw new Error('GuardedFetch only permits GET, HEAD and POST requests.');
+      }
+      if (method !== 'POST' && options.body !== undefined) {
+        throw new Error('GuardedFetch request bodies are only accepted for POST.');
+      }
+      if (options.body !== undefined && Buffer.byteLength(options.body, 'utf8') > 128 * 1024) {
+        throw new Error('GuardedFetch request body exceeds 128 KB.');
+      }
       const timeoutMs = Math.max(1, Math.min(options.timeoutMs ?? 8_000, 30_000));
       const maxBytes = Math.max(1, Math.min(options.maxBytes ?? 2 * 1024 * 1024, 5 * 1024 * 1024));
       if (!Number.isInteger(input.maxEvidenceRecords) || input.maxEvidenceRecords < 1) {
@@ -271,7 +282,7 @@ export function createGuardedFetch(input: {
           if (nextUrl.origin !== current.origin) {
             requestHeaders = Object.fromEntries(
               Object.entries(requestHeaders).filter(([name]) =>
-                !['authorization', 'proxy-authorization', 'cookie', 'cookie2', 'host'].includes(name.toLowerCase())
+                ['accept', 'accept-encoding', 'content-type', 'user-agent'].includes(name.toLowerCase())
               ),
             );
           }

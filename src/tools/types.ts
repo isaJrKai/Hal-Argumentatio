@@ -158,7 +158,7 @@ export interface GuardedFetchResult {
 export interface GuardedFetch {
   request(
     url: string,
-    options?: { method?: 'GET' | 'HEAD'; headers?: Record<string, string>; timeoutMs?: number; maxBytes?: number; ttlSeconds?: number; source?: string }
+    options?: { method?: 'GET' | 'HEAD' | 'POST'; headers?: Record<string, string>; body?: string; timeoutMs?: number; maxBytes?: number; ttlSeconds?: number; source?: string }
   ): Promise<GuardedFetchResult>;
 }
 
