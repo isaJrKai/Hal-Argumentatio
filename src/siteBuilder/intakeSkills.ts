@@ -371,11 +371,13 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
       return {
         passed: output.publishableProofAssetIds.every((id) => verified.has(id)) &&
           (!output.allTrustClaimsCleared ||
-            (output.claims.licence === 'verified' || output.claims.licence === 'not_claimed') &&
-             (output.claims.insurance !== 'missing_verified_evidence') &&
-             (output.claims.googleRating !== 'missing_matching_google_evidence') &&
-             output.claims.yearsInBusiness === 'not_claimed' &&
-             output.claims.guarantee === 'not_claimed')),
+            (
+              (output.claims.licence === 'verified' || output.claims.licence === 'not_claimed') &&
+              output.claims.insurance !== 'missing_verified_evidence' &&
+              output.claims.googleRating !== 'missing_matching_google_evidence' &&
+              output.claims.yearsInBusiness === 'not_claimed' &&
+              output.claims.guarantee === 'not_claimed'
+            )),
         reason: 'A trust claim lacks the verified profile field or matching proof required to publish.',
       };
     },
