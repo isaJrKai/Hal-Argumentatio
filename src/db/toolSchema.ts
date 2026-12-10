@@ -1,0 +1,56 @@
+import {
+  pgTable,
+  text,
+  integer,
+  jsonb,
+  timestamp,
+  numeric,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+export const toolRuns = pgTable('tool_runs', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  toolId: text('tool_id').notNull(),
+  toolVersion: integer('tool_version').notNull(),
+  truthMode: text('truth_mode').notNull(),
+  actorType: text('actor_type').notNull(),
+  actorId: text('actor_id').notNull(),
+  correlationId: text('correlation_id').notNull(),
+  idempotencyKey: text('idempotency_key').notNull(),
+  inputHash: text('input_hash').notNull(),
+  cacheKeyHash: text('cache_key_hash').notNull(),
+  status: text('status').notNull(),
+  outputJson: jsonb('output_json'),
+  evidenceIds: text('evidence_ids').array().default([]).notNull(),
+  providerStatuses: jsonb('provider_statuses').default({}).notNull(),
+  costUnits: numeric('cost_units', { precision: 14, scale: 4 }).default('0').notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  durationMs: integer('duration_ms'),
+  errorClass: text('error_class'),
+  errorCode: text('error_code'),
+}, (table) => ({
+  workspaceIdempotencyUnique: uniqueIndex('tool_runs_workspace_idempotency_unique').on(table.workspaceId, table.idempotencyKey),
+  idWorkspaceUnique: uniqueIndex('tool_runs_id_workspace_unique').on(table.id, table.workspaceId),
+  workspaceToolStarted: index('tool_runs_workspace_tool_started_idx').on(table.workspaceId, table.toolId, table.startedAt),
+  workspaceStatusStarted: index('tool_runs_workspace_status_started_idx').on(table.workspaceId, table.status, table.startedAt),
+}));
+
+export const toolEvidence = pgTable('tool_evidence', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  toolRunId: text('tool_run_id').notNull(),
+  source: text('source').notNull(),
+  endpoint: text('endpoint').notNull(),
+  requestHash: text('request_hash').notNull(),
+  responseStatus: integer('response_status'),
+  responseHash: text('response_hash').notNull(),
+  responseBodyEncrypted: text('response_body_encrypted').notNull(),
+  observedAt: timestamp('observed_at', { withTimezone: true }).notNull(),
+  ttlSeconds: integer('ttl_seconds').notNull(),
+  confidence: numeric('confidence', { precision: 5, scale: 4 }),
+}, (table) => ({
+  workspaceRunObserved: index('tool_evidence_workspace_run_observed_idx').on(table.workspaceId, table.toolRunId, table.observedAt),
+}));
