@@ -135,6 +135,12 @@ function validateTruthMode(
     if (claims.length === 0) return 'Measured tools must return at least one structured Claim.';
     for (const claim of claims) {
       const ids = claim.evidenceIds as unknown[];
+      if (claim.value === null) {
+        if (ids.some((id) => typeof id !== 'string' || !evidenceIds.has(id))) {
+          return 'A null measured Claim references unpersisted evidence.';
+        }
+        continue;
+      }
       if (ids.length === 0 || ids.some((id) => typeof id !== 'string' || !evidenceIds.has(id))) {
         return 'A measured Claim references missing or unpersisted evidence.';
       }
@@ -460,9 +466,10 @@ export async function runTool<I, O>(
     costUnits = result.costUnits;
     if (!Number.isFinite(costUnits) || costUnits < 0 || costUnits > tool.limits.maxCostUnits) {
       const exceeded: ToolResult<O> = { status: 'budget_exceeded', limit: tool.limits.maxCostUnits };
+      costUnits = tool.limits.maxCostUnits;
       await finish(dependencies, baseRecord, 'budget_exceeded', now, started, {
         evidence,
-        costUnits: tool.limits.maxCostUnits,
+        costUnits,
         output: exceeded,
       });
       return exceeded;
@@ -472,6 +479,7 @@ export async function runTool<I, O>(
       output: parsedOutput.data,
       evidence,
       costUnits,
+      providerStatuses: Object.fromEntries(evidence.map((item) => [item.source, String(item.responseStatus ?? 'unknown')])),
     });
     return { status: 'ok', output: parsedOutput.data, evidence, costUnits, partial: result.partial };
   } catch (error) {

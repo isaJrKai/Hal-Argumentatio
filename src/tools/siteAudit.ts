@@ -249,8 +249,8 @@ export const siteAuditTool: ToolDefinition<z.infer<typeof auditInputSchema>, Sit
       structuredDataStatus: claim(contentType?.toLowerCase().includes('text/html') ? facts.structuredDataStatus : 'not_html', main),
       redirectCount: claim(Math.max(0, page.redirectChain.length - 1), main),
       redirectChain: claim(page.redirectChain.map((item) => ({ url: safeDisplayUrl(item.url), status: item.status })), pageEvidence),
-      checkedInternalLinks: claim(checkedLinkCount > 0 ? checkedLinkCount : null, linkEvidence.length ? linkEvidence : main),
-      brokenInternalLinks: claim(checkedLinkCount > 0 ? brokenInternalLinks : null, linkEvidence.length ? linkEvidence : main),
+      checkedInternalLinks: claim(checkedLinkCount > 0 ? checkedLinkCount : null, linkEvidence),
+      brokenInternalLinks: claim(checkedLinkCount > 0 ? brokenInternalLinks : null, linkEvidence),
       notMeasured,
     };
     if (robotsTxtStatus !== undefined) output.robotsTxtStatus = claim(robotsTxtStatus, robotsEvidence);
