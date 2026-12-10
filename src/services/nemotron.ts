@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { GoogleGenAI } from "@google/genai";
 
 let aiClient: GoogleGenAI | null = null;
@@ -87,7 +88,7 @@ export async function callNemotronWithTools(
     const toolCalls: Array<{ name: string; result: any }> = [];
     try {
       for (let round = 0; round < 5; round += 1) {
-        const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+        const response = await apiFetch('https://integrate.api.nvidia.com/v1/chat/completions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
           signal: AbortSignal.any([overallDeadline, AbortSignal.timeout(10_000)]),
@@ -191,7 +192,7 @@ export async function callNemotron(
         payload.response_format = { type: "json_object" };
       }
 
-      const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      const response = await apiFetch("https://integrate.api.nvidia.com/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

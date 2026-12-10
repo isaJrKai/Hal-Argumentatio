@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { WhatsAppIcon } from './icons/WhatsAppIcon';
 import { 
@@ -32,6 +33,7 @@ interface UnifiedCommunicationsHubProps {
   leads: Lead[];
   token: string | null;
   onRefresh?: () => void;
+  initialLeadId?: string | null;
 }
 
 interface BridgeStatus {
@@ -68,12 +70,12 @@ interface BridgeStatus {
   };
 }
 
-export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh }) => {
+export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh, initialLeadId }) => {
   const { regionalProfile, activeNiche, workspaceConfig } = useBusinessContext();
   const { showToast } = useToast();
 
   const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('email');
-  const [selectedLead, setSelectedLead] = useState<Lead | null>(leads[0] || null);
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(() => leads.find(lead => lead.id === initialLeadId) || leads[0] || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -105,7 +107,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   // Fetch Bridge Status
   const fetchBridges = async () => {
     try {
-      const res = await fetch('/api/outreach/bridges/status', {
+      const res = await apiFetch('/api/outreach/bridges/status', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -118,7 +120,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   // Fetch Dispatch History
   const fetchHistory = async () => {
     try {
-      const res = await fetch('/api/dispatch/history', {
+      const res = await apiFetch('/api/dispatch/history', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -132,6 +134,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     fetchBridges();
     fetchHistory();
   }, []);
+
+  // A lead selected in Find is carried into Engage, where it remains a draft recipient.
+  useEffect(() => {
+    if (!initialLeadId) return;
+    const handoffLead = leads.find(lead => lead.id === initialLeadId);
+    if (handoffLead && handoffLead.id !== selectedLead?.id) setSelectedLead(handoffLead);
+  }, [initialLeadId, leads, selectedLead?.id]);
 
   // Update draft when channel or selected lead changes
   useEffect(() => {
@@ -160,7 +169,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     if (!selectedLead) return;
     setIsDrafting(true);
     try {
-      const res = await fetch('/api/outreach/draft-ai', {
+      const res = await apiFetch('/api/outreach/draft-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -213,7 +222,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     setIsDispatching(true);
     const idempotencyKey = crypto.randomUUID();
     try {
-      const res = await fetch('/api/outreach/dispatch', {
+      const res = await apiFetch('/api/outreach/dispatch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -553,12 +562,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
           {/* Message Body */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold text-text-secondary">Message Content</label>
+              <label htmlFor="engage-message-content" className="text-[11px] font-semibold text-text-secondary">Message Content</label>
               <span className="text-[10px] font-mono text-text-tertiary">
                 Variables: {'{{businessName}} · {{city}} · {{ownerName}}'}
               </span>
             </div>
             <textarea
+              id="engage-message-content"
               rows={8}
               value={message}
               onChange={(e) => setMessage(e.target.value)}

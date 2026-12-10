@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   DollarSign, 
@@ -42,9 +43,9 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
       setLoading(true);
       const headers = { 'Authorization': `Bearer ${effectiveToken}` };
       const [intelRes, expRes, recRes] = await Promise.all([
-        fetch('/api/revenue/intelligence', { headers }),
-        fetch('/api/revenue/experiments', { headers }),
-        fetch('/api/revenue/recommendations', { headers })
+        apiFetch('/api/revenue/intelligence', { headers }),
+        apiFetch('/api/revenue/experiments', { headers }),
+        apiFetch('/api/revenue/recommendations', { headers })
       ]);
 
       if (intelRes.ok) setData(await intelRes.json());
@@ -67,7 +68,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
     if (!newHypothesis.trim() || !newVariable.trim() || !newBaseline.trim() || !newExpectedOutcome.trim() || !effectiveToken) return;
     setExperimentFormError('');
     try {
-      const res = await fetch('/api/revenue/experiments', {
+      const res = await apiFetch('/api/revenue/experiments', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

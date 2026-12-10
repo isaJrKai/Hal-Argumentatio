@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Lead, Campaign, Revenue, Forecast } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -109,7 +110,7 @@ export default function OverviewPanel({
         if (storedToken) {
           headers['Authorization'] = `Bearer ${storedToken}`;
         }
-        const res = await fetch('/api/connectors/health', { headers });
+        const res = await apiFetch('/api/connectors/health', { headers });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (isMounted && data.summary) {
@@ -231,7 +232,7 @@ export default function OverviewPanel({
         if (storedToken) {
           headers['Authorization'] = `Bearer ${storedToken}`;
         }
-        const res = await fetch('/api/ai/test-timesfm', {
+        const res = await apiFetch('/api/ai/test-timesfm', {
           method: 'POST',
           headers,
           body: JSON.stringify({ 

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   CheckCircle2, 
@@ -71,7 +72,7 @@ export default function ConnectorsPanel() {
     setIsSavingEmailKey(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
-      const res = await fetch('/api/connectors/credentials', {
+      const res = await apiFetch('/api/connectors/credentials', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -107,7 +108,7 @@ export default function ConnectorsPanel() {
     setIsSendingTestEmail(true);
     setTestEmailResult(null);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await apiFetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: testEmailAddress.trim() })
@@ -265,7 +266,7 @@ export default function ConnectorsPanel() {
     const fetchLeads = async () => {
       try {
         const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
-        const res = await fetch('/api/leads', {
+        const res = await apiFetch('/api/leads', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.ok) {
@@ -299,7 +300,7 @@ export default function ConnectorsPanel() {
     setIsSimulating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
-      const res = await fetch('/api/webhooks/test-inbound', {
+      const res = await apiFetch('/api/webhooks/test-inbound', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -344,7 +345,7 @@ export default function ConnectorsPanel() {
     localStorage.removeItem('hal_meta_token');
     localStorage.removeItem('hal_meta_ad_account_id');
     const authToken = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-    fetch('/api/connectors/credentials', { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} })
+    apiFetch('/api/connectors/credentials', { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} })
       .then(response => response.ok ? response.json() : null)
       .then(data => setMetaStatus(data?.configured?.metaAds ? 'configured' : 'idle'))
       .catch(() => setMetaStatus('idle'));
@@ -364,7 +365,7 @@ export default function ConnectorsPanel() {
     try {
       const authToken = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
       const saveCredential = async (service: string, keyVal: string) => {
-        const response = await fetch('/api/connectors/credentials', {
+        const response = await apiFetch('/api/connectors/credentials', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
           body: JSON.stringify({ service, keyVal })
@@ -402,7 +403,7 @@ export default function ConnectorsPanel() {
     setIsPurging(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
-      const res = await fetch('/api/system/purge-fake-data', {
+      const res = await apiFetch('/api/system/purge-fake-data', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`

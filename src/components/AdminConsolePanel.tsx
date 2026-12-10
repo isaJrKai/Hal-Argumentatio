@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { useCallback, useEffect, useState } from 'react';
 import { Search, RefreshCw, ShieldCheck, Users, UserCheck, UserX, ShieldAlert } from 'lucide-react';
 
@@ -36,9 +37,9 @@ export default function AdminConsolePanel({ token }: { token: string }) {
     try {
       const headers = { Authorization: `Bearer ${token}` };
       const [summaryResponse, directoryResponse, automationResponse] = await Promise.all([
-        fetch('/api/admin/overview', { headers, cache: 'no-store' }),
-        fetch(`/api/admin/contractors${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`, { headers, cache: 'no-store' }),
-        fetch('/api/admin/automation/health', { headers, cache: 'no-store' })
+        apiFetch('/api/admin/overview', { headers, cache: 'no-store' }),
+        apiFetch(`/api/admin/contractors${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ''}`, { headers, cache: 'no-store' }),
+        apiFetch('/api/admin/automation/health', { headers, cache: 'no-store' })
       ]);
       if (!summaryResponse.ok || !directoryResponse.ok || !automationResponse.ok) {
         const failed = !summaryResponse.ok ? summaryResponse : !directoryResponse.ok ? directoryResponse : automationResponse;
@@ -58,7 +59,7 @@ export default function AdminConsolePanel({ token }: { token: string }) {
     if (!window.confirm(`Are you sure you want to ${action} ${account.companyName} (${account.email})?`)) return;
     setBusyId(account.id); setError('');
     try {
-      const response = await fetch(`/api/admin/contractors/${encodeURIComponent(account.id)}`, {
+      const response = await apiFetch(`/api/admin/contractors/${encodeURIComponent(account.id)}`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(change)

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Activity, 
@@ -70,7 +71,7 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
   const fetchAuditLogs = async (retry = 1) => {
     try {
       const activeToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch('/api/system/audit-logs', {
+      const res = await apiFetch('/api/system/audit-logs', {
         headers: activeToken ? { 'Authorization': `Bearer ${activeToken}` } : {}
       });
       if (res.ok) {
@@ -110,7 +111,7 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
       const requestHeaders = authenticated
         ? { ...headers, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) }
         : {};
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method,
         headers: requestHeaders,
         ...(method === 'POST' ? { body: '{}' } : {})

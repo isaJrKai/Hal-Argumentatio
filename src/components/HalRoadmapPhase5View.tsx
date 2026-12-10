@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   AlertCircle,
@@ -52,7 +53,7 @@ export const HalRoadmapPhase5View: React.FC = () => {
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase5/status', {
+      const res = await apiFetch('/api/roadmap/phase5/status', {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -81,7 +82,7 @@ export const HalRoadmapPhase5View: React.FC = () => {
     setIsSyncingBrain(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase5/sync-brain', {
+      const res = await apiFetch('/api/roadmap/phase5/sync-brain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
       });
@@ -111,7 +112,7 @@ export const HalRoadmapPhase5View: React.FC = () => {
     setIsFederating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase5/federate-regions', {
+      const res = await apiFetch('/api/roadmap/phase5/federate-regions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
       });
@@ -136,7 +137,7 @@ export const HalRoadmapPhase5View: React.FC = () => {
     setIsPropagating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase5/propagate-ontology', {
+      const res = await apiFetch('/api/roadmap/phase5/propagate-ontology', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
       });

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Key, 
@@ -109,7 +110,7 @@ export default function SettingsPanel({
   const [publicLinkError, setPublicLinkError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/public-link/status')
+    apiFetch('/api/public-link/status')
       .then(res => res.json())
       .then(data => {
         if (data && data.mode) setPublicLinkMode(data.mode);
@@ -121,7 +122,7 @@ export default function SettingsPanel({
   const handleUpdatePublicLinkMode = async (newMode: 'safe_sandbox' | 'disabled' | 'open') => {
     setPublicLinkLoading(true);
     try {
-      const res = await fetch('/api/public-link/mode', {
+      const res = await apiFetch('/api/public-link/mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ mode: newMode })
@@ -194,7 +195,7 @@ export default function SettingsPanel({
     setResetSuccess(null);
 
     try {
-      const res = await fetch('/api/system/campaign-reset', {
+      const res = await apiFetch('/api/system/campaign-reset', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -240,7 +241,7 @@ export default function SettingsPanel({
     setPostgresTesting(true);
     setPostgresStatus(null);
     try {
-      const res = await fetch('/api/system/postgres-connect', {
+      const res = await apiFetch('/api/system/postgres-connect', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -264,7 +265,7 @@ export default function SettingsPanel({
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       };
-      const previewResponse = await fetch('/api/system/postgres-sync', {
+      const previewResponse = await apiFetch('/api/system/postgres-sync', {
         method: 'POST',
         headers,
         body: JSON.stringify({ mode: 'preview' })
@@ -291,7 +292,7 @@ export default function SettingsPanel({
         return;
       }
 
-      const commitResponse = await fetch('/api/system/postgres-sync', {
+      const commitResponse = await apiFetch('/api/system/postgres-sync', {
         method: 'POST',
         headers,
         body: JSON.stringify({ mode: 'commit', confirm: true })
@@ -348,7 +349,7 @@ export default function SettingsPanel({
     setGoogleAdsSyncing(true); setGoogleAdsSyncResult(null);
     try {
       const authToken=token||localStorage.getItem('halbiz_auth_token')||localStorage.getItem('token')||'';
-      const response=await fetch('/api/forecasting/google-ads/sync',{method:'POST',headers:{Authorization:`Bearer ${authToken}`}});
+      const response=await apiFetch('/api/forecasting/google-ads/sync',{method:'POST',headers:{Authorization:`Bearer ${authToken}`}});
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.error||'Google Ads history sync failed.');
       setGoogleAdsSyncResult(result.message||`Imported ${result.imported||0} records.`);
@@ -366,7 +367,7 @@ export default function SettingsPanel({
     const fetchCreds = async (retry = 1) => {
       try {
         const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-        const res = await fetch('/api/connectors/credentials', {
+        const res = await apiFetch('/api/connectors/credentials', {
           headers: token ? { 'Authorization': `Bearer ${token}` } : {}
         });
         if (res.ok) {
@@ -398,7 +399,7 @@ export default function SettingsPanel({
     setConnectorSaving(prev => ({ ...prev, [service]: true }));
     setConnectorKeySuccess(null);
     try {
-      const res = await fetch('/api/connectors/credentials', {
+      const res = await apiFetch('/api/connectors/credentials', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -439,7 +440,7 @@ export default function SettingsPanel({
     }
     setPasswordSaving(true);
     try {
-      const response = await fetch('/api/auth/change-password', {
+      const response = await apiFetch('/api/auth/change-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

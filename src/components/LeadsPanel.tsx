@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Lead, LeadEvent } from '../types';
 import { motion } from 'motion/react';
@@ -46,9 +47,10 @@ interface LeadsPanelProps {
   token: string;
   onRefresh: () => void;
   onCreateLandingPage?: (lead: Lead) => void;
+  onPrepareOutreach?: (lead: Lead) => void;
 }
 
-export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage }: LeadsPanelProps) {
+export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage, onPrepareOutreach }: LeadsPanelProps) {
   const { activeCity, activeNiche, activeIndustry, supportedNiches, supportedCities, addCustomCity } = useBusinessContext();
 
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -95,7 +97,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setHarvestedLeads([]);
     setSelectedIndices(new Set());
     try {
-      const res = await fetch('/api/leads/harvest', {
+      const res = await apiFetch('/api/leads/harvest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -130,7 +132,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   };
 
   const handleImportOsmPlace = useCallback(async (candidate: OsmTradeCandidate) => {
-    const res = await fetch('/api/leads/ingest', {
+    const res = await apiFetch('/api/leads/ingest', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -175,7 +177,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setIngesting(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/ingest', {
+      const res = await apiFetch('/api/leads/ingest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -202,7 +204,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setReplacing(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/purge-and-replace', {
+      const res = await apiFetch('/api/leads/purge-and-replace', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,7 +237,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setProbingGroundingId(leadId);
     setGroundingFeedback(null);
     try {
-      const res = await fetch(`/api/leads/${leadId}/verify-grounding`, {
+      const res = await apiFetch(`/api/leads/${leadId}/verify-grounding`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -266,7 +268,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setVerifyingAllGrounding(true);
     setGroundingFeedback(null);
     try {
-      const res = await fetch('/api/leads/verify-all', {
+      const res = await apiFetch('/api/leads/verify-all', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -381,7 +383,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     const effectiveToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token')) : '');
     if (!effectiveToken) return;
 
-    fetch('/api/system/audit-logs', {
+    apiFetch('/api/system/audit-logs', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -396,7 +398,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
   const fetchLeadEvents = async (leadId: string) => {
     try {
-      const res = await fetch(`/api/leads/${leadId}/events`, {
+      const res = await apiFetch(`/api/leads/${leadId}/events`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
@@ -411,7 +413,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/leads', {
+      const res = await apiFetch('/api/leads', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -444,7 +446,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !newEventNotes.trim()) return;
 
     try {
-      const res = await fetch(`/api/leads/${selectedLead.id}/events`, {
+      const res = await apiFetch(`/api/leads/${selectedLead.id}/events`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -470,7 +472,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !revenueAmount) return;
     setRevenueError(null);
     try {
-      const res = await fetch('/api/revenues', {
+      const res = await apiFetch('/api/revenues', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -499,7 +501,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
   const updateLeadStatus = async (lead: Lead, status: Lead['status']) => {
     try {
-      const res = await fetch(`/api/leads/${lead.id}`, {
+      const res = await apiFetch(`/api/leads/${lead.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -665,7 +667,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
     setImportingLeads(true);
     try {
-      const res = await fetch('/api/leads/bulk', {
+      const res = await apiFetch('/api/leads/bulk', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -748,7 +750,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           l.createdAt
         ]);
       } else if (exportDataType === 'events') {
-        const res = await fetch('/api/leads-events/all', {
+        const res = await apiFetch('/api/leads-events/all', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch events log');
@@ -766,7 +768,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           e.createdAt
         ]);
       } else if (exportDataType === 'revenue') {
-        const res = await fetch('/api/revenues', {
+        const res = await apiFetch('/api/revenues', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch revenues');
@@ -900,6 +902,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                     />
                   ) : (
                     <select
+                      aria-label="Target city"
                       value={harvestCity}
                       onChange={(e) => setHarvestCity(e.target.value)}
                       className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -914,6 +917,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 <div>
                   <label className="block text-[9px] font-mono text-text-dim uppercase tracking-wider mb-1 font-bold">Trade Niche</label>
                   <select
+                    aria-label="Trade niche"
                     value={harvestNiche}
                     onChange={(e) => setHarvestNiche(e.target.value)}
                     className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -930,6 +934,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                   <div className="flex items-center gap-2 mb-1">
                     <label className="text-[9px] font-mono text-text-dim uppercase tracking-wider font-bold">Limit:</label>
                     <select
+                      aria-label="Prospect scan limit"
                       value={harvestLimit}
                       onChange={(e) => setHarvestLimit(Number(e.target.value))}
                       className="bg-card-inner border border-border-dark text-[10px] font-mono text-text-primary px-1.5 py-0.5 rounded-sm"
@@ -1295,6 +1300,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Dataset to Export
                       </label>
                       <select
+                        aria-label="Dataset to export"
                         value={exportDataType}
                         onChange={(e: any) => setExportDataType(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1310,6 +1316,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Date Filter Range
                       </label>
                       <select
+                        aria-label="Export date range"
                         value={exportDateFilter}
                         onChange={(e: any) => setExportDateFilter(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1380,6 +1387,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
 
           <div className="flex gap-2 w-full sm:w-auto">
             <select
+              aria-label="Filter prospects by city"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
               className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1389,6 +1397,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             </select>
 
             <select
+              aria-label="Filter prospects by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1611,6 +1620,18 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                   {selectedLead.notes || 'No profile notes captured.'}
                 </div>
               </div>
+
+              {onPrepareOutreach && (
+                <button
+                  type="button"
+                  onClick={() => onPrepareOutreach(selectedLead)}
+                  className="w-full px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
+                  title="Open this prospect in Engage with a draft addressed to them. Nothing is sent."
+                >
+                  <Send className="inline-block w-3.5 h-3.5 mr-2" />
+                  Prepare outreach draft
+                </button>
+              )}
 
               {onCreateLandingPage && (
                 <button
@@ -1891,6 +1912,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 />
                 <div className="flex justify-between items-center">
                   <select
+                    aria-label="Activity type"
                     value={newEventType}
                     onChange={(e) => setNewEventType(e.target.value)}
                     className="bg-card-inner border border-border-dark rounded-sm px-2 py-1 text-[10px] font-mono text-text-secondary font-bold focus:outline-none focus:border-brand"

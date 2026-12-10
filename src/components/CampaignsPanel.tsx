@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { useState, useEffect } from 'react';
 import { Campaign, PerformanceSnapshot, Lead } from '../types';
 import { motion } from 'motion/react';
@@ -69,7 +70,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
   const handleDiagnoseCampaignsWithHermes = async (targetCampaign?: Campaign) => {
     setIsDiagnosing(true);
     try {
-      const res = await fetch('/api/hermes/diagnostics/scan', {
+      const res = await apiFetch('/api/hermes/diagnostics/scan', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -126,7 +127,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
 
   const fetchGatewayStatus = async () => {
     try {
-      const res = await fetch('/api/dispatch/status', {
+      const res = await apiFetch('/api/dispatch/status', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -140,7 +141,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
 
   const fetchDispatchHistory = async () => {
     try {
-      const res = await fetch('/api/dispatch/history', {
+      const res = await apiFetch('/api/dispatch/history', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -164,7 +165,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
 
     try {
       if (recipientMode === 'new_leads') {
-        const res = await fetch('/api/dispatch/campaign-batch', {
+        const res = await apiFetch('/api/dispatch/campaign-batch', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -183,7 +184,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
         setDispatchResult(data);
       } else {
         if (dispatchChannel === 'webhook') {
-          const res = await fetch('/api/dispatch/webhook', {
+          const res = await apiFetch('/api/dispatch/webhook', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -204,7 +205,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
           const data = await res.json();
           setDispatchResult(data);
         } else {
-          const res = await fetch('/api/dispatch/campaign-batch', {
+          const res = await apiFetch('/api/dispatch/campaign-batch', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -235,7 +236,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
   const handleSelectCampaign = async (c: Campaign) => {
     setSelectedCampaign(c);
     try {
-      const res = await fetch(`/api/campaigns/${c.id}/performance`, {
+      const res = await apiFetch(`/api/campaigns/${c.id}/performance`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
@@ -251,7 +252,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
     if (!camp1Id || !camp2Id) return;
     setCompareLoading(true);
     try {
-      const res = await fetch(`/api/campaigns/compare?id1=${camp1Id}&id2=${camp2Id}`, {
+      const res = await apiFetch(`/api/campaigns/compare?id1=${camp1Id}&id2=${camp2Id}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();

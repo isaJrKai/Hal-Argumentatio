@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { Forecast, LearningInsight } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -70,7 +71,7 @@ export default function IntelligencePanel({
       if (!authToken) return;
       setLoadingOutcomes(true);
       try {
-        const res = await fetch('/api/revenue/outcomes', {
+        const res = await apiFetch('/api/revenue/outcomes', {
           headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (res.ok) {
@@ -93,7 +94,7 @@ export default function IntelligencePanel({
   const handleMeasureOutcomes = async () => {
     const authToken = token || localStorage.getItem('halbiz_auth_token') || '';
     try {
-      const res = await fetch('/api/revenue/outcomes/measure', {
+      const res = await apiFetch('/api/revenue/outcomes/measure', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
@@ -160,7 +161,7 @@ export default function IntelligencePanel({
       const effectiveToken = token || localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
       if (!effectiveToken) return;
       try {
-        const res = await fetch('/api/intelligence/chat/history', {
+        const res = await apiFetch('/api/intelligence/chat/history', {
           headers: {
             'Authorization': `Bearer ${effectiveToken}`
           }
@@ -204,7 +205,7 @@ export default function IntelligencePanel({
     setSending(true);
 
     try {
-      const res = await fetch('/api/intelligence/chat', {
+      const res = await apiFetch('/api/intelligence/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -246,7 +247,7 @@ export default function IntelligencePanel({
   const handleClearHistory = async () => {
     if (!window.confirm("Are you sure you want to permanently clear your chat history?")) return;
     try {
-      const res = await fetch('/api/intelligence/chat/history', {
+      const res = await apiFetch('/api/intelligence/chat/history', {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -279,7 +280,7 @@ export default function IntelligencePanel({
   const handleDeleteMessage = async (id: string) => {
     if (id === 'init') return;
     try {
-      const res = await fetch(`/api/intelligence/chat/messages/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/api/intelligence/chat/messages/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -328,7 +329,7 @@ export default function IntelligencePanel({
   const handleCreateForecast = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/scheduler', {
+      const res = await apiFetch('/api/scheduler', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

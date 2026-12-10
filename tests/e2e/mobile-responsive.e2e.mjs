@@ -6,21 +6,67 @@ async function openReviewWorkspace(page, width) {
   await page.setViewportSize({ width, height: 844 });
   await page.goto('/?review=1');
   await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
 }
 
-async function chooseMobileNavigation(page, label, advanced = false) {
-  await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-  await expect(drawer).toBeVisible();
-  if (advanced) {
-    const moreTools = drawer.getByRole('button', { name: /More tools/ });
-    if (await moreTools.getAttribute('aria-expanded') !== 'true') {
-      await moreTools.click();
-    }
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'true');
+const WORKSPACE_FOR_SECTION = {
+  Today: 'Home',
+  Prospects: 'Find',
+  'Sales pipeline': 'Find',
+  'Territory map': 'Find',
+  Outreach: 'Engage',
+  Campaigns: 'Engage',
+  'Deal notes': 'Engage',
+  'Landing pages': 'Build',
+  'Lead capture forms': 'Build',
+  'Email designer': 'Build',
+  'Creative studio': 'Build',
+  'ROI calculators': 'Build',
+  'Client reports': 'Build',
+  Documents: 'Build',
+  Contracts: 'Build',
+  'Client work': 'Deliver',
+  Tasks: 'Operate',
+  'Work history': 'Operate',
+  Schedules: 'Operate',
+  Connections: 'Operate',
+  Money: 'Operate',
+  Insights: 'Operate',
+  Team: 'Operate',
+  Settings: 'Operate',
+  Missions: 'Operate',
+  'HAL assistant': 'Operate',
+  'Operating loop': 'Operate',
+  'Decision engine': 'Operate',
+  'Revenue intelligence': 'Operate',
+  'Company vault': 'Operate',
+  'Verified tools': 'Operate',
+  'Operating guide': 'Operate',
+  'System status': 'Operate',
+};
+
+async function chooseMobileNavigation(page, label) {
+  const workspace = WORKSPACE_FOR_SECTION[label] || label;
+  const primaryNav = page.getByRole('navigation', { name: 'Primary mobile navigation' });
+
+  if (workspace === 'Operate') {
+    await primaryNav.getByRole('button', { name: 'More workspaces and tools' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Main navigation' });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: 'Operate', exact: true }).click();
+    await expect(drawer).toBeHidden();
+  } else {
+    await primaryNav.getByRole('button', { name: workspace, exact: true }).click();
   }
-  await drawer.getByText(label, { exact: true }).first().click();
-  await expect(drawer).toBeHidden();
+
+  if (label !== workspace) {
+    const shortcuts = page.locator('.hal-workspace-shortcuts');
+    await expect(shortcuts).toBeVisible();
+    const section = shortcuts.getByRole('button', { name: label, exact: true });
+    await section.scrollIntoViewIfNeeded();
+    await section.click();
+    await expect(section).toHaveAttribute('aria-current', 'page');
+  }
 }
 
 async function expectNoPageOverflow(page, width) {
@@ -37,16 +83,7 @@ async function expectNoPageOverflow(page, width) {
 for (const width of mobileWidths) {
   test(`mobile navigation and Maps remain usable without horizontal page overflow at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await page.getByRole('button', { name: 'Open navigation menu' }).click();
-    const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-    await expect(drawer).toBeVisible();
-    const moreTools = drawer.getByRole('button', { name: /More tools/ });
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'false');
-    await moreTools.click();
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'true');
-    await expect(drawer.getByText('Lead Map', { exact: true })).toBeVisible();
-    await drawer.getByText('Lead Map', { exact: true }).click();
-    await expect(drawer).toBeHidden();
+    await chooseMobileNavigation(page, 'Territory map');
     await expect(page.getByText('TERRITORY LEDGER LIST')).toBeVisible({ timeout: 30000 });
     const mapCanvas = page.locator('.hal-map-canvas');
     await expect(mapCanvas).toBeVisible();
@@ -59,7 +96,7 @@ for (const width of mobileWidths) {
 
   test(`mobile chat history opens as a dismissible drawer at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await chooseMobileNavigation(page, 'HAL Assistant', true);
+    await chooseMobileNavigation(page, 'HAL assistant');
     const composer = page.locator('.hal-chat-composer');
     await expect(composer).toBeVisible();
     const composerBounds = await composer.boundingBox();
@@ -89,31 +126,39 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
   await openReviewWorkspace(page, width);
 
   const coreWorkspaces = [
-    { label: 'Overview', advanced: false },
-    { label: 'Leads', advanced: false },
-    { label: 'Campaigns', advanced: false },
-    { label: 'Outreach', advanced: false },
-    { label: 'Landing Pages', advanced: false },
-    { label: 'Money', advanced: false },
-    { label: 'Insights', advanced: false },
-    { label: 'Settings', advanced: false },
-    { label: 'Sales Pipeline', advanced: true },
-    { label: 'Tasks', advanced: true },
-    { label: 'Lead Map', advanced: true },
-    { label: 'HAL Assistant', advanced: true },
+    { label: 'Today' },
+    { label: 'Prospects' },
+    { label: 'Campaigns' },
+    { label: 'Outreach' },
+    { label: 'Landing pages' },
+    { label: 'Client work' },
+    { label: 'Money' },
+    { label: 'Insights' },
+    { label: 'Settings' },
+    { label: 'Sales pipeline' },
+    { label: 'Tasks' },
+    { label: 'Territory map' },
+    { label: 'HAL assistant' },
+    { label: 'Schedules' },
   ];
 
-  for (const { label, advanced } of coreWorkspaces) {
-    await chooseMobileNavigation(page, label, advanced);
+  for (const { label } of coreWorkspaces) {
+    await chooseMobileNavigation(page, label);
 
-    const workspace = page.locator('.hal-mobile-workspace');
-    await expect(workspace).toBeVisible();
-    const bounds = await workspace.boundingBox();
-    expect(bounds).not.toBeNull();
+    await expect(page.locator('.hal-mobile-workspace:visible').first()).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const visible = Array.from(document.querySelectorAll('.hal-mobile-workspace'))
+        .find(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
+      if (!visible) return null;
+      const rect = visible.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    expect(bounds, `${label} should have a visible workspace surface`).not.toBeNull();
+    if (!bounds) throw new Error(`${label} workspace surface was not measurable`);
     expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
     await expectNoPageOverflow(page, width);
 
-    if (label === 'HAL Assistant') {
+    if (label === 'HAL assistant') {
       await expect(page.locator('.hal-chat-composer textarea')).toBeVisible();
     }
   }
@@ -122,7 +167,7 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
 test('mobile chat composer remains reachable in a short-height viewport', async ({ page }) => {
   await openReviewWorkspace(page, 390);
   await page.setViewportSize({ width: 390, height: 420 });
-  await chooseMobileNavigation(page, 'HAL Assistant', true);
+  await chooseMobileNavigation(page, 'HAL assistant');
 
   const composer = page.locator('.hal-chat-composer');
   await expect(composer).toBeVisible();
@@ -135,7 +180,8 @@ test('desktop navigation and workspace layout remain available at tablet and des
   for (const width of [768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/?review=1');
-    await expect(page.locator('#hal-primary-workspace-tabs')).toBeVisible();
+    await expect(page.locator('.hal-workspace-header')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeHidden();
     const workspace = page.locator('.hal-mobile-workspace');
     await expect(workspace).toBeVisible();

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Globe, 
@@ -135,7 +136,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const fetchArtifacts = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/hermes/artifacts', {
+      const res = await apiFetch('/api/hermes/artifacts', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -220,7 +221,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const handleSavePage = async () => {
     setIsSaving(true);
     try {
-      const res = await fetch('/api/landing-pages/save', {
+      const res = await apiFetch('/api/landing-pages/save', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -268,7 +269,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
     }
     if (!window.confirm('Publish this exact saved version publicly?')) return;
     try {
-      const response = await fetch(`/api/landing-pages/${encodeURIComponent(config.id)}/publish`, {
+      const response = await apiFetch(`/api/landing-pages/${encodeURIComponent(config.id)}/publish`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -341,7 +342,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   const handleSimulateLead = async () => {
     setIsSimulatingLead(true);
     try {
-      const res = await fetch('/api/public/landing-leads', {
+      const res = await apiFetch('/api/public/landing-leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -436,6 +437,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <div className="flex items-center gap-2 mt-0.5">
               <input
                 type="text"
+                aria-label="Landing page title"
                 value={config.title}
                 onChange={(e) => setConfig({ ...config, title: e.target.value })}
                 className="text-xs text-text-secondary font-semibold bg-transparent border-b border-dashed border-border-dim hover:border-amber-400 focus:outline-none focus:border-amber-400 w-48 sm:w-64 truncate"
@@ -616,6 +618,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <div className="flex items-center gap-1 bg-bg-raised border border-border-dim rounded-xl px-2 py-1">
             <Palette className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <select
+              aria-label="Landing page colour preset"
               value={config.branding.colorPreset || 'emergency_amber'}
               onChange={(e) => {
                 const preset = e.target.value as any;

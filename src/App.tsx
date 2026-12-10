@@ -100,6 +100,9 @@ const ChatBotPanel = lazy(() => import('./components/ChatBotPanel').then(module 
 const UnifiedCommunicationsHub = lazy(() => import('./components/UnifiedCommunicationsHub').then(module => ({ default: module.UnifiedCommunicationsHub })));
 
 import { useBusinessContext } from './context/BusinessContext';
+import { apiFetch } from './lib/apiClient';
+import { getInitialWorkspaceTab, getNavigationGroups, getPrimaryNavigationGroups, getWorkspaceTabFromUrl, syncWorkspaceTabToUrl } from './app/navigation';
+import { MobileBottomNavigation, WorkspaceHeader } from './components/ui/WorkspaceChrome';
 
 import { 
   Lead, 
@@ -175,7 +178,7 @@ export default function App() {
     const controller = new AbortController();
     let isCurrent = true;
 
-    fetch('/api/auth/me', {
+    apiFetch('/api/auth/me', {
       headers: { 'Authorization': `Bearer ${token}` },
       signal: controller.signal
     })
@@ -267,12 +270,26 @@ export default function App() {
   }, []);
 
   // Active Panel Tab
-  const [activeTab, setActiveTab] = useState('overview');
-  const [showMoreNavigation, setShowMoreNavigation] = useState(false);
-  const primaryNavigationTabs = ['overview', 'leads', 'campaigns', 'communications', 'landing-studio', 'financials', 'forecasts', 'credentials'];
+  const [activeTab, setActiveTab] = useState(getInitialWorkspaceTab);
+  const navigationHistoryModeRef = useRef<'replace' | 'push' | 'pop'>('replace');
+  const activeTabRef = useRef(activeTab);
   useEffect(() => {
-    if (!primaryNavigationTabs.includes(activeTab)) setShowMoreNavigation(true);
+    activeTabRef.current = activeTab;
+    const mode = navigationHistoryModeRef.current;
+    navigationHistoryModeRef.current = 'push';
+    if (mode !== 'pop') syncWorkspaceTabToUrl(activeTab, mode);
   }, [activeTab]);
+  useEffect(() => {
+    const handleBrowserNavigation = () => {
+      const nextTab = getWorkspaceTabFromUrl();
+      if (nextTab && nextTab !== activeTabRef.current) {
+        navigationHistoryModeRef.current = 'pop';
+        setActiveTab(nextTab);
+      }
+    };
+    window.addEventListener('popstate', handleBrowserNavigation);
+    return () => window.removeEventListener('popstate', handleBrowserNavigation);
+  }, []);
   const [isGuidedTourOpen, setIsGuidedTourOpen] = useState(false);
   const [showGuidedTourWelcome, setShowGuidedTourWelcome] = useState(false);
 
@@ -299,6 +316,7 @@ export default function App() {
   // Business Data Store
   const [leads, setLeads] = useState<Lead[]>([]);
   const [landingLeadContext, setLandingLeadContext] = useState<any | null>(null);
+  const [engageLeadId, setEngageLeadId] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [revenues, setRevenues] = useState<Revenue[]>([]);
   const [forecasts, setForecasts] = useState<Forecast[]>([]);
@@ -459,74 +477,18 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
   }, [theme]);
 
-  // Global fetch interceptor to attach auth tokens, handle transient network hiccups, and catch expired sessions
   useEffect(() => {
-    const originalFetch = window.fetch;
-    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      let modifiedInit = init ? { ...init } : {};
-      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-
-      // Auto-inject or repair Authorization header for /api requests if not an auth endpoint
-      if (!reviewMode && urlStr && urlStr.startsWith('/api') && !urlStr.startsWith('/api/auth/')) {
-        const storedToken = token || readLocalStorage('halbiz_auth_token') || readLocalStorage('token');
-        if (storedToken) {
-          const headers = new Headers(modifiedInit.headers || {});
-          const existingAuth = headers.get('Authorization');
-          const isInvalidAuth = !existingAuth ||
-            existingAuth === 'Bearer' ||
-            existingAuth === 'Bearer ' ||
-            existingAuth === 'Bearer null' ||
-            existingAuth === 'Bearer undefined' ||
-            existingAuth.trim() === 'Bearer';
-
-          if (isInvalidAuth) {
-            headers.set('Authorization', `Bearer ${storedToken}`);
-            modifiedInit.headers = headers;
-          }
-        }
-      }
-
-      // Execute request with resilient retry for ephemeral dev-server boot / network stalls
-      let response: Response;
-      try {
-        response = await originalFetch(input, modifiedInit);
-      } catch (networkErr: any) {
-        const method = (modifiedInit.method || 'GET').toUpperCase();
-        if (method === 'GET' && urlStr && urlStr.startsWith('/api')) {
-          // Dev server / Vite middleware warm-up retry: wait 350ms and retry once
-          await new Promise((resolve) => setTimeout(resolve, 350));
-          try {
-            response = await originalFetch(input, modifiedInit);
-          } catch (retryErr) {
-            // One final backoff attempt
-            await new Promise((resolve) => setTimeout(resolve, 700));
-            response = await originalFetch(input, modifiedInit);
-          }
-        } else {
-          throw networkErr;
-        }
-      }
-
-      // Gracefully handle genuinely expired authentication tokens across /api calls
-      if (!reviewMode && response.status === 401 && urlStr && urlStr.startsWith('/api') && !urlStr.startsWith('/api/auth/')) {
-        const hasStoredSession = token || readLocalStorage('halbiz_auth_token') || readLocalStorage('token');
-        if (hasStoredSession) {
-          console.warn('Session token expired or invalid; resetting authentication state.');
-          removeLocalStorage('halbiz_auth_token');
-          removeLocalStorage('token');
-          removeLocalStorage('halbiz_auth_contractor');
-          setToken(null);
-          setContractor(null);
-          window.dispatchEvent(new Event('halbiz_auth_expired'));
-        }
-      }
-
-      return response;
+    const handleSessionExpired = () => {
+      if (reviewMode) return;
+      removeLocalStorage('halbiz_auth_token');
+      removeLocalStorage('token');
+      removeLocalStorage('halbiz_auth_contractor');
+      setToken(null);
+      setContractor(null);
     };
-    return () => {
-      window.fetch = originalFetch;
-    };
-  }, [token, reviewMode]);
+    window.addEventListener('halbiz_auth_expired', handleSessionExpired);
+    return () => window.removeEventListener('halbiz_auth_expired', handleSessionExpired);
+  }, [reviewMode]);
 
   // Auto-fetch data on token load
   useEffect(() => {
@@ -723,7 +685,7 @@ export default function App() {
     try {
       const headers = { 'Authorization': `Bearer ${token}` };
       const results = await Promise.allSettled(endpoints.map(async endpoint => {
-        const response = await fetch(endpoint.url, { headers, signal: controller.signal });
+        const response = await apiFetch(endpoint.url, { headers, signal: controller.signal });
         const payload = await readApiResponse<unknown>(response, endpoint.label);
         if (!Array.isArray(payload)) {
           throw new Error(`${endpoint.label}: expected an array response but received ${payload === null ? 'null' : typeof payload}.`);
@@ -854,7 +816,7 @@ export default function App() {
     const connect = async () => {
       currentController = new AbortController();
       try {
-        const response = await fetch('/api/events', {
+        const response = await apiFetch('/api/events', {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${sessionToken}`
@@ -866,7 +828,7 @@ export default function App() {
 
         // Recover notifications created while this app was closed or disconnected.
         try {
-          const historyResponse = await fetch('/api/notifications', {
+          const historyResponse = await apiFetch('/api/notifications', {
             headers: { Authorization: `Bearer ${sessionToken}` },
             signal: currentController.signal
           });
@@ -938,7 +900,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', {
+      await apiFetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -956,7 +918,7 @@ export default function App() {
 
   const markNotificationRead = async (notificationId: string) => {
     try {
-      const response = await fetch(`/api/notifications/${encodeURIComponent(notificationId)}`, {
+      const response = await apiFetch(`/api/notifications/${encodeURIComponent(notificationId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` },
         body: JSON.stringify({ read: true })
@@ -970,7 +932,7 @@ export default function App() {
 
   const markAllNotificationsRead = async () => {
     try {
-      const response = await fetch('/api/notifications/read-all', {
+      const response = await apiFetch('/api/notifications/read-all', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token || ''}` }
       });
@@ -1028,77 +990,8 @@ export default function App() {
     );
   }
 
-  // Structured navigation hierarchy for left panel (tools not represented in the top ribbon)
-  // Eight primary workspaces keep the daily path visible. Advanced and legacy
-  // capabilities remain available under More tools until their consolidations pass.
-  // Six clear workspaces. Every existing module remains reachable; this is
-  // a navigation consolidation, not a feature deletion or route rewrite.
-  const navigationGroups = [
-    {
-      group: 'Home',
-      items: [
-        { id: 'overview', label: 'Today', icon: Activity },
-      ],
-    },
-    {
-      group: 'Find',
-      items: [
-        { id: 'leads', label: 'Prospects', icon: Compass },
-        { id: 'board', label: 'Sales pipeline', icon: Users },
-        { id: 'map', label: 'Territory map', icon: Map },
-      ],
-    },
-    {
-      group: 'Engage',
-      items: [
-        { id: 'campaigns', label: 'Campaigns', icon: TrendingUp },
-        { id: 'communications', label: 'Outreach', icon: Send },
-        { id: 'debrief', label: 'Deal notes', icon: Check },
-      ],
-    },
-    {
-      group: 'Build',
-      items: [
-        { id: 'landing-studio', label: 'Landing pages', icon: Globe },
-        { id: 'form-builder', label: 'Lead capture forms', icon: FileCheck },
-        { id: 'email-designer', label: 'Email designer', icon: Mail },
-        { id: 'hermes-lab', label: 'Creative studio', icon: Sparkles },
-        { id: 'calculators', label: 'ROI calculators', icon: Calculator },
-      ],
-    },
-    {
-      group: 'Deliver',
-      items: [
-        { id: 'delivery', label: 'Client work', icon: Briefcase },
-        { id: 'contracts', label: 'Contracts', icon: FileCheck2 },
-        { id: 'whitelabel-reports', label: 'Client reports', icon: Building2 },
-        { id: 'document-studio', label: 'Documents', icon: FileText },
-      ],
-    },
-    {
-      group: 'Operate',
-      items: [
-        { id: 'financials', label: 'Money', icon: DollarSign },
-        { id: 'forecasts', label: 'Insights', icon: LineChart },
-        { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-        { id: 'work-history', label: 'Work history', icon: Activity },
-        { id: 'staff', label: 'Team', icon: Users },
-        { id: 'missions', label: 'Missions', icon: Briefcase },
-        { id: 'chat', label: 'HAL assistant', icon: Bot },
-        { id: 'loop-engine', label: 'Operating loop', icon: RefreshCw },
-        { id: 'neural', label: 'Decision engine', icon: Network },
-        { id: 'revenue-intelligence', label: 'Revenue intelligence', icon: LineChart },
-        { id: 'drive', label: 'Company vault', icon: FileText },
-        { id: 'skills', label: 'Verified tools', icon: Sparkles },
-        { id: 'scheduler', label: 'Task schedule', icon: Play },
-        { id: 'connectors', label: 'Connected apps', icon: Share2 },
-        { id: 'about', label: 'Operating guide', icon: BookOpen },
-        { id: 'health', label: 'System status', icon: Activity },
-        { id: 'credentials', label: 'Settings', icon: Settings },
-        ...(contractor?.role === 'admin' ? [{ id: 'admin', label: 'Admin console', icon: Shield }] : []),
-      ],
-    },
-  ];
+  const navigationGroups = getNavigationGroups(contractor?.role === 'admin');
+  const primaryNavigationGroups = getPrimaryNavigationGroups(contractor?.role === 'admin');
 
   const unreadNotificationsCount = notifications.filter(notification => !notification.read).length;
   const contractorFirstName = contractor?.name ? contractor.name.split(' ')[0] : 'Operator';
@@ -1223,24 +1116,10 @@ export default function App() {
 
                 {/* Scrollable category list with accessible 44px+ touch targets */}
                 <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-                  {navigationGroups.map((group) => (
+                  {primaryNavigationGroups.map((group) => (
                     <div key={group.group} className="space-y-1">
-                      {group.group === 'MORE TOOLS' ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowMoreNavigation(value => !value)}
-                          aria-expanded={showMoreNavigation}
-                          className="w-full min-h-10 px-3.5 pt-2 pb-1 flex items-center justify-between text-[10px] font-semibold tracking-wide text-text-secondary hover:text-text-primary"
-                        >
-                          <span>More tools</span>
-                          <span className="text-[10px]">{showMoreNavigation ? 'Hide' : 'Show'}</span>
-                        </button>
-                      ) : (
-                        <div className="px-3.5 pt-2 pb-1 text-[10px] font-semibold tracking-wide text-text-secondary">
-                          {group.group}
-                        </div>
-                      )}
-                      {(group.group !== 'MORE TOOLS' || showMoreNavigation) && group.items.map((item) => {
+                      {group.items.length > 1 && <div className="hal-nav-group-label px-3.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
+                      {group.items.map((item) => {
                         const active = activeTab === item.id;
                         return (
                           <button
@@ -1249,18 +1128,15 @@ export default function App() {
                               setActiveTab(item.id);
                               setIsMobileMenuOpen(false);
                             }}
-                            className={`min-h-[44px] px-3.5 py-2.5 w-full flex items-center text-left rounded-lg transition-all border my-1 cursor-pointer ${
-                              active 
-                                ? 'text-text-primary bg-bg-subtle border-border-dim font-semibold shadow-xs'
-                                : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/60 active:bg-bg-subtle'
+                            type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
+                            className={`hal-nav-item min-h-[44px] px-3.5 py-2.5 w-full flex items-center text-left rounded-lg transition-all border my-1 cursor-pointer ${
+                              active ? 'text-text-primary bg-bg-subtle border-border-dim font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/60 active:bg-bg-subtle'
                             }`}
                           >
-                            <item.icon className={`w-4 h-4 shrink-0 transition-colors mr-3 ${
+                            <item.icon aria-hidden="true" className={`hal-nav-item-icon w-4 h-4 shrink-0 transition-colors mr-3 ${
                               active ? 'text-accent' : 'text-text-secondary'
                             }`} />
-                            <span className="text-xs font-sans font-medium truncate">
-                              {item.label}
-                            </span>
+                            <span className="hal-nav-item-label text-sm font-sans font-medium truncate">{item.label}</span>
                           </button>
                         );
                       })}
@@ -1326,41 +1202,24 @@ export default function App() {
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
             <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-              {navigationGroups.map((group) => (
+              {primaryNavigationGroups.map((group) => (
                 <div key={group.group} className="space-y-0.5">
-                  {group.group === 'MORE TOOLS' ? (
-                    <button
-                      type="button"
-                      onClick={() => setShowMoreNavigation(value => !value)}
-                      aria-expanded={showMoreNavigation}
-                      className="w-full min-h-9 px-2.5 pb-1 flex items-center justify-between text-[11px] font-semibold tracking-wide text-text-secondary hover:text-text-primary"
-                    >
-                      <span>More tools</span>
-                      <span className="text-[10px]">{showMoreNavigation ? 'Hide' : 'Show'}</span>
-                    </button>
-                  ) : (
-                    <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wide text-text-secondary">
-                      {group.group}
-                    </div>
-                  )}
-                  {(group.group !== 'MORE TOOLS' || showMoreNavigation) && group.items.map((item) => {
+                  {group.items.length > 1 && <div className="hal-nav-group-label px-2.5 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
+                  {group.items.map((item) => {
                     const active = activeTab === item.id;
                     return (
                       <button
                         key={item.id}
                         onClick={() => setActiveTab(item.id)}
-                        className={`flex items-center h-8 px-2.5 w-full text-left rounded-md transition-all border ${
-                          active 
-                            ? 'text-text-primary bg-bg-subtle border-border-dim/80 font-semibold shadow-xs'
-                            : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50'
+                        type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
+                        className={`hal-nav-item flex items-center h-10 px-2.5 w-full text-left rounded-md transition-all border ${
+                          active ? 'text-text-primary bg-bg-subtle border-border-dim/80 font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50'
                         }`}
                       >
-                        <item.icon className={`w-3.5 h-3.5 shrink-0 transition-colors mr-2.5 ${
+                        <item.icon aria-hidden="true" className={`hal-nav-item-icon w-4 h-4 shrink-0 transition-colors mr-2.5 ${
                           active ? 'text-accent' : 'text-text-secondary'
                         }`} />
-                        <span className="text-[11.5px] font-sans font-medium text-inherit truncate">
-                          {item.label}
-                        </span>
+                        <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
                       </button>
                     );
                   })}
@@ -1382,7 +1241,7 @@ export default function App() {
               type="button"
               onClick={startGuidedTour}
               className="flex items-center gap-2 w-full h-8 px-2.5 rounded-md text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer"
-              aria-label="Replay HAL guided tour"
+              aria-label="Take a guided tour"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Take a guided tour</span>
@@ -1392,10 +1251,10 @@ export default function App() {
               <button
                 id="sidebar-download-app-btn"
                 onClick={handleInstallClick}
-                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-black shadow-xs cursor-pointer"
+                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-accent-contrast shadow-xs cursor-pointer"
                 title="Download HAL Desktop App (Disappears after download)"
               >
-                <Download className="w-3.5 h-3.5 text-black" />
+                <Download className="w-3.5 h-3.5 text-accent-contrast" />
                 <span>DOWNLOAD APP</span>
               </button>
             )}
@@ -1407,9 +1266,10 @@ export default function App() {
           
           {/* THE HAL INTELLIGENCE SIGNATURE BAR (1px, scan) */}
           <div className="hal-intelligence-bar shrink-0" />
+          <WorkspaceHeader activeTab={activeTab} groups={navigationGroups} onNavigate={setActiveTab} />
 
           {/* WORKSPACE AREA */}
-          <main className="flex-1 overflow-y-auto flex flex-col relative transition-colors bg-bg-base min-w-0">
+          <main className="hal-workspace-main flex-1 overflow-y-auto flex flex-col relative transition-colors bg-bg-base min-w-0">
             <div className="p-2 sm:p-4 md:p-5 w-full flex-1 min-w-0">
 
               <AnimatePresence mode="wait">
@@ -1470,6 +1330,10 @@ export default function App() {
                       onCreateLandingPage={(lead) => {
                         setLandingLeadContext(lead);
                         setActiveTab('landing-studio');
+                      }}
+                      onPrepareOutreach={(lead) => {
+                        setEngageLeadId(lead.id);
+                        setActiveTab('communications');
                       }}
                     />
                   )}
@@ -1605,6 +1469,7 @@ export default function App() {
                       leads={leads}
                       token={token}
                       onRefresh={fetchAllData}
+                      initialLeadId={engageLeadId}
                     />
                   )}
 
@@ -1650,7 +1515,7 @@ export default function App() {
       </div>
 
       {/* Quiet status: keep the useful record count; keep implementation details in Settings. */}
-      <footer className="h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-[9.5px] font-mono transition-colors">
+      <footer className="hal-shell-footer h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-xs font-mono transition-colors">
         <button
           onClick={() => setActiveTab('leads')}
           className="hover:text-accent hover:underline cursor-pointer"
@@ -1659,6 +1524,8 @@ export default function App() {
           {leads.length} prospects
         </button>
       </footer>
+
+      <MobileBottomNavigation activeTab={activeTab} onNavigate={setActiveTab} onOpenMore={() => setIsMobileMenuOpen(true)} />
 
       {/* APP INSTALLATION MODAL (ADAPTIVE MOBILE & DESKTOP) */}
       <AnimatePresence>

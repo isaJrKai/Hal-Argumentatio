@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 export interface TimesFmForecastPoint {
   step: number;
   point: number;
@@ -99,7 +100,7 @@ export async function requestTimesFmForecast(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120_000);
   try {
-    const response = await fetch(`${serviceUrl.replace(/\/$/, '')}/forecast`, {
+    const response = await apiFetch(`${serviceUrl.replace(/\/$/, '')}/forecast`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

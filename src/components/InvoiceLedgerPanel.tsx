@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { readApiResponse } from '../lib/apiResponse';
 
@@ -40,7 +41,7 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
   }, []);
 
   const loadInvoices = useCallback(async () => {
-    const response = await fetch('/api/invoices', { headers: { Authorization: `Bearer ${token}` } });
+    const response = await apiFetch('/api/invoices', { headers: { Authorization: `Bearer ${token}` } });
     const payload = await readApiResponse<unknown>(response, 'Invoice ledger');
     if (!response.ok) throw new Error((payload as any)?.error || `Invoice list failed (HTTP ${response.status}).`);
     if (!Array.isArray(payload)) throw new Error('Invoice ledger response was not a valid list.');
@@ -72,7 +73,7 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
     }
     setBusyId('create'); setError(null); setNotice(null);
     try {
-      const response = await fetch('/api/invoices', {
+      const response = await apiFetch('/api/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -103,7 +104,7 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
     }
     setBusyId(invoice.id); setError(null); setNotice(null);
     try {
-      const response = await fetch(`/api/invoices/${invoice.id}/payments`, {
+      const response = await apiFetch(`/api/invoices/${invoice.id}/payments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -123,7 +124,7 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
   const handleVoidInvoice = async (invoice: InvoiceRecord) => {
     setBusyId(invoice.id); setError(null); setNotice(null);
     try {
-      const response = await fetch(`/api/invoices/${invoice.id}/void`, {
+      const response = await apiFetch(`/api/invoices/${invoice.id}/void`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}` }
       });
       const payload = await readApiResponse<any>(response, 'Void invoice');

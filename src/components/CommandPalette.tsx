@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -65,7 +66,7 @@ export default function CommandPalette({
       const fetchArtifacts = async () => {
         try {
           const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-          const res = await fetch('/api/hermes/artifacts', {
+          const res = await apiFetch('/api/hermes/artifacts', {
             headers: token ? { 'Authorization': `Bearer ${token}` } : {}
           });
           if (res.ok) {

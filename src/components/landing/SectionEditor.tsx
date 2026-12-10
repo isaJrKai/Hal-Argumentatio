@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiClient';
 import React, { useState } from 'react';
 import { LandingPageConfig } from './types';
 import { 
@@ -50,7 +51,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
   const handleRegenerateSection = async (secKey: string) => {
     setPolishingSection(secKey);
     try {
-      const res = await fetch('/api/landing-pages/regenerate-section', {
+      const res = await apiFetch('/api/landing-pages/regenerate-section', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -152,6 +153,8 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <button
                     type="button"
+                    aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${meta.label}`}
+                    aria-expanded={isExpanded}
                     onClick={() => setExpandedSection(isExpanded ? null : secKey)}
                     className="text-text-secondary hover:text-text-primary p-1 rounded transition"
                   >
@@ -281,6 +284,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
                         </label>
                         <input
                           type="text"
+                          aria-label="Hero main headline"
                           value={config.sections.hero.headline}
                           onChange={(e) =>
                             onChange({
@@ -300,6 +304,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
                         </label>
                         <textarea
                           rows={2}
+                          aria-label="Sub-headline / Dispatch Promise"
                           value={config.sections.hero.subheadline}
                           onChange={(e) =>
                             onChange({
@@ -319,6 +324,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
                         </label>
                         <input
                           type="text"
+                          aria-label="Authority pill badge"
                           value={config.sections.hero.badgeText}
                           onChange={(e) =>
                             onChange({

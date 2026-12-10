@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Folder, 
@@ -323,7 +324,7 @@ export default function GoogleDrivePanel() {
     setFileContent('');
     try {
       // Direct media content download endpoint (Works for plain text, csv, log files, etc.)
-      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, {
+      const res = await apiFetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },

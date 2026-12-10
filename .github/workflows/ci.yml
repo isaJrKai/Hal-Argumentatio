@@ -74,12 +74,29 @@ jobs:
         run: bun run inventory:enterprise
       - name: Build production artifacts
         run: bun run build
-      - name: Install the pinned browser test runner without changing manifests or lockfiles
-        run: bun add --no-save @playwright/test@1.55.0
+      - name: Install pinned browser and accessibility test runners without changing manifests or lockfiles
+        run: bun add --no-save @playwright/test@1.55.0 @axe-core/playwright@4.14.1
       - name: Install Chromium for browser workflow verification
         run: bunx --bun playwright@1.55.0 install --with-deps chromium
       - name: Run browser-level proposal acceptance workflow
-        run: bunx --bun playwright@1.55.0 test
+        env:
+          HAL_UI_BASELINE_URL: https://halbiz-full-application.onrender.com
+        run: |
+          test -x ./node_modules/.bin/playwright
+          ./node_modules/.bin/playwright test --list 2>&1 | tee /tmp/hal-playwright-test-list.txt
+          grep -Eq 'Total: [1-9][0-9]* tests? in [1-9][0-9]* files?' /tmp/hal-playwright-test-list.txt
+          ./node_modules/.bin/playwright test
+      - name: Upload workspace visual regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hal-ui-visual-evidence-${{ github.run_id }}
+          path: |
+            audit/ui/BASELINE_SCREENSHOTS/
+            audit/ui/AFTER_SCREENSHOTS/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Audit production dependency advisories
         run: bun audit --prod --audit-level=high
       - name: Report full dependency audit

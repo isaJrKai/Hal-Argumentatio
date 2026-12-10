@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Shield, Eye, EyeOff, Loader2 } from 'lucide-react';
@@ -49,7 +50,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/demo/status')
+    apiFetch('/api/auth/demo/status')
       .then(async (res) => {
         if (!res.ok) return { enabled: false };
         return res.json();
@@ -69,7 +70,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
     setError(null);
     setSuccess(null);
     try {
-      const res = await fetch('/api/auth/demo', { method: 'POST' });
+      const res = await apiFetch('/api/auth/demo', { method: 'POST' });
       const data = await parseApiResponse(res);
       if (!res.ok) throw new Error(data.error || 'Buyer demo sign-in is unavailable.');
       if (typeof data.token !== 'string' || !data.token || !data.contractor || typeof data.contractor.id !== 'string') {
@@ -95,7 +96,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
     const payload = isLogin ? { email: normalizedEmail, password } : { email: normalizedEmail, password, name: normalizedName };
 
     try {
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -130,7 +131,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
     setSuccess(null);
 
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await apiFetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() })
@@ -167,7 +168,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
         throw new Error('Google did not return an email address for this account.');
       }
 
-      const res = await fetch('/api/auth/google', {
+      const res = await apiFetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

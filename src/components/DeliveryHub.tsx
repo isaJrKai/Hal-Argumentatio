@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Briefcase, 
@@ -57,7 +58,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       setLoading(true);
       const activeToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
       if (!activeToken) throw new Error('Sign in to load client projects.');
-      const res = await fetch('/api/projects', {
+      const res = await apiFetch('/api/projects', {
         headers: { 'Authorization': `Bearer ${activeToken}` }
       });
       const data = await readApiResponse<unknown>(res, 'Client project list');
@@ -95,7 +96,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
     try {
       const activeToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
       if (!activeToken) throw new Error('Your session has expired. Sign in again to create a project.');
-      const res = await fetch('/api/projects', {
+      const res = await apiFetch('/api/projects', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -115,7 +116,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       if (!res.ok) throw new Error(responseData.error || `Project creation failed (HTTP ${res.status}).`);
 
       // A successful POST is not enough: confirm the project appears in the durable list.
-      const verifyRes = await fetch('/api/projects', { headers: { 'Authorization': `Bearer ${activeToken}` } });
+      const verifyRes = await apiFetch('/api/projects', { headers: { 'Authorization': `Bearer ${activeToken}` } });
       const persistedProjects = await readApiResponse<unknown>(verifyRes, 'Verify client project persistence');
       const created = responseData as ClientProject;
       if (!Array.isArray(persistedProjects) || !persistedProjects.some((project: ClientProject) => project.id === created.id)) {
@@ -158,7 +159,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
 
     try {
       const activeToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch(`/api/projects/${selectedProject.id}`, {
+      const res = await apiFetch(`/api/projects/${selectedProject.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...(activeToken ? { 'Authorization': `Bearer ${activeToken}` } : {}) },
         body: JSON.stringify({ milestones: updatedMilestones, status: updatedProject.status })
@@ -185,7 +186,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
 
     try {
       const activeToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch(`/api/projects/${selectedProject.id}`, {
+      const res = await apiFetch(`/api/projects/${selectedProject.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...(activeToken ? { 'Authorization': `Bearer ${activeToken}` } : {}) },
         body: JSON.stringify({ assets: updatedAssets })

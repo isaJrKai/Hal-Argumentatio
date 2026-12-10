@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Bot, CheckCircle2, ListTodo, Loader2, Play, Plus, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import { readApiResponse } from '../lib/apiResponse';
@@ -45,17 +46,17 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
   const loadTasks = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const response = await fetch('/api/work-tasks?limit=100', { headers: { Authorization: `Bearer ${token}` } });
+      const response = await apiFetch('/api/work-tasks?limit=100', { headers: { Authorization: `Bearer ${token}` } });
       const body = await readApiResponse<any>(response, 'Work queue request');
       if (!response.ok) throw new Error(body.error || 'Unable to load work queue.');
       setTasks(Array.isArray(body.tasks) ? body.tasks : []);
       try {
-        const staffResponse = await fetch('/api/staff', { headers: { Authorization: `Bearer ${token}` } });
+        const staffResponse = await apiFetch('/api/staff', { headers: { Authorization: `Bearer ${token}` } });
         const staffBody = await readApiResponse<any>(staffResponse, 'Staff directory request');
         if (staffResponse.ok) setStaff(Array.isArray(staffBody.staff) ? staffBody.staff : []);
       } catch { /* Keep existing queue records visible if staff metadata is unavailable. */ }
       try {
-        const workerResponse = await fetch('/api/workers', { headers: { Authorization: `Bearer ${token}` } });
+        const workerResponse = await apiFetch('/api/workers', { headers: { Authorization: `Bearer ${token}` } });
         if (workerResponse.ok) {
           const workerBody = await readApiResponse<any>(workerResponse, 'Worker capability request');
           setWorkerCapabilities(Array.isArray(workerBody.workers) ? workerBody.workers : []);
@@ -85,7 +86,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
     }
     setSaving(true); setError(null);
     try {
-      const response = await fetch('/api/work-tasks', {
+      const response = await apiFetch('/api/work-tasks', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ taskType, title: title.trim(), description: description.trim() || undefined, assignedWorker, ...(assignedWorker === 'human' && assignedStaffId ? { assignedStaffId } : {}), priority, requiresApproval, ...(taskInput ? { input: taskInput } : {}) })
@@ -101,7 +102,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
   const transition = async (task: WorkTask, status: string) => {
     setError(null);
     try {
-      const response = await fetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
+      const response = await apiFetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status, ...(status === 'failed' ? { errorMessage: 'Marked failed by workspace operator.' } : {}) })
@@ -115,7 +116,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
   const assignStaff = async (task: WorkTask, staffId: string) => {
     setError(null);
     try {
-      const response = await fetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
+      const response = await apiFetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ assignedStaffId: staffId || null })
@@ -134,7 +135,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
     }
     setError(null);
     try {
-      const response = await fetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
+      const response = await apiFetch(`/api/work-tasks/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: 'completed', ...(note ? { output: { summary: note } } : {}) })
@@ -152,7 +153,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
   const executeWithHermes = async (task: WorkTask) => {
     setError(null);
     try {
-      const response = await fetch('/api/mcp', {
+      const response = await apiFetch('/api/mcp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ jsonrpc: '2.0', id: `work-${task.id}`, method: 'tools/call', params: { name: 'hal_execute_hermes_work_task', arguments: { taskId: task.id } } })

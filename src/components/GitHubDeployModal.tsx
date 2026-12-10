@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   GitBranch, 
@@ -44,7 +45,7 @@ export const GitHubDeployModal: React.FC<GitHubDeployModalProps> = ({ isOpen, on
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/admin/git/status', {
+      const res = await apiFetch('/api/admin/git/status', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -82,7 +83,7 @@ export const GitHubDeployModal: React.FC<GitHubDeployModalProps> = ({ isOpen, on
     }
 
     try {
-      const res = await fetch('/api/admin/git/push', {
+      const res = await apiFetch('/api/admin/git/push', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
