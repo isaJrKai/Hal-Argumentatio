@@ -87,7 +87,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           renderedSections += `
   <!-- Announcement Bar -->
   <div class="bg-amber-500 text-slate-950 px-4 py-2 text-center text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm">
-    <span class="inline-block px-1.5 py-0.5 rounded bg-slate-950 text-amber-400 text-[10px] font-black mr-1">${sections.announcement_bar.urgencyBadge}</span>
+    <span class="inline-block px-1.5 py-0.5 rounded bg-slate-950 text-amber-400 text-xs font-black mr-1">${sections.announcement_bar.urgencyBadge}</span>
     <span>${sections.announcement_bar.text}</span>
   </div>\n`;
         }
@@ -107,12 +107,12 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           <span class="font-extrabold text-base sm:text-lg tracking-tight text-white block leading-tight">
             ${branding.logoText || businessName}
           </span>
-          <span class="text-[11px] text-slate-400 block">${licenseNumber}</span>
+          <span class="text-xs text-slate-400 block">${licenseNumber}</span>
         </div>
       </div>
       <div class="flex items-center gap-3">
         <div class="hidden sm:block text-right">
-          <div class="text-[10px] uppercase font-bold text-amber-400 tracking-wider">Contact the Business</div>
+          <div class="text-xs uppercase font-bold text-amber-400 tracking-wider">Contact the Business</div>
           <div class="text-sm font-black text-white">${phone}</div>
         </div>
         <a href="${cleanPhone ? 'tel:' + cleanPhone : '#lead-form'}" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center gap-2 shadow-lg hover:shadow-amber-500/20">
@@ -148,23 +148,23 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-left">
           <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700/60">
             <div class="text-amber-400 font-bold text-xs sm:text-sm">Service Area</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">${city}</div>
+            <div class="text-xs text-slate-400 mt-0.5">${city}</div>
           </div>
           <div class="p-3 rounded-xl bg-slate-800/50 border border-slate-700/60">
             <div class="text-sky-400 font-bold text-xs sm:text-sm">Contact</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">${phone || 'Use the service request form'}</div>
+            <div class="text-xs text-slate-400 mt-0.5">${phone || 'Use the service request form'}</div>
           </div>
         </div>
         ${heroImageUrl ? `<figure class="mt-6 relative overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-900/40 shadow-xl">
           <img src="${heroImageUrl}" alt="Illustrative trade photography" loading="eager" decoding="async" class="w-full h-52 sm:h-64 object-cover" />
-          <figcaption class="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/80 text-slate-200 text-[10px] tracking-wide">Illustrative image</figcaption>
+          <figcaption class="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/80 text-slate-200 text-xs tracking-wide">Illustrative image</figcaption>
         </figure>` : ''}
       </div>
 
       <!-- Lead Capture Card (3-Field High Conversion) -->
       <div id="lead-form" class="lg:col-span-5">
         <div class="p-6 sm:p-7 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-2xl relative backdrop-blur-md">
-          <div class="absolute -top-3 right-6 bg-emerald-500 text-slate-950 font-black text-[10px] uppercase px-3 py-1 rounded-full shadow-md">
+          <div class="absolute -top-3 right-6 bg-emerald-500 text-slate-950 font-black text-xs uppercase px-3 py-1 rounded-full shadow-md">
             Service Request
           </div>
           <h3 class="text-xl font-bold text-white mb-1">${sections.lead_form?.title || 'Contact the Business'}</h3>
@@ -172,24 +172,24 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
 
           <form id="contractor-dispatch-form" onsubmit="handleFormSubmit(event)" class="space-y-3.5">
             <div>
-              <label class="block text-[11px] font-semibold text-slate-300 mb-1">Your Full Name *</label>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Your Full Name *</label>
               <input type="text" id="lead-name" name="name" required placeholder="e.g. Sarah Jenkins" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition" />
             </div>
 
             <div>
-              <label class="block text-[11px] font-semibold text-slate-300 mb-1">Phone Number (For ETA SMS) *</label>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Phone Number (For ETA SMS) *</label>
               <input type="tel" id="lead-phone" name="phone" required placeholder="Enter phone number" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition" />
             </div>
 
             <div>
-              <label class="block text-[11px] font-semibold text-slate-300 mb-1">Describe The Issue Or Service Needed *</label>
+              <label class="block text-xs font-semibold text-slate-300 mb-1">Describe The Issue Or Service Needed *</label>
               <textarea id="lead-details" name="details" required rows="2" placeholder="e.g. Water leak under basement sink or no heat" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-amber-400 transition"></textarea>
             </div>
 
             <button type="submit" id="submit-btn" class="w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer">
               <span>${sections.lead_form?.buttonText || '⚡ Dispatch Technician Now'}</span>
             </button>
-            <p class="text-[10.5px] text-slate-400 text-center mt-2">${sections.lead_form?.dispatchNote || 'Zero trip fee. Upfront quote guaranteed.'}</p>
+            <p class="text-xs text-slate-400 text-center mt-2">${sections.lead_form?.dispatchNote || 'Zero trip fee. Upfront quote guaranteed.'}</p>
           </form>
 
           <div id="form-success" class="hidden p-4 rounded-xl bg-emerald-950/80 border border-emerald-500 text-center space-y-2 mt-2">
@@ -226,7 +226,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <!-- Seasonal Emergency Module -->
   <section class="max-w-4xl mx-auto px-4 sm:px-6 py-8">
     <div class="p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-amber-950/40 via-slate-900 to-slate-900 border border-amber-500/40 shadow-xl space-y-4">
-      <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-black tracking-wider uppercase">
+      <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-black tracking-wider uppercase">
         ${sections.seasonal_alert.tag}
       </div>
       <h3 class="text-2xl font-black text-white">${sections.seasonal_alert.title}</h3>
@@ -264,7 +264,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
         return `
         <article class="${spanClass} p-6 sm:p-7 rounded-2xl bg-slate-900/60 border border-slate-800 hover:border-slate-600 transition flex flex-col justify-between gap-6">
           <div class="max-w-2xl space-y-3">
-            <span class="text-[10px] font-bold uppercase tracking-[0.16em] text-amber-400">Service</span>
+            <span class="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">Service</span>
             <h3 class="text-lg sm:text-xl font-bold text-white tracking-tight">${s.title}</h3>
             <p class="text-sm text-slate-400 leading-relaxed">${s.description}</p>
           </div>
@@ -299,11 +299,11 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="rounded-xl overflow-hidden border border-slate-700/60 relative group">
-              <span class="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow">Before</span>
+              <span class="absolute top-2 left-2 bg-red-600 text-white text-xs font-black uppercase px-2 py-0.5 rounded shadow">Before</span>
               <img src="${item.beforeImg}" alt="Before" class="w-full h-48 sm:h-56 object-cover" />
             </div>
             <div class="rounded-xl overflow-hidden border border-slate-700/60 relative group">
-              <span class="absolute top-2 left-2 bg-emerald-600 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded shadow">After</span>
+              <span class="absolute top-2 left-2 bg-emerald-600 text-white text-xs font-black uppercase px-2 py-0.5 rounded shadow">After</span>
               <img src="${item.afterImg}" alt="After" class="w-full h-48 sm:h-56 object-cover" />
             </div>
           </div>
@@ -344,16 +344,16 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           <div class="space-y-2">
             <div class="flex items-center justify-between text-xs">
               <div class="flex text-amber-400">★★★★★</div>
-              <span class="text-[10.5px] text-slate-400">${r.date}</span>
+              <span class="text-xs text-slate-400">${r.date}</span>
             </div>
             <p class="text-xs text-slate-300 leading-relaxed italic">"${r.text}"</p>
           </div>
           <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between">
             <div>
               <div class="text-xs font-bold text-white">${r.name}</div>
-              <div class="text-[11px] text-slate-400">${r.location}</div>
+              <div class="text-xs text-slate-400">${r.location}</div>
             </div>
-            <span class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full">✓ Verified Client</span>
+            <span class="text-xs text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full">✓ Verified Client</span>
           </div>
         </div>
       `).join('')}
@@ -377,7 +377,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           </span>
         `).join('')}
       </div>
-      <p class="text-[11px] text-amber-400 pt-2 font-medium">${sections.service_areas.guaranteeText}</p>
+      <p class="text-xs text-amber-400 pt-2 font-medium">${sections.service_areas.guaranteeText}</p>
     </div>
   </section>\n`;
         }
@@ -389,7 +389,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <!-- Risk Reversal Guarantee -->
   <section class="max-w-4xl mx-auto px-4 sm:px-6 py-8">
     <div class="p-6 sm:p-8 rounded-2xl bg-gradient-to-br from-slate-900 via-sky-950/30 to-slate-900 border border-sky-500/40 text-center space-y-3 shadow-xl">
-      <div class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-400 text-[10px] font-black uppercase">
+      <div class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-400 text-xs font-black uppercase">
         ${sections.guarantee.badgeText}
       </div>
       <h3 class="text-2xl font-black text-white">${sections.guarantee.title}</h3>
@@ -450,7 +450,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <footer class="border-t border-slate-800/80 py-8 px-4 sm:px-6 mt-12 bg-slate-950 text-center space-y-2 text-xs text-slate-400">
     <p class="font-medium text-slate-400">${businessName}${licenseNumber ? ` • ${licenseNumber}` : ''}</p>
     ${sections.footer.address || phone ? `<p>${sections.footer.address || ''}${phone ? ` • Phone: <a href="tel:${cleanPhone}" class="text-amber-400 font-bold hover:underline">${phone}</a>` : ''}</p>` : ''}
-    <p class="text-[11px] text-slate-400">${sections.footer.copyright || '© 2026 All Rights Reserved.'}</p>
+    <p class="text-xs text-slate-400">${sections.footer.copyright || '© 2026 All Rights Reserved.'}</p>
   </footer>\n`;
         }
         break;
@@ -461,7 +461,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <!-- Bento Capabilities Grid -->
   <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12">
     <div class="text-center max-w-2xl mx-auto mb-10 space-y-2">
-      ${sections.bento_features.badge ? `<span class="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[11px] font-bold tracking-wider uppercase">${sections.bento_features.badge}</span>` : ''}
+      ${sections.bento_features.badge ? `<span class="inline-block px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold tracking-wider uppercase">${sections.bento_features.badge}</span>` : ''}
       <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight">${sections.bento_features.title}</h2>
       <p class="text-xs sm:text-sm text-slate-400">${sections.bento_features.subtitle}</p>
     </div>
@@ -472,7 +472,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
         <div class="${colClass} p-6 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition flex flex-col justify-between space-y-4">
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              ${item.tag ? `<span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">${item.tag}</span>` : '<span></span>'}
+              ${item.tag ? `<span class="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">${item.tag}</span>` : '<span></span>'}
               ${item.icon ? `<span class="text-xl">${item.icon}</span>` : ''}
             </div>
             <h3 class="text-lg font-bold text-white tracking-tight">${item.title}</h3>
@@ -481,7 +481,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
           ${item.value ? `
           <div class="pt-3 border-t border-slate-800/80 flex items-baseline gap-2">
             <span class="text-2xl font-black text-white">${item.value}</span>
-            <span class="text-[11px] text-slate-400">Verified Metric</span>
+            <span class="text-xs text-slate-400">Verified Metric</span>
           </div>` : ''}
         </div>`;
       }).join('')}
@@ -496,7 +496,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <!-- Upfront Transparent Pricing Packages -->
   <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12">
     <div class="text-center max-w-2xl mx-auto mb-10 space-y-2">
-      ${sections.pricing_packages.badge ? `<span class="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold tracking-wider uppercase">${sections.pricing_packages.badge}</span>` : ''}
+      ${sections.pricing_packages.badge ? `<span class="inline-block px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold tracking-wider uppercase">${sections.pricing_packages.badge}</span>` : ''}
       <h2 class="text-2xl sm:text-4xl font-black text-white tracking-tight">${sections.pricing_packages.title}</h2>
       <p class="text-xs sm:text-sm text-slate-400">${sections.pricing_packages.subtitle}</p>
     </div>
@@ -504,7 +504,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
       ${sections.pricing_packages.items.map(tier => `
         <div class="p-6 sm:p-7 rounded-2xl flex flex-col justify-between transition relative ${tier.popular ? 'bg-gradient-to-b from-slate-900 to-slate-950 border-2 border-amber-500 shadow-xl shadow-amber-500/10' : 'bg-slate-900/60 border border-slate-800'}">
           ${tier.popular ? `
-          <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-500 text-slate-950 font-black text-[10px] uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider px-3 py-0.5 rounded-full shadow-md">
             Most Popular
           </div>` : ''}
           <div>
@@ -544,7 +544,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
   <div class="fixed bottom-0 inset-x-0 bg-slate-950/95 backdrop-blur-md border-t border-amber-500/40 p-3 z-50 flex items-center justify-between gap-3 sm:hidden shadow-2xl">
     <div class="text-xs text-white truncate">
       <span class="text-amber-400 font-bold block">${sections.sticky_mobile_call.crewStatus}</span>
-      <span class="text-slate-400 text-[10.5px]">Service enquiries</span>
+      <span class="text-slate-400 text-xs">Service enquiries</span>
     </div>
     <a href="${cleanPhone ? 'tel:' + cleanPhone : '#lead-form'}" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-xl text-xs shrink-0 flex items-center gap-1.5 shadow-lg">
       <span>${sections.sticky_mobile_call.buttonText || '📞 Call Now'}</span>
