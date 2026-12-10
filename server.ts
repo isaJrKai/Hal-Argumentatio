@@ -55,6 +55,8 @@ import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/auton
 import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
 import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
+import { registerToolRoutes } from './src/tools/httpRoutes';
+import { SkillNotFoundError, ToolUnavailableError } from './src/skills/errors';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from './src/services/mcp/types';
@@ -4703,6 +4705,8 @@ app.get('/api/learning-insights', authenticate, async (req, res) => {
   }
 });
 
+registerToolRoutes(app, authenticate);
+
 // ─── SKILL SYSTEM ENDPOINTS ──────────────────────────────────────────────────
 
 app.get('/api/skills', authenticate, (req, res) => {
@@ -4736,7 +4740,8 @@ app.post('/api/skills/:id/execute', authenticate, async (req, res) => {
     res.json(result);
   } catch (err: any) {
     console.error(`Skill "${id}" execution failed:`, err);
-    res.status(500).json({ error: err.message });
+    const status = err instanceof SkillNotFoundError ? 404 : err instanceof ToolUnavailableError ? 503 : 500;
+    res.status(status).json({ error: err.message });
   }
 });
 

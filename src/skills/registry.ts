@@ -1,3 +1,4 @@
+import { SkillNotFoundError } from './errors';
 import { Skill } from './types';
 import { websiteAuditSkill } from './website-audit';
 import { outreachSkill } from './outreach';
