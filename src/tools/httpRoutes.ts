@@ -2,10 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler } from 'express';
 import { createPool } from '../db/index';
 import { PostgresToolStore } from './postgresStore';
-import { PostgresBudgetMeter } from './postgresBudget';
-import { PostgresToolPolicy } from './postgresPolicy';
-import { createGuardedFetch } from './guardedFetch';
-import { runTool } from './runtime';
+import { executeRegisteredTool } from './executionService';
 import { getToolDefinition, listToolDefinitions } from './registry';
 
 interface AuthenticatedRequest extends Request {
@@ -56,13 +53,6 @@ export function registerToolRoutes(app: Express, authenticate: RequestHandler): 
       return res.status(400).json({ error: 'Idempotency-Key must be between 8 and 180 characters.' });
     }
 
-    const pool = createPool();
-    const store = new PostgresToolStore(pool);
-    const budgetLimit = process.env.HAL_TOOL_DAILY_BUDGET_UNITS
-      ? Number(process.env.HAL_TOOL_DAILY_BUDGET_UNITS)
-      : 100;
-    const budget = new PostgresBudgetMeter(pool, budgetLimit);
-    const policy = new PostgresToolPolicy(pool);
     const actor = {
       type: 'human' as const,
       id: workspaceId,
@@ -70,30 +60,16 @@ export function registerToolRoutes(app: Express, authenticate: RequestHandler): 
     };
     const startedAt = Date.now();
     try {
-      const result = await runTool(
-        tool,
-        req.body?.input ?? {},
-        {
+      const result = await executeRegisteredTool({
+        toolId: tool.id,
+        input: req.body?.input ?? {},
+        identity: {
           workspaceId,
           actor,
           correlationId: req.get('X-Correlation-Id')?.trim() || randomUUID(),
           idempotencyKey,
         },
-        {
-          store,
-          budget,
-          policy,
-          logger: {
-            info: (message, context) => console.info('[HAL tool]', message, context ?? {}),
-            warn: (message, context) => console.warn('[HAL tool]', message, context ?? {}),
-            error: (message, context) => console.error('[HAL tool]', message, context ?? {}),
-          },
-          createFetch: (input) => createGuardedFetch(input),
-          emit: async (event, payload) => {
-            console.info('[HAL tool event]', event, payload);
-          },
-        },
-      );
+      });
       const elapsedMs = Math.max(0, Date.now() - startedAt);
       const status = responseStatus(result.status);
       res.setHeader('Cache-Control', 'no-store');
