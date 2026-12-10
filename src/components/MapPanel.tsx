@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
@@ -125,7 +126,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     try {
       for (let index = 0; index < batches.length; index++) {
         setGeocodingProgress(`Geoapify batch ${index + 1}/${batches.length} · ${batches[index].length} businesses`);
-        const response = await fetch('/api/leads/geocode', {
+        const response = await apiFetch('/api/leads/geocode', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -216,7 +217,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
   const logEvent = async (action: string, details: string) => {
     if (!token) return;
     try {
-      await fetch('/api/system/audit-logs', {
+      await apiFetch('/api/system/audit-logs', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -259,7 +260,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     setTerritorySearchStatus(`Searching for ${niche} in ${city}…`);
     setTerritoryResults([]);
     try {
-      const response = await fetch('/api/maps/territory-search', {
+      const response = await apiFetch('/api/maps/territory-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ city, niche, limit: 50 })
@@ -282,7 +283,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
 
   const handleImportTerritoryResult = useCallback(async (candidate: TerritorySearchCandidate) => {
     if (!token) throw new Error('Sign in before importing prospects.');
-    const response = await fetch('/api/leads/ingest', {
+    const response = await apiFetch('/api/leads/ingest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
@@ -484,7 +485,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       for (const leadId of selectedLeadIds) {
         const lead = displayLeads.find(item => item.id === leadId);
         if (!lead) continue;
-        const response = await fetch('/api/work-tasks', {
+        const response = await apiFetch('/api/work-tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
