@@ -101,12 +101,12 @@ export const siteBuilderContentModelMigration: SqlMigration = {
         CHECK (
           (approved_at IS NULL AND approved_by IS NULL AND approved_content_hash IS NULL)
           OR
-          (approved_at IS NOT NULL AND approved_by IS NOT NULL AND approved_content_hash = content_hash)
+          (approved_at IS NOT NULL AND approved_by IS NOT NULL AND approved_content_hash IS NOT NULL AND approved_content_hash = content_hash)
         ),
       CONSTRAINT site_versions_published_requires_approval_check
         CHECK (published_at IS NULL OR approved_at IS NOT NULL),
       CONSTRAINT site_versions_publish_quality_check
-        CHECK (published_at IS NULL OR quality_report_json->>'allPassed' = 'true')
+        CHECK (published_at IS NULL OR COALESCE(quality_report_json->>'allPassed', 'false') = 'true')
     );
 
     CREATE TABLE IF NOT EXISTS pages (
