@@ -2,25 +2,27 @@ import type { z } from 'zod';
 import { executeBuilderSkill } from './runtime';
 import {
   aboutSectionSkill,
-  bookingSkill,
-  ctaBandSkill,
-  faqSkill,
-  footerSkill,
-  guaranteeSkill,
   homeServiceHeroSkill,
   reviewsSkill,
-  serviceAreaSkill,
-  serviceDetailSkill,
-  serviceFootprintSkill,
   servicesGridSkill,
   trustBarSkill,
 } from './sectionSkills';
 import type { BuilderSkill, SkillContext } from './types';
+import {
+  areaExtractSkill,
+  intakeInterviewSkill,
+  proofAuditSkill,
+  serviceExtractSkill,
+  tradeClassifySkill,
+} from './intakeSkills';
 
 export type AnyBuilderSkill = BuilderSkill<z.ZodType, z.ZodType>;
+
 const registry = new Map<string, AnyBuilderSkill>();
 
-const keyOf = (id: string, version: number) => id + '@' + version;
+function registryKey(id: string, version: number): string {
+  return `${id}@${version}`;
+}
 
 export function registerBuilderSkill<TInput extends z.ZodType, TOutput extends z.ZodType>(
   skill: BuilderSkill<TInput, TOutput>
@@ -29,15 +31,15 @@ export function registerBuilderSkill<TInput extends z.ZodType, TOutput extends z
     throw new Error('Builder skills require a stable id and positive integer version.');
   }
   if (skill.mayStateFacts !== false) {
-    throw new Error('Builder skill "' + skill.id + '" cannot state facts.');
+    throw new Error(`Builder skill "${skill.id}" cannot state facts.`);
   }
-  const key = keyOf(skill.id, skill.version);
-  if (registry.has(key)) throw new Error('Builder skill "' + key + '" is already registered.');
+  const key = registryKey(skill.id, skill.version);
+  if (registry.has(key)) throw new Error(`Builder skill "${key}" is already registered.`);
   registry.set(key, skill as AnyBuilderSkill);
 }
 
 export function getBuilderSkill(id: string, version = 1): AnyBuilderSkill | undefined {
-  return registry.get(keyOf(id, version));
+  return registry.get(registryKey(id, version));
 }
 
 export function getAllBuilderSkills(): AnyBuilderSkill[] {
@@ -51,20 +53,18 @@ export async function runRegisteredBuilderSkill(
   version = 1
 ): Promise<unknown> {
   const skill = getBuilderSkill(id, version);
-  if (!skill) throw new Error('Builder skill "' + keyOf(id, version) + '" is not registered.');
+  if (!skill) throw new Error(`Builder skill "${registryKey(id, version)}" is not registered.`);
   return executeBuilderSkill(skill, rawInput, context);
 }
 
 registerBuilderSkill(homeServiceHeroSkill);
 registerBuilderSkill(servicesGridSkill);
-registerBuilderSkill(serviceDetailSkill);
-registerBuilderSkill(serviceAreaSkill);
 registerBuilderSkill(trustBarSkill);
 registerBuilderSkill(reviewsSkill);
 registerBuilderSkill(aboutSectionSkill);
-registerBuilderSkill(guaranteeSkill);
-registerBuilderSkill(faqSkill);
-registerBuilderSkill(bookingSkill);
-registerBuilderSkill(serviceFootprintSkill);
-registerBuilderSkill(ctaBandSkill);
-registerBuilderSkill(footerSkill);
+
+registerBuilderSkill(intakeInterviewSkill);
+registerBuilderSkill(tradeClassifySkill);
+registerBuilderSkill(serviceExtractSkill);
+registerBuilderSkill(areaExtractSkill);
+registerBuilderSkill(proofAuditSkill);
