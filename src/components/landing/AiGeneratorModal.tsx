@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiClient';
 import React, { useState } from 'react';
 import { LandingPageConfig, TradeType } from './types';
 import { Sparkles, Loader2, X, Wand2, Shield, Flame, CheckCircle, Scale } from 'lucide-react';
@@ -44,7 +45,7 @@ export const AiGeneratorModal: React.FC<AiGeneratorModalProps> = ({
     setError(null);
 
     try {
-      const res = await fetch('/api/landing-pages/generate-ai', {
+      const res = await apiFetch('/api/landing-pages/generate-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
