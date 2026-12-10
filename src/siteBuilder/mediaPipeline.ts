@@ -154,7 +154,7 @@ function validateAltText(value: string): string {
 }
 
 function variantWidths(sourceWidth: number): number[] {
-  const widths: number[] = IMAGE_VARIANT_WIDTHS.filter((width) => width < sourceWidth);
+  const widths = [...IMAGE_VARIANT_WIDTHS.filter((width) => width < sourceWidth)] as number[];
   widths.push(Math.min(sourceWidth, IMAGE_VARIANT_WIDTHS[IMAGE_VARIANT_WIDTHS.length - 1]));
   return [...new Set(widths)].sort((a, b) => a - b);
 }
