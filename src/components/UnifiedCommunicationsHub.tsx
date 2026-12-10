@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { WhatsAppIcon } from './icons/WhatsAppIcon';
 import { 
@@ -105,7 +106,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   // Fetch Bridge Status
   const fetchBridges = async () => {
     try {
-      const res = await fetch('/api/outreach/bridges/status', {
+      const res = await apiFetch('/api/outreach/bridges/status', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -118,7 +119,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   // Fetch Dispatch History
   const fetchHistory = async () => {
     try {
-      const res = await fetch('/api/dispatch/history', {
+      const res = await apiFetch('/api/dispatch/history', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -160,7 +161,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     if (!selectedLead) return;
     setIsDrafting(true);
     try {
-      const res = await fetch('/api/outreach/draft-ai', {
+      const res = await apiFetch('/api/outreach/draft-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -213,7 +214,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     setIsDispatching(true);
     const idempotencyKey = crypto.randomUUID();
     try {
-      const res = await fetch('/api/outreach/dispatch', {
+      const res = await apiFetch('/api/outreach/dispatch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
