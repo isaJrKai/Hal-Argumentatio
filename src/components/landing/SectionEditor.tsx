@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiClient';
 import React, { useState } from 'react';
 import { LandingPageConfig } from './types';
 import { 
@@ -50,7 +51,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
   const handleRegenerateSection = async (secKey: string) => {
     setPolishingSection(secKey);
     try {
-      const res = await fetch('/api/landing-pages/regenerate-section', {
+      const res = await apiFetch('/api/landing-pages/regenerate-section', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
