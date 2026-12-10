@@ -145,12 +145,16 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
   for (const { label } of coreWorkspaces) {
     await chooseMobileNavigation(page, label);
 
-    const workspace = page.locator('.hal-mobile-workspace').last();
-    await expect(workspace).toBeVisible();
-    await expect.poll(async () => Boolean(await workspace.boundingBox()), { timeout: 10000 }).toBe(true);
-    const bounds = await workspace.boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
+    await expect(page.locator('.hal-mobile-workspace:visible').first()).toBeVisible();
+    const bounds = await page.evaluate(() => {
+      const visible = Array.from(document.querySelectorAll<HTMLElement>('.hal-mobile-workspace'))
+        .find(element => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
+      if (!visible) return null;
+      const rect = visible.getBoundingClientRect();
+      return { width: rect.width, height: rect.height };
+    });
+    expect(bounds, `${label} should have a visible workspace surface`).not.toBeNull();
+    expect(bounds!.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
     await expectNoPageOverflow(page, width);
 
     if (label === 'HAL assistant') {
