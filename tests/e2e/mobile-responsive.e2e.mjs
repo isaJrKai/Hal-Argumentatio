@@ -8,17 +8,10 @@ async function openReviewWorkspace(page, width) {
   await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
 }
 
-async function chooseMobileNavigation(page, label, advanced = false) {
+async function chooseMobileNavigation(page, label) {
   await page.getByRole('button', { name: 'Open navigation menu' }).click();
   const drawer = page.getByRole('dialog', { name: 'Main navigation' });
   await expect(drawer).toBeVisible();
-  if (advanced) {
-    const moreTools = drawer.getByRole('button', { name: /More tools/ });
-    if (await moreTools.getAttribute('aria-expanded') !== 'true') {
-      await moreTools.click();
-    }
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'true');
-  }
   await drawer.getByText(label, { exact: true }).first().click();
   await expect(drawer).toBeHidden();
 }
@@ -40,12 +33,8 @@ for (const width of mobileWidths) {
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
     const drawer = page.getByRole('dialog', { name: 'Main navigation' });
     await expect(drawer).toBeVisible();
-    const moreTools = drawer.getByRole('button', { name: /More tools/ });
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'false');
-    await moreTools.click();
-    await expect(moreTools).toHaveAttribute('aria-expanded', 'true');
-    await expect(drawer.getByText('Lead Map', { exact: true })).toBeVisible();
-    await drawer.getByText('Lead Map', { exact: true }).click();
+    await expect(drawer.getByText('Territory map', { exact: true })).toBeVisible();
+    await drawer.getByText('Territory map', { exact: true }).click();
     await expect(drawer).toBeHidden();
     await expect(page.getByText('TERRITORY LEDGER LIST')).toBeVisible({ timeout: 30000 });
     const mapCanvas = page.locator('.hal-map-canvas');
@@ -59,7 +48,7 @@ for (const width of mobileWidths) {
 
   test(`mobile chat history opens as a dismissible drawer at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await chooseMobileNavigation(page, 'HAL Assistant', true);
+    await chooseMobileNavigation(page, 'HAL assistant');
     const composer = page.locator('.hal-chat-composer');
     await expect(composer).toBeVisible();
     const composerBounds = await composer.boundingBox();
@@ -89,22 +78,24 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
   await openReviewWorkspace(page, width);
 
   const coreWorkspaces = [
-    { label: 'Overview', advanced: false },
-    { label: 'Leads', advanced: false },
-    { label: 'Campaigns', advanced: false },
-    { label: 'Outreach', advanced: false },
-    { label: 'Landing Pages', advanced: false },
-    { label: 'Money', advanced: false },
-    { label: 'Insights', advanced: false },
-    { label: 'Settings', advanced: false },
-    { label: 'Sales Pipeline', advanced: true },
-    { label: 'Tasks', advanced: true },
-    { label: 'Lead Map', advanced: true },
-    { label: 'HAL Assistant', advanced: true },
+    { label: 'Today' },
+    { label: 'Prospects' },
+    { label: 'Campaigns' },
+    { label: 'Outreach' },
+    { label: 'Landing pages' },
+    { label: 'Client work' },
+    { label: 'Money' },
+    { label: 'Insights' },
+    { label: 'Settings' },
+    { label: 'Sales pipeline' },
+    { label: 'Tasks' },
+    { label: 'Territory map' },
+    { label: 'HAL assistant' },
+    { label: 'Schedules' },
   ];
 
-  for (const { label, advanced } of coreWorkspaces) {
-    await chooseMobileNavigation(page, label, advanced);
+  for (const { label } of coreWorkspaces) {
+    await chooseMobileNavigation(page, label);
 
     const workspace = page.locator('.hal-mobile-workspace');
     await expect(workspace).toBeVisible();
@@ -122,7 +113,7 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
 test('mobile chat composer remains reachable in a short-height viewport', async ({ page }) => {
   await openReviewWorkspace(page, 390);
   await page.setViewportSize({ width: 390, height: 420 });
-  await chooseMobileNavigation(page, 'HAL Assistant', true);
+  await chooseMobileNavigation(page, 'HAL assistant');
 
   const composer = page.locator('.hal-chat-composer');
   await expect(composer).toBeVisible();
