@@ -9,12 +9,63 @@ async function openReviewWorkspace(page, width) {
   await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
 }
 
+const WORKSPACE_FOR_SECTION = {
+  Today: 'Home',
+  Prospects: 'Find',
+  'Sales pipeline': 'Find',
+  'Territory map': 'Find',
+  Outreach: 'Engage',
+  Campaigns: 'Engage',
+  'Deal notes': 'Engage',
+  'Landing pages': 'Build',
+  'Lead capture forms': 'Build',
+  'Email designer': 'Build',
+  'Creative studio': 'Build',
+  'ROI calculators': 'Build',
+  'Client reports': 'Build',
+  Documents: 'Build',
+  Contracts: 'Build',
+  'Client work': 'Deliver',
+  Tasks: 'Operate',
+  'Work history': 'Operate',
+  Schedules: 'Operate',
+  Connections: 'Operate',
+  Money: 'Operate',
+  Insights: 'Operate',
+  Team: 'Operate',
+  Settings: 'Operate',
+  Missions: 'Operate',
+  'HAL assistant': 'Operate',
+  'Operating loop': 'Operate',
+  'Decision engine': 'Operate',
+  'Revenue intelligence': 'Operate',
+  'Company vault': 'Operate',
+  'Verified tools': 'Operate',
+  'Operating guide': 'Operate',
+  'System status': 'Operate',
+};
+
 async function chooseMobileNavigation(page, label) {
-  await page.getByRole('button', { name: 'Open navigation menu' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-  await expect(drawer).toBeVisible();
-  await drawer.getByText(label, { exact: true }).first().click();
-  await expect(drawer).toBeHidden();
+  const workspace = WORKSPACE_FOR_SECTION[label] || label;
+  const primaryNav = page.getByRole('navigation', { name: 'Primary mobile navigation' });
+
+  if (workspace === 'Operate') {
+    await primaryNav.getByRole('button', { name: 'More workspaces and tools' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Main navigation' });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: 'Operate', exact: true }).click();
+    await expect(drawer).toBeHidden();
+  } else {
+    await primaryNav.getByRole('button', { name: workspace, exact: true }).click();
+  }
+
+  if (label !== workspace) {
+    const shortcuts = page.locator('.hal-workspace-shortcuts');
+    await expect(shortcuts).toBeVisible();
+    const section = shortcuts.getByRole('button', { name: label, exact: true });
+    await section.scrollIntoViewIfNeeded();
+    await section.click();
+  }
 }
 
 async function expectNoPageOverflow(page, width) {
@@ -31,12 +82,7 @@ async function expectNoPageOverflow(page, width) {
 for (const width of mobileWidths) {
   test(`mobile navigation and Maps remain usable without horizontal page overflow at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await page.getByRole('button', { name: 'Open navigation menu' }).click();
-    const drawer = page.getByRole('dialog', { name: 'Main navigation' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByText('Territory map', { exact: true })).toBeVisible();
-    await drawer.getByText('Territory map', { exact: true }).click();
-    await expect(drawer).toBeHidden();
+    await chooseMobileNavigation(page, 'Territory map');
     await expect(page.getByText('TERRITORY LEDGER LIST')).toBeVisible({ timeout: 30000 });
     const mapCanvas = page.locator('.hal-map-canvas');
     await expect(mapCanvas).toBeVisible();
