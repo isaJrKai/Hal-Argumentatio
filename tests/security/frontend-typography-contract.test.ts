@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const styles = readFileSync('src/index.css', 'utf8');
+const generatedLandingTemplates = [
+  readFileSync('src/components/landing/htmlGenerator.ts', 'utf8'),
+  readFileSync('src/components/landing/tsxGenerator.ts', 'utf8'),
+];
 
 describe('shared readable typography and layout primitives', () => {
   it('provides a single body, data and type scale', () => {
@@ -15,6 +19,11 @@ describe('shared readable typography and layout primitives', () => {
     expect(styles).toContain('.text-one-line');
     expect(styles).toContain('.text-two-lines');
     expect(styles).toContain('.data-token');
+  });
+  it('does not emit functional landing-page text below the 12px readable floor', () => {
+    for (const template of generatedLandingTemplates) {
+      expect(template).not.toMatch(/text-\\[(?:8|9|10|11)(?:\\.\\d+)?px\\]/);
+    }
   });
   it('preserves responsive touch targets, focus and reduced motion', () => {
     expect(styles).toContain('env(safe-area-inset-bottom)');
