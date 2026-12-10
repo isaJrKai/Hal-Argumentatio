@@ -6,14 +6,15 @@ const root = process.cwd();
 const topbar = readFileSync(path.join(root, 'src/components/TopTelemetryBar.tsx'), 'utf8');
 const inspector = readFileSync(path.join(root, 'src/components/RightInspector.tsx'), 'utf8');
 const app = readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+const navigation = readFileSync(path.join(root, 'src/app/navigation.ts'), 'utf8');
 
 describe('HAL calm workspace shell', () => {
   it('keeps primary navigation in one place instead of duplicating a second top ribbon', () => {
     expect(topbar).not.toContain('topNavTabs');
     expect(topbar).not.toContain('hal-primary-workspace-tabs');
     expect(topbar).toContain('workspace-territory');
-    expect(app).toContain("group: 'WORKSPACE'");
-    expect(app).toContain("group: 'MORE TOOLS'");
+    for (const group of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Operate']) expect(navigation).toContain(`group: '${group}'`);
+    expect(app).toContain('<WorkspaceHeader');
   });
 
   it('does not advertise simulated Hermes actions as completed capabilities', () => {
