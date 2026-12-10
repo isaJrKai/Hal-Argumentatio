@@ -997,3 +997,9 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
 .light-theme .bg-brand.text-black svg {
   color: var(--accent-contrast) !important;
 }
+
+/* Semantic status colours must remain readable on the paper theme. */
+.light-theme .text-emerald-600 { color: #166534 !important; }
+.light-theme .text-sky-600 { color: #005d96 !important; }
+.light-theme .text-amber-600 { color: #7a4b00 !important; }
+.light-theme .text-purple-600 { color: #6b32a8 !important; }
