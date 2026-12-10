@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Bot, ChevronLeft, ChevronRight, Copy, FolderPlus, Globe, MessageSquare, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
@@ -46,7 +47,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
   activeConversationIdRef.current = activeConversationId;
 
   const api = useCallback(async (url: string, init: RequestInit = {}) => {
-    const response = await fetch(url, { ...init, headers: { Authorization: `Bearer ${authToken}`, ...(init.headers || {}) } });
+    const response = await apiFetch(url, { ...init, headers: { Authorization: `Bearer ${authToken}`, ...(init.headers || {}) } });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       throw new Error(body.error || `Request failed (${response.status})`);
