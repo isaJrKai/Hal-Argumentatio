@@ -71,7 +71,7 @@ export function unregisterCustomSkill(id: string): boolean {
 export async function executeSkill(id: string, inputs: Record<string, any>, contractorId: string): Promise<any> {
   const skill = getSkillById(id);
   if (!skill) {
-    throw new Error(`Skill with ID "${id}" is not registered in HALBiz.`);
+    throw new SkillNotFoundError(id);
   }
 
   // Validate inputs

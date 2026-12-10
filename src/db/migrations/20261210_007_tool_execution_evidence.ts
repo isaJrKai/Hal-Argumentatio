@@ -96,7 +96,7 @@ export const toolExecutionEvidenceMigration: SqlMigration = {
       ON tool_budget_reservations (workspace_id, period_start, status);
 
     CREATE OR REPLACE FUNCTION prevent_tool_budget_reservation_mutation() RETURNS trigger
-    LANGUAGE plpgsql AS $
+    LANGUAGE plpgsql AS $$
     BEGIN
       IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'Tool budget reservation history cannot be deleted.' USING ERRCODE = '55000';
