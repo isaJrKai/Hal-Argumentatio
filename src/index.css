@@ -1045,6 +1045,9 @@ button:disabled svg {
 
 .hal-mobile-workspace :is(.truncate,[class~="truncate"]) {
   min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
   overflow-wrap: anywhere;
 }
 
