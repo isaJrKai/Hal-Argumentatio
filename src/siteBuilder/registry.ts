@@ -55,20 +55,16 @@ export async function runRegisteredBuilderSkill(
   return executeBuilderSkill(skill, rawInput, context);
 }
 
-const builtInSkills = [
-  homeServiceHeroSkill,
-  servicesGridSkill,
-  serviceDetailSkill,
-  serviceAreaSkill,
-  trustBarSkill,
-  reviewsSkill,
-  aboutSectionSkill,
-  guaranteeSkill,
-  faqSkill,
-  bookingSkill,
-  serviceFootprintSkill,
-  ctaBandSkill,
-  footerSkill,
-] as const;
-
-for (const skill of builtInSkills) registerBuilderSkill(skill);
+registerBuilderSkill(homeServiceHeroSkill);
+registerBuilderSkill(servicesGridSkill);
+registerBuilderSkill(serviceDetailSkill);
+registerBuilderSkill(serviceAreaSkill);
+registerBuilderSkill(trustBarSkill);
+registerBuilderSkill(reviewsSkill);
+registerBuilderSkill(aboutSectionSkill);
+registerBuilderSkill(guaranteeSkill);
+registerBuilderSkill(faqSkill);
+registerBuilderSkill(bookingSkill);
+registerBuilderSkill(serviceFootprintSkill);
+registerBuilderSkill(ctaBandSkill);
+registerBuilderSkill(footerSkill);

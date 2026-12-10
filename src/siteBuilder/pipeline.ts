@@ -100,7 +100,13 @@ export async function buildHomeServiceSectionDraft(
     services: { title: services.title, items: serviceCards },
     serviceDetails,
     serviceAreas,
-    trust,
+    trust: {
+      licenceProofAssetId: trust.licenceProofAssetId ?? null,
+      insuranceProofAssetId: trust.insuranceProofAssetId ?? null,
+      ratingProofAssetId: trust.ratingProofAssetId ?? null,
+      publicProofAssetIds: trust.publicProofAssetIds ?? [],
+      ownerPrompts: trust.ownerPrompts ?? [],
+    },
     reviews,
     about: {
       body: bindBusinessProfileTokens(about.bodyTemplate, context.profile),
