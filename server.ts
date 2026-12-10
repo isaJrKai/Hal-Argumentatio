@@ -48,13 +48,17 @@ import {
   askHalBot,
   draftOutreachMessage
 } from './src/lib/gemini';
-import { searchTerritoryBusinesses } from './src/services/territorySearch';
+
 import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
 import { registerToolRoutes } from './src/tools/httpRoutes';
+import { executeRegisteredTool } from './src/tools/executionService';
+import { presentTerritorySearch } from './src/tools/territorySearch';
+import type { TerritorySearchToolOutput } from './src/tools/territorySearch';
+import { toolRuns, toolEvidence } from './src/db/toolSchema';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from './src/services/mcp/types';
@@ -3757,45 +3761,84 @@ app.post('/api/leads/:id/events', authenticate, async (req, res) => {
 
 // ─── PHASE 2 HARVEST & REPLACE ROUTES ────────────────────────────────────────
 
-app.post('/api/leads/harvest', authenticate, async (req, res) => {
-  const { city, niche, activeAi, limit } = req.body;
-  if (!city || !niche) {
-    return res.status(400).json({ error: 'city and niche are required parameters' });
+async function runTerritorySearchForRequest(
+  req: express.Request,
+  res: express.Response,
+  city: string,
+  niche: string,
+  limit: number,
+) {
+  const workspaceId = (req as any).contractorId as string | undefined;
+  if (!workspaceId) {
+    res.status(401).json({ success: false, error: 'Authenticated workspace is missing.' });
+    return null;
   }
-
-  try {
-    const harvestLimit = Math.min(Math.max(Number(limit) || 10, 1), 50);
-    const harvested = await harvestRealBusinesses(city, niche, activeAi, harvestLimit);
-    res.json(harvested);
-  } catch (err: any) {
-    console.error('Failed to harvest real business data:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-
-// Unified map + AI territory discovery. Results are read-only candidates until
-// explicitly imported through the existing tenant-scoped CRM ingestion flow.
-app.post('/api/maps/territory-search', authenticate, async (req, res) => {
-  const { city, niche, limit, activeAi } = req.body || {};
-  if (typeof city !== 'string' || typeof niche !== 'string' || !city.trim() || !niche.trim()) {
-    return res.status(400).json({ success: false, error: 'city and niche are required.' });
-  }
-  try {
-    const result = await searchTerritoryBusinesses({
-      city: city.trim(),
-      niche: niche.trim(),
-      limit,
-      preferredAI: activeAi
+  const run = await executeRegisteredTool({
+    toolId: 'territory_search',
+    input: { city, niche, limit },
+    identity: {
+      workspaceId,
+      actor: { type: 'human', id: workspaceId, permissions: [] },
+      correlationId: req.get('X-Correlation-Id')?.trim() || crypto.randomUUID(),
+      idempotencyKey: req.get('Idempotency-Key')?.trim() || crypto.randomUUID(),
+    },
+  });
+  if (run.status !== 'ok') {
+    const status = run.status === 'invalid_input' ? 400
+      : run.status === 'denied' ? 403
+      : run.status === 'budget_exceeded' ? 429
+      : run.status === 'timeout' ? 504
+      : 502;
+    res.status(status).json({
+      success: false,
+      error: 'reason' in run ? run.reason : 'Territory search did not complete.',
+      status: run.status,
+      provider: 'provider' in run ? run.provider : 'HAL tool runtime',
     });
-    return res.json({ success: true, ...result });
-  } catch (error: any) {
-    console.error('[Territory Search] Failed:', error);
-    return res.status(502).json({ success: false, error: error?.message || 'Territory search failed.' });
+    return null;
+  }
+  const presented = presentTerritorySearch(run.output as TerritorySearchToolOutput);
+  return { ...presented, toolRunId: run.runId };
+}
+
+// Prospect discovery uses the same evidence-governed Google Places tool.
+app.post('/api/leads/harvest', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json(result.results.map((candidate) => ({ ...candidate, toolRunId: result.toolRunId })));
+  } catch (error) {
+    console.error('[Lead Harvest] Governed territory search failed:', error);
+    return res.status(503).json({ error: 'Territory search is temporarily unavailable.' });
   }
 });
 
-// Clean Additive Ingestion Endpoint: Appends discovered leads to pipeline without destructive purging
+// The map displays staged candidates from the same governed search.
+app.post('/api/maps/territory-search', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ success: false, error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('[Territory Search] Governed search failed:', error);
+    return res.status(503).json({ success: false, error: 'Territory search is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/leads/ingest', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { leads: newLeads } = req.body || {};
