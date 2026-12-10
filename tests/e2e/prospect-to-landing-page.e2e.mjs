@@ -29,8 +29,8 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
       localStorage.setItem('token', value);
     }, registered.token);
 
-    // The fixture is intentionally unverified and uses the reserved example.com
-    // domain. It must never become eligible merely because a probe resolves DNS.
+    // The fixture uses the reserved example.com domain. It must remain quarantined
+    // and must never become eligible for an unverified landing-page draft.
     await page.route('**/api/leads/harvest', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -76,7 +76,7 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     const groundingResponse = await groundingPromise;
     expect(groundingResponse.ok()).toBeTruthy();
     const grounding = await groundingResponse.json();
-    expect(grounding).toMatchObject({ success: true, leadId, verificationStatus: 'UNVERIFIED_STAGING' });
+    expect(grounding).toMatchObject({ success: true, leadId, verificationStatus: 'FABRICATED_REJECTED' });
     expect(grounding.evidence).toMatchObject({
       hostname: 'example.com',
       phoneValid: true
@@ -89,7 +89,7 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     expect(leadRow.rows).toHaveLength(1);
     expect(leadRow.rows[0]).toMatchObject({
       contractor_id: contractorId,
-      verification_status: 'UNVERIFIED_STAGING',
+      verification_status: 'FABRICATED_REJECTED',
       is_synthetic: false
     });
 
