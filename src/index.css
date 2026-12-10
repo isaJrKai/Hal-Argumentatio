@@ -1234,3 +1234,20 @@ button:disabled svg {
   font-size: 12px !important;
   line-height: 1.4 !important;
 }
+
+
+/* Climate-zone values are long and must not compete horizontally with their labels. */
+.hal-seasonal-focus-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+}
+.hal-seasonal-focus-row > span {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.35;
+}
