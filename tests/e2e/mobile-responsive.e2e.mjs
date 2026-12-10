@@ -318,12 +318,17 @@ test('responsive text stays legible and does not collide across phone, tablet, l
         .slice(0, 20)
         .map((element) => ({ tag: element.tagName, text: element.textContent?.trim().slice(0, 50), fontSize: getComputedStyle(element).fontSize }));
 
-      return { missingWorkspace: false, overlaps: overlaps.slice(0, 20), clipped, tiny };
+      const searchRect = document.querySelector('[data-tour="global-search"]')?.getBoundingClientRect();
+      const searchOutOfBounds = Boolean(searchRect &&
+        (searchRect.left < -1 || searchRect.right > window.innerWidth + 1));
+
+      return { missingWorkspace: false, overlaps: overlaps.slice(0, 20), clipped, tiny, searchOutOfBounds };
     });
 
     expect(audit.missingWorkspace, 'workspace should be present').toBe(false);
     expect(audit.overlaps, `text collision at ${viewport.width}px: ${JSON.stringify(audit.overlaps)}`).toEqual([]);
     expect(audit.clipped, `clipped text at ${viewport.width}px: ${JSON.stringify(audit.clipped)}`).toEqual([]);
     expect(audit.tiny, `sub-11px text at ${viewport.width}px: ${JSON.stringify(audit.tiny)}`).toEqual([]);
+    expect(audit.searchOutOfBounds, `global search should remain inside ${viewport.width}px viewport`).toBe(false);
   }
 });
