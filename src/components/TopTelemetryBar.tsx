@@ -69,7 +69,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           <div
             role="button"
             tabIndex={0}
-            aria-label="HALBiz home"
+            
             onClick={() => setActiveTab('overview')}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
@@ -95,7 +95,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           data-tour="global-search"
           role="button"
           tabIndex={0}
-          aria-label="Search prospects, deals or tools"
+          
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
