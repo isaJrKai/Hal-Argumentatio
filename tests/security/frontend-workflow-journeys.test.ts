@@ -26,7 +26,7 @@ describe('HAL end-to-end operator workspace journeys', () => {
     expect(app).toContain("activeTab === 'campaigns'");
     expect(campaigns).toContain('UnifiedCommunicationsHub');
     expect(campaigns).toContain('OutreachQueue');
-    expect(communications).toContain('/api/communications');
+    expect(communications).toContain('/api/outreach/dispatch');
     expect(communications).toContain('onRefresh');
   });
 

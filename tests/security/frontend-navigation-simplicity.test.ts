@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync('src/App.tsx', 'utf8');
 const navigation = readFileSync('src/app/navigation.ts', 'utf8');
 const chrome = readFileSync('src/components/ui/WorkspaceChrome.tsx', 'utf8');
+const styles = readFileSync('src/index.css', 'utf8');
 
 describe('HAL six-workspace navigation contract', () => {
   it('defines Home, Find, Engage, Build, Deliver and Operate', () => {
@@ -33,6 +34,8 @@ describe('HAL six-workspace navigation contract', () => {
   it('exposes five primary mobile destinations and the workspace drawer', () => {
     for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'More']) expect(chrome).toContain(`label: '${label}'`);
     expect(app).toContain('<MobileBottomNavigation');
+    expect(styles).toContain('grid-template-columns:repeat(6,minmax(0,1fr))');
+    expect(styles).toContain('.hal-workspace-shortcuts{display:flex');
   });
 
   it('syncs active workspace with URL and browser history', () => {
