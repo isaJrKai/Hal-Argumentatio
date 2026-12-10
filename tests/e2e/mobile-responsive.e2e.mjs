@@ -295,6 +295,10 @@ test('responsive text stays legible and does not collide across phone, tablet, l
         .filter(visible)
         .filter((element) => {
           const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          // Icon-only tablet navigation keeps its full accessible label in a visually-hidden 1px span.
+          if (style.position === 'absolute' && rect.width <= 1 && rect.height <= 1) return false;
+          if (style.clip !== 'auto' && style.clip !== 'none') return false;
           if (style.overflow === 'visible' && style.textOverflow !== 'ellipsis') return false;
           return element.scrollWidth > element.clientWidth + 2 &&
             style.whiteSpace !== 'normal' && style.whiteSpace !== 'pre-wrap';
