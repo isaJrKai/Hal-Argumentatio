@@ -1003,3 +1003,12 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
 .light-theme .text-sky-600 { color: #005d96 !important; }
 .light-theme .text-amber-600 { color: #7a4b00 !important; }
 .light-theme .text-purple-600 { color: #6b32a8 !important; }
+
+/* Disabled actions keep legible labels; state is conveyed by interaction, not faded text. */
+button:disabled {
+  opacity: 1 !important;
+  cursor: not-allowed;
+}
+button:disabled svg {
+  opacity: 0.72;
+}
