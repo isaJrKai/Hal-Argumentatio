@@ -33,6 +33,7 @@ interface UnifiedCommunicationsHubProps {
   leads: Lead[];
   token: string | null;
   onRefresh?: () => void;
+  initialLeadId?: string | null;
 }
 
 interface BridgeStatus {
@@ -69,12 +70,12 @@ interface BridgeStatus {
   };
 }
 
-export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh }) => {
+export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh, initialLeadId }) => {
   const { regionalProfile, activeNiche, workspaceConfig } = useBusinessContext();
   const { showToast } = useToast();
 
   const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('email');
-  const [selectedLead, setSelectedLead] = useState<Lead | null>(leads[0] || null);
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(() => leads.find(lead => lead.id === initialLeadId) || leads[0] || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -133,6 +134,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     fetchBridges();
     fetchHistory();
   }, []);
+
+  // A lead selected in Find is carried into Engage, where it remains a draft recipient.
+  useEffect(() => {
+    if (!initialLeadId) return;
+    const handoffLead = leads.find(lead => lead.id === initialLeadId);
+    if (handoffLead && handoffLead.id !== selectedLead?.id) setSelectedLead(handoffLead);
+  }, [initialLeadId, leads, selectedLead?.id]);
 
   // Update draft when channel or selected lead changes
   useEffect(() => {
