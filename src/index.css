@@ -623,3 +623,342 @@ body {
   border-radius: 8px;
   height: 36px;
 }
+
+
+/* Consolidated quality rules formerly held in ui-quality-pass.css. */
+/*
+ * HAL UI quality pass
+ * Purpose: improve legibility and reduce visual noise without changing product behavior.
+ * Keep motion functional, short, and optional; color communicates state rather than decoration.
+ */
+
+:root {
+  font-size: 14px;
+  --ui-motion-fast: 140ms;
+  --ui-motion-standard: 190ms;
+  --ui-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+/* The existing interface overuses micro-labels. Preserve their hierarchy but make them readable. */
+body {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+/* Keep supporting copy readable against both carbon and paper themes. */
+.text-text-tertiary,
+.text-slate-500,
+.text-gray-500 {
+  color: var(--text-secondary) !important;
+}
+
+.text-text-secondary {
+  color: var(--text-secondary);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  min-height: 36px;
+}
+
+input,
+select,
+textarea {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+label,
+.label,
+.metric-label {
+  font-size: 12px;
+  letter-spacing: 0.035em;
+}
+
+.body {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.data-cell {
+  font-size: 13px;
+}
+
+.btn-primary,
+.btn-ghost,
+.btn-danger {
+  min-height: 38px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.badge {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  padding: 3px 8px;
+}
+
+/* Keep panel children shrinkable so long content respects its layout. */
+:where(.flex > *, .inline-flex > *, .grid > *) {
+  min-width: 0;
+}
+
+/* Improve rhythm without forcing the original typographic scale to change. */
+:where(p, li, dd, dt) {
+  line-height: 1.55;
+}
+
+/* One restrained product accent; semantic colors remain reserved for status and risk. */
+.badge-active {
+  color: var(--color-positive);
+  background: var(--color-positive-dim);
+  border-color: color-mix(in srgb, var(--color-positive) 24%, transparent);
+}
+
+.badge-warning {
+  color: var(--color-warning);
+  background: var(--color-warning-dim);
+  border-color: color-mix(in srgb, var(--color-warning) 24%, transparent);
+}
+
+.badge-danger {
+  color: var(--color-negative);
+  background: var(--color-negative-dim);
+  border-color: color-mix(in srgb, var(--color-negative) 24%, transparent);
+}
+
+/* Consistent, visible keyboard focus. Do not rely on color alone. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* No perpetual decorative scanning, pulsing, or shimmer. Loading states should be intentional. */
+.hal-intelligence-bar::after,
+.live-dot,
+.skeleton {
+  animation: none !important;
+}
+
+.skeleton {
+  background: var(--bg-subtle);
+}
+
+.panel {
+  animation: none;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition-duration: var(--ui-motion-fast);
+  transition-timing-function: var(--ui-ease-out);
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 16px;
+  }
+
+  button {
+    min-height: 42px;
+  }
+
+  input,
+  select,
+  textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .metric-value {
+    font-size: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* HAL visual system: one calm geometry scale, with full pills kept intentional. */
+:where([class~="rounded-sm"]) { border-radius: 6px !important; }
+:where([class~="rounded"], [class~="rounded-md"]) { border-radius: 10px !important; }
+:where([class~="rounded-lg"]) { border-radius: 12px !important; }
+:where([class~="rounded-xl"]) { border-radius: 16px !important; }
+:where([class~="rounded-2xl"]) { border-radius: 20px !important; }
+:where([class~="rounded-3xl"]) { border-radius: 24px !important; }
+:where([class~="rounded-full"]) { border-radius: 9999px !important; }
+
+:where(button, input, select, textarea, .input, .btn-primary, .btn-ghost, .btn-danger) { border-radius: 10px; }
+:where(.btn-primary, .btn-ghost, .btn-danger) {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:where(.badge) { border-radius: 9999px; font-weight: 600; }
+:where(.metric-label, .label) { font-family: var(--font-sans); letter-spacing: 0.045em; }
+:where(.font-display) { font-family: var(--font-sans); }
+
+
+/* Six-workspace navigation system: stronger hierarchy, calmer density, usable targets. */
+aside.w-60 {
+  width: 15.75rem;
+  min-width: 15.75rem;
+  background: var(--bg-raised);
+  border-color: var(--border-dim);
+}
+
+aside.w-60 > div:first-child > div:first-child {
+  padding: 18px 12px 14px;
+  gap: 18px;
+}
+
+aside.w-60 > div:first-child > div:first-child > div {
+  margin: 0 0 6px;
+}
+
+aside.w-60 > div:first-child > div:first-child > div > div:first-child {
+  padding: 0 10px 7px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+
+aside.w-60 > div:first-child > div:first-child > div > button {
+  min-height: 40px;
+  height: 40px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  border-color: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+aside.w-60 > div:first-child > div:first-child > div > button[aria-current="page"],
+aside.w-60 > div:first-child > div:first-child > div > button:focus-visible {
+  background: var(--bg-subtle);
+}
+
+aside.w-60 > div:first-child > div:first-child > div > button svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 11px;
+}
+
+aside.w-60 > div:first-child > div:first-child > div + div {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-dim);
+}
+
+aside.w-60 > div:last-child {
+  padding: 12px;
+  background: var(--bg-raised);
+  border-color: var(--border-dim);
+}
+
+aside.w-60 > div:last-child button {
+  min-height: 40px;
+  height: 40px;
+  font-size: 12px;
+}
+
+main > .w-full {
+  max-width: 1600px;
+  margin-inline: auto;
+}
+
+@media (max-width: 767px) {
+  aside.w-60 {
+    width: min(86vw, 320px);
+    min-width: 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+  aside.w-60 {
+    width: 14rem;
+    min-width: 14rem;
+  }
+}
+
+/* Unified workspace design system. */
+:root { --font-body:var(--font-sans); --font-data:var(--font-mono); --text-xs:.75rem; --text-sm:.875rem; --text-md:1rem; --text-lg:1.125rem; --text-xl:1.375rem; --text-2xl:1.75rem; --leading-tight:1.2; --leading-body:1.5; --leading-relaxed:1.65; }
+html, body, #root { min-width:320px; max-width:100%; }
+body { font-size:14px; line-height:var(--leading-body); overflow-x:clip; }
+button, input, select, textarea { font-family:var(--font-body); }
+button { min-height:36px; font-size:max(13px,1em); }
+input, select, textarea { min-height:40px; font-size:14px; }
+label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing:.02em; }
+.data-cell { font-size:13px; }
+.btn-primary, .btn-ghost, .btn-danger { min-height:40px; font-size:13px; }
+.text-wrap-safe { min-width:0; overflow-wrap:anywhere; word-break:normal; hyphens:auto; }
+.text-one-line { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.text-two-lines { min-width:0; display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.data-token { min-width:0; overflow-wrap:anywhere; font-family:var(--font-data); }
+:where(.flex > *, .inline-flex > *, .grid > *) { min-width:0; }
+:where(p, li, dd, dt) { overflow-wrap:anywhere; }
+:where(a, button, input, select, textarea, [tabindex]):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+[class*="text-[8"],[class*="text-[9"],[class*="text-[10"],[class*="text-[11"]{font-size:12px!important;line-height:1.4!important;}
+.hal-workspace-header{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:62px;padding:10px 24px;border-bottom:1px solid var(--border-dim);background:var(--bg-raised);min-width:0;}
+.hal-workspace-heading{display:flex;flex-direction:column;gap:2px;flex:0 0 auto;}
+.hal-workspace-eyebrow{color:var(--text-tertiary);font-size:12px;font-weight:600;letter-spacing:.04em;}
+.hal-workspace-heading h1{color:var(--text-primary);font-size:18px;line-height:1.2;font-weight:600;margin:0;}
+.hal-workspace-shortcuts{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;}
+.hal-workspace-shortcuts button{border:1px solid transparent;color:var(--text-secondary);background:transparent;border-radius:8px;padding:8px 10px;min-height:40px;white-space:nowrap;font-size:13px;}
+.hal-workspace-shortcuts button.is-active{color:var(--text-primary);background:var(--bg-subtle);border-color:var(--border-dim);}
+.hal-mobile-bottom-nav{display:none;}
+.hal-nav-group-label{font-size:12px!important;}
+.hal-nav-item{min-height:40px;font-size:13px;}
+@media(min-width:768px) and (max-width:1023px){
+  aside.w-60{width:72px!important;min-width:72px!important;}
+  aside.w-60 .hal-nav-group-label{display:none;}
+  aside.w-60 .hal-nav-item{justify-content:center;padding-inline:0;}
+  aside.w-60 .hal-nav-item-icon{margin:0!important;width:19px;height:19px;}
+  aside.w-60 .hal-nav-item-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+  aside.w-60>div:first-child>div:first-child{padding-inline:8px;}
+  aside.w-60>div:last-child{padding:8px 5px;}
+  aside.w-60>div:last-child span{display:none;}
+  .hal-workspace-header{padding-inline:16px;}
+}
+@media(min-width:1024px){aside.w-60{width:248px;min-width:248px;}}
+@media(max-width:767px){
+  body{font-size:16px;} button{min-height:44px;} input,select,textarea{min-height:44px;font-size:16px!important;}
+  .hal-workspace-header{min-height:54px;padding:8px 14px;}
+  .hal-workspace-heading h1{font-size:17px;}
+  .hal-workspace-shortcuts{display:none;}
+  .hal-workspace-main{padding-bottom:calc(72px + env(safe-area-inset-bottom));}
+  .hal-shell-footer{display:none;}
+  .hal-mobile-bottom-nav{position:fixed;z-index:45;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;min-height:calc(64px + env(safe-area-inset-bottom));padding:6px 5px calc(6px + env(safe-area-inset-bottom));background:var(--bg-raised);border-top:1px solid var(--border-dim);}
+  .hal-mobile-bottom-nav button{min-width:0;min-height:48px;padding:4px 2px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font-size:12px;line-height:1.1;}
+  .hal-mobile-bottom-nav button svg{width:19px;height:19px;flex:0 0 auto;}
+  .hal-mobile-bottom-nav button.is-active{color:var(--accent);background:var(--accent-dim);font-weight:600;}
+  .hal-mobile-bottom-nav button span{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap;}
+  .hal-mobile-nav-drawer{height:100dvh!important;max-height:100dvh;padding-bottom:env(safe-area-inset-bottom);}
+}

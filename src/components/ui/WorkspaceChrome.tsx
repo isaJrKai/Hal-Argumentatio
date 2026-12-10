@@ -1,0 +1,39 @@
+import { Activity, Compass, Send, Sparkles, MoreHorizontal } from 'lucide-react';
+import { getWorkspaceForTab, type NavigationGroup } from '../../app/navigation';
+
+export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
+  activeTab: string; groups: NavigationGroup[]; onNavigate: (tab: string) => void;
+}) {
+  const workspace = getWorkspaceForTab(activeTab);
+  const group = groups.find(g => g.id === workspace.id) ?? workspace;
+  return (
+    <header className="hal-workspace-header" aria-label={`${workspace.group} workspace`}>
+      <div className="hal-workspace-heading">
+        <span className="hal-workspace-eyebrow">Workspace</span>
+        <h1>{workspace.group}</h1>
+      </div>
+      <nav className="hal-workspace-shortcuts" aria-label={`${workspace.group} sections`}>
+        {group.items.map(item => <button type="button" key={item.id} onClick={() => onNavigate(item.id)} aria-current={activeTab === item.id ? 'page' : undefined} className={activeTab === item.id ? 'is-active' : ''}>{item.label}</button>)}
+      </nav>
+    </header>
+  );
+}
+const MOBILE_DESTINATIONS = [
+  { label: 'Home', tab: 'overview', icon: Activity },
+  { label: 'Find', tab: 'leads', icon: Compass },
+  { label: 'Engage', tab: 'communications', icon: Send },
+  { label: 'Build', tab: 'landing-studio', icon: Sparkles },
+];
+export function MobileBottomNavigation({ activeTab, onNavigate, onOpenMore }: {
+  activeTab: string; onNavigate: (tab: string) => void; onOpenMore: () => void;
+}) {
+  const activeWorkspace = getWorkspaceForTab(activeTab).id;
+  return <nav className="hal-mobile-bottom-nav" aria-label="Primary mobile navigation">
+    {MOBILE_DESTINATIONS.map(item => {
+      const active = getWorkspaceForTab(item.tab).id === activeWorkspace;
+      const Icon = item.icon;
+      return <button type="button" key={item.tab} onClick={() => onNavigate(item.tab)} aria-current={active ? 'page' : undefined} className={active ? 'is-active' : ''}><Icon aria-hidden="true" /><span>{item.label}</span></button>;
+    })}
+    <button type="button" onClick={onOpenMore} aria-label="More workspaces and tools"><MoreHorizontal aria-hidden="true" /><span>More</span></button>
+  </nav>;
+}
