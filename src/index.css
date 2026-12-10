@@ -1012,3 +1012,153 @@ button:disabled {
 button:disabled svg {
   opacity: 0.72;
 }
+
+
+/* Responsive text integrity: prevent labels and copy from colliding at narrow widths. */
+.hal-mobile-workspace,
+.hal-mobile-workspace * {
+  min-width: 0;
+}
+
+.hal-mobile-workspace :is(h1,h2,h3,h4,h5,p,li,dt,dd,label,th,td,figcaption,legend) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  hyphens: auto;
+  line-height: 1.35;
+}
+
+.hal-mobile-workspace :is(button,a) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.3;
+}
+
+.hal-mobile-workspace :is(input,select,textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hal-mobile-workspace :is(.truncate,[class~="truncate"]) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hal-workspace-header,
+.hal-workspace-heading,
+.hal-workspace-shortcuts {
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .hal-workspace-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 10px 12px;
+  }
+
+  .hal-workspace-heading {
+    flex: 0 0 auto;
+  }
+
+  .hal-workspace-shortcuts {
+    width: 100%;
+    max-width: 100%;
+    flex: 0 1 auto;
+    padding-bottom: 2px;
+  }
+
+  .hal-workspace-shortcuts button {
+    flex: 0 0 auto;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+
+  .hal-mobile-workspace :is(button,a) {
+    min-height: 44px;
+  }
+
+  .hal-mobile-workspace :is(h1,h2,h3,h4) {
+    line-height: 1.25;
+  }
+
+  .hal-mobile-workspace :is(.metric-value,.data-cell) {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .hal-mobile-workspace :is(table) {
+    table-layout: auto;
+  }
+
+  .hal-mobile-workspace :is(pre,code) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hal-workspace-header {
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .hal-workspace-heading h1 {
+    font-size: clamp(16px, 2vw, 18px);
+  }
+
+  .hal-workspace-shortcuts {
+    flex: 1 1 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .hal-workspace-shortcuts button {
+    flex: 0 0 auto;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .hal-mobile-workspace :is(button,a) {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .hal-workspace-header {
+    padding-inline: 16px;
+    gap: 12px;
+  }
+
+  .hal-workspace-shortcuts {
+    flex: 1 1 0;
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .hal-mobile-bottom-nav {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding-inline: 2px;
+  }
+
+  .hal-mobile-bottom-nav button {
+    padding-inline: 1px;
+    font-size: 11px;
+    min-width: 0;
+  }
+
+  .hal-mobile-bottom-nav button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
