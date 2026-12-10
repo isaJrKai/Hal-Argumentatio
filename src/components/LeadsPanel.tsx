@@ -901,6 +901,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                     />
                   ) : (
                     <select
+                      aria-label="Target city"
                       value={harvestCity}
                       onChange={(e) => setHarvestCity(e.target.value)}
                       className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -915,6 +916,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 <div>
                   <label className="block text-[9px] font-mono text-text-dim uppercase tracking-wider mb-1 font-bold">Trade Niche</label>
                   <select
+                    aria-label="Trade niche"
                     value={harvestNiche}
                     onChange={(e) => setHarvestNiche(e.target.value)}
                     className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -931,6 +933,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                   <div className="flex items-center gap-2 mb-1">
                     <label className="text-[9px] font-mono text-text-dim uppercase tracking-wider font-bold">Limit:</label>
                     <select
+                      aria-label="Prospect scan limit"
                       value={harvestLimit}
                       onChange={(e) => setHarvestLimit(Number(e.target.value))}
                       className="bg-card-inner border border-border-dark text-[10px] font-mono text-text-primary px-1.5 py-0.5 rounded-sm"
@@ -1296,6 +1299,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Dataset to Export
                       </label>
                       <select
+                        aria-label="Dataset to export"
                         value={exportDataType}
                         onChange={(e: any) => setExportDataType(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1311,6 +1315,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Date Filter Range
                       </label>
                       <select
+                        aria-label="Export date range"
                         value={exportDateFilter}
                         onChange={(e: any) => setExportDateFilter(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1381,6 +1386,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
 
           <div className="flex gap-2 w-full sm:w-auto">
             <select
+              aria-label="Filter prospects by city"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
               className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1390,6 +1396,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             </select>
 
             <select
+              aria-label="Filter prospects by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1892,6 +1899,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 />
                 <div className="flex justify-between items-center">
                   <select
+                    aria-label="Activity type"
                     value={newEventType}
                     onChange={(e) => setNewEventType(e.target.value)}
                     className="bg-card-inner border border-border-dark rounded-sm px-2 py-1 text-[10px] font-mono text-text-secondary font-bold focus:outline-none focus:border-brand"
