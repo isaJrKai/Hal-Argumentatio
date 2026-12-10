@@ -117,7 +117,7 @@ describe('deterministic home-service renderer', () => {
         workspaceId: 'render-workspace',
         kind: 'review',
         statement: 'Google review source checked',
-        value: { googleRating: 4.8, googleReviewCount: 120 },
+        valueJson: { googleRating: 4.8, googleReviewCount: 120 },
         verified: true,
         source: 'google',
       }],
