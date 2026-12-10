@@ -262,11 +262,13 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       const response = await fetch('/api/maps/territory-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ city, niche, limit: 30, activeAi: localStorage.getItem('hal_active_ai') || 'gemini' })
+        body: JSON.stringify({ city, niche, limit: 50 })
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Territory search failed.');
-      const results = Array.isArray(data.results) ? data.results : [];
+      const results = Array.isArray(data.results)
+        ? data.results.map((item: TerritorySearchCandidate) => ({ ...item, toolRunId: data.toolRunId }))
+        : [];
       setTerritoryResults(results);
       setTerritorySearchStatus(`${results.length} candidates · ${results.filter((item: TerritorySearchCandidate) => item.latitude != null && item.longitude != null).length} located · Reviews ${data.providers?.reviews || 'unavailable'}`);
       if (!results.length) setTerritorySearchStatus(`No candidates found for ${niche} in ${city}. Try a broader trade or nearby city.`);
@@ -285,6 +287,8 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         leads: [{
+          toolRunId: candidate.toolRunId,
+          placeId: candidate.placeId,
           businessName: candidate.businessName,
           city: candidate.city,
           serviceType: candidate.serviceType,

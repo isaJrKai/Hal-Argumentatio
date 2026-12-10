@@ -52,6 +52,8 @@ export interface TerritorySearchCandidate {
   reviews: Array<{ rating: number; text: string; authorName?: string; relativeTime?: string }>;
   reviewSource: string | null;
   sourceType: string;
+  placeId?: string;
+  toolRunId?: string;
   verificationStatus: string;
   notes: string;
   groundingEvidence?: Record<string, unknown>;
