@@ -11963,18 +11963,12 @@ async function startServer() {
   app.post('/api/hal/loops/:id/stage1/gather', authenticate, async (req, res) => {
     const contractorId = (req as any).contractorId;
     const { id } = req.params;
-    const { 
-      city = 'Winnipeg', 
-      niche = 'Commercial HVAC', 
-      dataSources = [
-        'local_business_registry',
-        'spatial_quadrant_scanner',
-        'pagespeed_performance_vitals',
-        'ssl_security_layer',
-        'reputation_sentiment_aggregator'
-      ],
-      saveToLeads = true
-    } = req.body || {};
+    const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+    const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+    const saveToLeads = req.body?.saveToLeads === true;
+    if (!city || !niche || city.length > 160 || niche.length > 120) {
+      return res.status(400).json({ success: false, error: 'City and business type are required. No default territory is assumed.' });
+    }
 
     try {
       const [loop] = await pgDb.select().from(halLoops)
@@ -11983,8 +11977,22 @@ async function startServer() {
         return res.status(404).json({ success: false, error: 'Loop not found or unauthorized' });
       }
 
-      // Harvest real local market businesses with SEO, mobile performance, SSL, and sentiment metrics
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Gather only facts returned by the governed Google Places provider.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: id,
+          idempotencyKey: `loop:${id}:stage1:territory-search`,
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const totalDiscovered = harvested.length;
 
       // Prepare tenant-owned lead rows with PII encrypted before PostgreSQL persistence.
@@ -11994,61 +12002,74 @@ async function startServer() {
         businessName: hl.businessName,
         city: hl.city || city,
         niche: hl.serviceType || niche,
-        ownerName: hl.ownerName || null,
+        ownerName: null,
         phone: hl.phone ? '[ENCRYPTED]' : null,
-        email: hl.email ? '[ENCRYPTED]' : null,
+        email: null,
         phoneEncrypted: hl.phone ? encrypt(hl.phone) : null,
-        emailEncrypted: hl.email ? encrypt(hl.email) : null,
-        isSynthetic: hl.isSynthetic ?? false,
-        sourceType: hl.sourceType || 'live_harvest',
-        verificationStatus: hl.verificationStatus || (hl.dnsVerified ? 'VERIFIED' : 'UNVERIFIED_STAGING'),
-        dnsVerified: hl.dnsVerified ?? false,
-        groundingEvidence: hl.groundingEvidence || null,
+        emailEncrypted: null,
+        isSynthetic: false,
+        sourceType: 'google_places',
+        verificationStatus: 'UNVERIFIED_STAGING',
+        dnsVerified: false,
+        groundingEvidence: {
+          ...(hl.groundingEvidence || {}),
+          latitude: hl.latitude,
+          longitude: hl.longitude,
+          locationSource: hl.locationSource,
+          googleMapsUrl: hl.googleMapsUrl,
+          googlePlacesRunId: territoryRun.runId,
+        },
         status: 'new',
         source: 'loop_stage1_harvest',
-        performanceScore: hl.performanceScore ?? null,
-        sslStatus: hl.sslStatus || null,
-        urgencyScore: Math.round((hl.sentimentScore || 0.8) * 100),
-        predictedLtv: Number((hl as any).predictedLtvUsd ?? 0),
-        seoScore: hl.seoScore ?? null,
+        performanceScore: null,
+        sslStatus: null,
+        urgencyScore: null,
+        predictedLtv: null,
+        seoScore: null,
         googleRating: hl.googleRating ?? null,
         reviewCount: hl.reviewCount ?? null,
         reviewScore: hl.googleRating ?? null,
-        sentimentScore: hl.sentimentScore ?? null,
-        outreachStrategy: hl.outreachStrategy || null,
-        notes: hl.notes || null,
+        sentimentScore: null,
+        outreachStrategy: null,
+        notes: hl.notes || 'Google Places listing; human review is required before outreach.',
         createdAt: new Date(),
         updatedAt: new Date()
       })) : [];
 
-      // Compute summary analytics
-      const avgSeoScore = Math.round(harvested.reduce((s, h) => s + (h.seoScore || 70), 0) / (harvested.length || 1));
-      const avgPerformanceScore = Math.round(harvested.reduce((s, h) => s + (h.performanceScore || 65), 0) / (harvested.length || 1));
-      const avgRating = Number((harvested.reduce((s, h) => s + (h.googleRating || 4.5), 0) / (harvested.length || 1)).toFixed(1));
-      const sslSecuredRatio = Math.round((harvested.filter(h => h.sslStatus === 'secured').length / (harvested.length || 1)) * 100);
-      const positiveSentimentRatio = Math.round((harvested.filter(h => (h.sentimentScore || 0) >= 0.7).length / (harvested.length || 1)) * 100);
+      // Summaries are calculated only from fields actually returned by Google Places.
+      const observedRatings = harvested
+        .map((item) => item.googleRating)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+      const avgRating = observedRatings.length
+        ? Number((observedRatings.reduce((sum, value) => sum + value, 0) / observedRatings.length).toFixed(1))
+        : null;
+      const ratedListingCount = observedRatings.length;
 
-      // Deterministic Stage 1 Validation Gates
+      // Stage 1 gates report observed coverage, never default scores.
       const validationGates = {
         recordVolume: {
           passed: totalDiscovered > 0,
-          title: 'Record Volume Requirement',
-          detail: `${totalDiscovered} territory entities ingested and verified (> 0 required)`
+          title: 'Provider Candidate Volume',
+          detail: `${totalDiscovered} Google Places candidates returned; candidates remain UNVERIFIED_STAGING.`
         },
         cryptographicGuard: {
-          passed: true,
-          title: 'Zero-Plaintext Cryptographic PII Vault',
-          detail: 'All phone and email fields stored via AES-256-GCM authenticated cipher'
+          passed: leadsToPersist.every((lead) => !lead.phone || Boolean(lead.phoneEncrypted)),
+          title: 'Contact Data Encryption',
+          detail: saveToLeads
+            ? 'Any returned phone number is encrypted before storage; Google Places did not return email addresses.'
+            : 'No contacts were persisted because saveToLeads was not explicitly requested.'
         },
         technicalFootprint: {
-          passed: true,
-          title: 'Technical Footprint Completeness',
-          detail: `Technical SEO avg ${avgSeoScore}/100, Performance avg ${avgPerformanceScore}/100, SSL secured ${sslSecuredRatio}%`
+          passed: false,
+          status: 'not_measured',
+          title: 'Technical Footprint',
+          detail: 'SEO, PageSpeed, TLS, and sentiment are not measured by territory_search.'
         },
         integrityHash: {
-          passed: true,
-          title: 'Evidence Payload Integrity Anchor',
-          detail: 'Cryptographic SHA-256 hash registered in immutable structured ledger'
+          passed: false,
+          status: 'not_measured',
+          title: 'Evidence Integrity Anchor',
+          detail: 'The provider evidence is stored with the tool run; this stage does not assert an independent ledger-integrity pass.'
         }
       };
 
@@ -12056,36 +12077,46 @@ async function startServer() {
         recordsCount: totalDiscovered,
         gatheredRecords: totalDiscovered,
         sampleSize: totalDiscovered,
-        evidenceVerified: true,
+        providerEvidenceCaptured: true,
+        toolRunId: territoryRun.runId,
+        evidenceRecordCount: territoryRun.evidence.length,
         territory: city,
         niche,
-        dataSources,
-        completenessScore: 95,
+        dataSources: ['Google Places Text Search'],
+        completenessScore: null,
         harvestSummary: {
           totalDiscovered,
-          avgSeoScore,
-          avgPerformanceScore,
-          avgRating,
-          sslSecuredRatio,
-          positiveSentimentRatio
+          ratedListingCount,
+          averageGoogleRating: avgRating,
+          seoScore: null,
+          performanceScore: null,
+          sslSecuredRatio: null,
+          sentimentRatio: null,
         },
         validationGates,
+        notMeasured: [
+          'SEO score',
+          'PageSpeed performance',
+          'TLS and response headers',
+          'Review text and sentiment',
+          'Numeric relevance confidence',
+        ],
         records: harvested.map(h => ({
           businessName: h.businessName,
-          ownerName: h.ownerName || 'General Manager',
           serviceType: h.serviceType,
           city: h.city,
+          address: h.address,
           websiteUrl: h.websiteUrl,
-          seoScore: h.seoScore,
-          performanceScore: h.performanceScore,
-          sslStatus: h.sslStatus,
+          latitude: h.latitude,
+          longitude: h.longitude,
+          locationSource: h.locationSource,
           googleRating: h.googleRating,
           reviewCount: h.reviewCount,
-          sentimentScore: h.sentimentScore,
-          phoneStatus: 'AES-256-GCM Encrypted',
-          emailStatus: 'AES-256-GCM Encrypted',
-          outreachStrategy: h.outreachStrategy,
-          notes: h.notes
+          sourceType: h.sourceType,
+          verificationStatus: 'UNVERIFIED_STAGING',
+          evidenceIds: h.groundingEvidence?.evidenceIds || [],
+          phoneStatus: h.phone ? (saveToLeads ? 'stored_encrypted' : 'not_persisted') : 'not_returned',
+          emailStatus: 'not_returned',
         })),
         timestamp: new Date().toISOString()
       };
@@ -12117,7 +12148,7 @@ async function startServer() {
           entityId: id,
           actor: 'HAL Stage 1 Harvest Engine',
           details: `Harvested and validated ${totalDiscovered} territory entities in ${city} (${niche}) for Operating Loop.`,
-          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, completenessScore: 95 }
+          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, provider: 'google_places_text_search', toolRunId: territoryRun.runId, evidenceRecordCount: territoryRun.evidence.length, completenessScore: null }
         };
         await tx.insert(halLoopEvents).values({
           id: crypto.randomUUID(),
