@@ -237,7 +237,7 @@ async function finish(
   }
 }
 
-function unavailable(provider: string, reason: string, retryable: boolean): ToolResult<never> {
+function unavailable(provider: string, reason: string, retryable: boolean): Extract<ToolResult<never>, { status: 'unavailable' }> {
   return { status: 'unavailable', provider, reason, retryable };
 }
 
