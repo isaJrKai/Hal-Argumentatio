@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Shield, Eye, EyeOff, Loader2, CheckCircle2, Lock, ArrowRight, AlertCircle } from 'lucide-react';
@@ -37,7 +38,7 @@ export default function PasswordResetView({ token, onSuccess, onCancel }: Passwo
     setError(null);
 
     try {
-      const res = await fetch('/api/auth/reset-password', {
+      const res = await apiFetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
