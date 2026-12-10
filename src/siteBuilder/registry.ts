@@ -2,8 +2,16 @@ import type { z } from 'zod';
 import { executeBuilderSkill } from './runtime';
 import {
   aboutSectionSkill,
+  bookingSkill,
+  ctaBandSkill,
+  faqSkill,
+  footerSkill,
+  guaranteeSkill,
   homeServiceHeroSkill,
   reviewsSkill,
+  serviceAreaSkill,
+  serviceDetailSkill,
+  serviceFootprintSkill,
   servicesGridSkill,
   trustBarSkill,
 } from './sectionSkills';
@@ -62,6 +70,14 @@ registerBuilderSkill(servicesGridSkill);
 registerBuilderSkill(trustBarSkill);
 registerBuilderSkill(reviewsSkill);
 registerBuilderSkill(aboutSectionSkill);
+registerBuilderSkill(serviceDetailSkill);
+registerBuilderSkill(serviceAreaSkill);
+registerBuilderSkill(guaranteeSkill);
+registerBuilderSkill(faqSkill);
+registerBuilderSkill(bookingSkill);
+registerBuilderSkill(serviceFootprintSkill);
+registerBuilderSkill(ctaBandSkill);
+registerBuilderSkill(footerSkill);
 
 registerBuilderSkill(intakeInterviewSkill);
 registerBuilderSkill(tradeClassifySkill);
