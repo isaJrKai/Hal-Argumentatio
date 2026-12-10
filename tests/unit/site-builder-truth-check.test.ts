@@ -40,10 +40,10 @@ describe('section-scoped truth check', () => {
           'Kampala Drain Services provides Drain clearing in Kampala. Call +256700000001.',
         ],
         claims: [
-          { kind: 'business_name', text: 'Kampala Drain Services', valueJson: 'Kampala Drain Services' },
-          { kind: 'service', text: 'Drain clearing', valueJson: 'Drain clearing', sourceId: 'drains' },
-          { kind: 'service_area', text: 'in Kampala', valueJson: 'Kampala' },
-          { kind: 'phone', text: '+256700000001', valueJson: '+256700000001' },
+          { kind: 'business_name', text: 'Kampala Drain Services', value: 'Kampala Drain Services' },
+          { kind: 'service', text: 'Drain clearing', value: 'Drain clearing', sourceId: 'drains' },
+          { kind: 'service_area', text: 'in Kampala', value: 'Kampala' },
+          { kind: 'phone', text: '+256700000001', value: '+256700000001' },
         ],
       }],
     }, context);
@@ -108,9 +108,9 @@ describe('section-scoped truth check', () => {
         type: 'trust_bar',
         copy: ['The business is insured and rated 4.8 stars with 120 reviews.'],
         claims: [
-          { kind: 'insurance', text: 'insured', valueJson: true, evidenceAssetIds: ['insurance-evidence'] },
-          { kind: 'google_rating', text: '4.8 stars', valueJson: 4.8, evidenceAssetIds: ['google-rating'] },
-          { kind: 'review_count', text: '120 reviews', valueJson: 120, evidenceAssetIds: ['google-rating'] },
+          { kind: 'insurance', text: 'insured', value: true, evidenceAssetIds: ['insurance-evidence'] },
+          { kind: 'google_rating', text: '4.8 stars', value: 4.8, evidenceAssetIds: ['google-rating'] },
+          { kind: 'review_count', text: '120 reviews', value: 120, evidenceAssetIds: ['google-rating'] },
         ],
       }],
     }, profile);
@@ -125,9 +125,9 @@ describe('section-scoped truth check', () => {
           type: 'hero',
           copy: ['Kampala Drain Services offers Drain clearing in Kampala.'],
           claims: [
-            { kind: 'business_name', text: 'Kampala Drain Services', valueJson: 'Kampala Drain Services' },
-            { kind: 'service', text: 'Drain clearing', valueJson: 'Drain clearing', sourceId: 'drains' },
-            { kind: 'service_area', text: 'in Kampala', valueJson: 'Kampala' },
+            { kind: 'business_name', text: 'Kampala Drain Services', value: 'Kampala Drain Services' },
+            { kind: 'service', text: 'Drain clearing', value: 'Drain clearing', sourceId: 'drains' },
+            { kind: 'service_area', text: 'in Kampala', value: 'Kampala' },
           ],
         },
         {
