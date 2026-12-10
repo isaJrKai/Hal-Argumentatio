@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/apiClient';
 import { LandingPageConfig } from './types';
 
 function escapeHtml(value: string): string {
@@ -908,7 +909,7 @@ export function generateLandingPageHtml(config: LandingPageConfig): string {
       btn.innerText = 'Sending request...';
 
       try {
-        const res = await fetch('/api/public/landing-leads', {
+        const res = await apiFetch('/api/public/landing-leads', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
