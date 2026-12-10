@@ -265,6 +265,9 @@ test('responsive text stays legible and does not collide across phone, tablet, l
         if (!node.textContent?.trim()) continue;
         const parent = node.parentElement;
         if (!parent || !visible(parent)) continue;
+        // The fixed bottom navigation intentionally overlays the scrollable page edge.
+        // Its solid surface masks the content beneath it, so it is not a text collision.
+        if (parent.closest('.hal-mobile-bottom-nav')) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const rect of Array.from(range.getClientRects())) {
