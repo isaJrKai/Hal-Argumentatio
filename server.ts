@@ -162,7 +162,10 @@ if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
   console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to exact HTTPS origins.');
 }
 const app = createApp({ allowedOrigins: corsAllowedOrigins });
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be a valid TCP port.');
+}
 let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
 
 
