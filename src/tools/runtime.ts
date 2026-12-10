@@ -155,6 +155,7 @@ function emptyRecord(input: {
     correlationId: input.identity.correlationId,
     idempotencyKey: input.identity.idempotencyKey,
     inputHash: input.inputHash,
+    cacheKeyHash: input.inputHash,
     status: 'running',
     evidenceIds: [],
     providerStatuses: {},
@@ -272,6 +273,9 @@ export async function runTool<I, O>(
 
   const previous = await dependencies.store.findByIdempotency(identity.workspaceId, identity.idempotencyKey);
   if (previous) {
+    if (previous.toolId !== tool.id || previous.inputHash !== inputHash) {
+      return unavailable('idempotency store', 'This idempotency key is already bound to different input.', false);
+    }
     const validated = tool.outputSchema.safeParse(previous.output);
     if (!validated.success) {
       return unavailable('tool cache', 'The idempotency key is already bound to a different or invalid result.', false);
@@ -289,6 +293,7 @@ export async function runTool<I, O>(
     tool.cache.keyFields.map((key) => [String(key), parsed.data[key]])
   );
   const cacheHash = sha256(canonicalJson(cacheInput));
+  baseRecord.cacheKeyHash = cacheHash;
   if (tool.cache.enabled) {
     const cached = await dependencies.store.findCached(
       identity.workspaceId,

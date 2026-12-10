@@ -30,7 +30,7 @@ export class PostgresToolStore implements ToolStore {
 
   async findCached(workspaceId: string, toolId: string, inputHash: string, ttlSeconds: number): Promise<ToolCacheEntry | null> {
     const result = await this.pool.query<RunRow>(
-      `SELECT id, tool_id, input_hash, status, output_json, evidence_ids, cost_units
+      `SELECT id, tool_id, input_hash, cache_key_hash, status, output_json, evidence_ids, cost_units
        FROM tool_runs
        WHERE workspace_id = $1 AND tool_id = $2 AND cache_key_hash = $3 AND status = 'succeeded'
          AND started_at >= NOW() - ($4::integer * INTERVAL '1 second')
