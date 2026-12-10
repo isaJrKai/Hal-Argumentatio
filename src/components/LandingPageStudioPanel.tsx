@@ -437,6 +437,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <div className="flex items-center gap-2 mt-0.5">
               <input
                 type="text"
+                aria-label="Landing page title"
                 value={config.title}
                 onChange={(e) => setConfig({ ...config, title: e.target.value })}
                 className="text-xs text-text-secondary font-semibold bg-transparent border-b border-dashed border-border-dim hover:border-amber-400 focus:outline-none focus:border-amber-400 w-48 sm:w-64 truncate"
@@ -617,6 +618,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <div className="flex items-center gap-1 bg-bg-raised border border-border-dim rounded-xl px-2 py-1">
             <Palette className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <select
+              aria-label="Landing page colour preset"
               value={config.branding.colorPreset || 'emergency_amber'}
               onChange={(e) => {
                 const preset = e.target.value as any;
