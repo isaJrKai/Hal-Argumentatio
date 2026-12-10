@@ -6,6 +6,7 @@ async function openReviewWorkspace(page, width) {
   await page.setViewportSize({ width, height: 844 });
   await page.goto('/?review=1');
   await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
 }
 
 async function chooseMobileNavigation(page, label) {
@@ -104,7 +105,7 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
     expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
     await expectNoPageOverflow(page, width);
 
-    if (label === 'HAL Assistant') {
+    if (label === 'HAL assistant') {
       await expect(page.locator('.hal-chat-composer textarea')).toBeVisible();
     }
   }
@@ -126,7 +127,8 @@ test('desktop navigation and workspace layout remain available at tablet and des
   for (const width of [768, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/?review=1');
-    await expect(page.locator('#hal-primary-workspace-tabs')).toBeVisible();
+    await expect(page.locator('.hal-workspace-header')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeHidden();
     const workspace = page.locator('.hal-mobile-workspace');
     await expect(workspace).toBeVisible();
