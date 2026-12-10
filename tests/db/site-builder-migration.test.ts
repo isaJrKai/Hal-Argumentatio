@@ -213,7 +213,7 @@ suite('home-service site builder PostgreSQL content model', () => {
       });
 
       const profile = await client.query(
-        'SELECT legal_name, display_name, phone_e164, licence_number, insured, google_rating FROM business_profiles WHERE workspace_id = $1',
+        'SELECT legal_name, display_name, phone_e164, licence_number, insured, google_rating, offered_services_json, service_areas FROM business_profiles WHERE workspace_id = $1',
         ['workspace-legacy']
       );
       expect(profile.rows[0]).toMatchObject({
@@ -223,6 +223,8 @@ suite('home-service site builder PostgreSQL content model', () => {
         licence_number: null,
         insured: null,
         google_rating: null,
+        offered_services_json: [],
+        service_areas: [],
       });
 
       const version = await client.query(
@@ -296,6 +298,37 @@ suite('home-service site builder PostgreSQL content model', () => {
       await expect(importLegacyLandingPageArtifact(client, artifact, {
         verifiedLegalName: 'Workspace Legacy Limited',
       })).rejects.toThrow(/does not match its persisted artifact/);
+
+      await client.query(`
+        INSERT INTO business_profiles
+          (id, workspace_id, legal_name, display_name, trade, primary_city)
+        VALUES ('pre-existing-profile', 'workspace-profile-conflict', 'Other Legal Name',
+          'Other Business', 'roofing', 'Entebbe')
+      `);
+      const validButConflicting = {
+        ...artifact,
+        id: 'legacy-page-conflict',
+        contractorId: 'workspace-profile-conflict',
+        content: {
+          pageConfig: {
+            ...artifact.content.pageConfig,
+            id: 'legacy-page-conflict',
+            contractorId: 'workspace-profile-conflict',
+            businessName: 'Other Business',
+            trade: 'roofing',
+            city: 'Entebbe',
+          },
+          renderedOutput: '<html></html>',
+        },
+      };
+      await expect(importLegacyLandingPageArtifact(client, validButConflicting, {
+        verifiedLegalName: 'A Different Legal Name',
+      })).rejects.toThrow(/different business profile/);
+      const conflictingSite = await client.query(
+        'SELECT count(*)::int AS count FROM sites WHERE workspace_id = $1',
+        ['workspace-profile-conflict']
+      );
+      expect(conflictingSite.rows[0].count).toBe(0);
     } finally {
       client.release();
     }

@@ -315,11 +315,15 @@ export async function importLegacyLandingPageArtifact(
     );
 
     const profileRows = await client.query(
-      'SELECT id FROM business_profiles WHERE workspace_id = $1 FOR UPDATE',
+      'SELECT id, legal_name FROM business_profiles WHERE workspace_id = $1 FOR UPDATE',
       [workspaceId],
     );
     const profileId = profileRows.rows[0]?.id as string | undefined;
     if (!profileId) throw new Error('The builder business profile could not be created or loaded.');
+    const existingLegalName = cleanText(profileRows.rows[0]?.legal_name, 200);
+    if (existingLegalName?.toLowerCase() !== legalName.toLowerCase()) {
+      throw new Error('This workspace already has a different business profile. Reconcile its legal identity before importing this legacy artifact.');
+    }
 
     await client.query(
       `INSERT INTO sites (id, workspace_id, business_profile_id, site_key, status)
@@ -333,6 +337,9 @@ export async function importLegacyLandingPageArtifact(
     );
     const siteId = siteRows.rows[0]?.id as string | undefined;
     if (!siteId) throw new Error('The builder site could not be created or loaded.');
+    if (siteRows.rows[0]?.business_profile_id !== profileId) {
+      throw new Error('The existing site belongs to a different business profile. Reconcile the workspace site before importing.');
+    }
 
     const nextNumber = await client.query(
       'SELECT COALESCE(MAX(number), 0)::int + 1 AS number FROM site_versions WHERE workspace_id = $1 AND site_id = $2',
