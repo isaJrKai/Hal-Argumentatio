@@ -1,165 +1,221 @@
-import { harvestRealBusinesses } from '../lib/gemini';
+import type { GuardedFetch, GuardedFetchResult } from '../tools/types';
 
 export interface TerritoryBusinessResult {
   businessName: string;
   city: string;
   serviceType: string;
-  address?: string;
-  websiteUrl?: string;
-  phone?: string;
-  email?: string;
+  address: string | null;
+  websiteUrl: string | null;
+  phone: string | null;
   latitude: number | null;
   longitude: number | null;
-  locationSource: string | null;
+  locationSource: 'Google Places' | null;
   googleRating: number | null;
   reviewCount: number | null;
   googleMapsUrl: string | null;
   reviews: Array<{ rating: number; text: string; authorName?: string; relativeTime?: string }>;
-  reviewSource: string | null;
-  sourceType: string;
-  verificationStatus: string;
+  reviewSource: 'Google Places' | null;
+  sourceType: 'google_places';
+  verificationStatus: 'UNVERIFIED_STAGING';
+  isSynthetic: false;
+  placeId: string;
+  businessStatus: string | null;
+  primaryType: string | null;
+  confidence: null;
   notes: string;
-  groundingEvidence?: Record<string, unknown>;
+  groundingEvidence: Record<string, unknown>;
+  evidenceIds: string[];
 }
 
-const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-async function geocodeBusiness(address: string, businessName: string, city: string) {
-  const key = process.env.GEOAPIFY_API_KEY;
-  if (!key) return null;
-  const query = address ? `${businessName}, ${address}, ${city}` : `${businessName}, ${city}`;
-  const url = new URL('https://api.geoapify.com/v1/geocode/search');
-  url.searchParams.set('text', query);
-  url.searchParams.set('limit', '3');
-  url.searchParams.set('format', 'json');
-  url.searchParams.set('apiKey', key);
-  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(`Geoapify geocoding failed (${response.status}).`);
-  const payload = await response.json() as any;
-  const rows = Array.isArray(payload.results) ? payload.results : [];
-  const target = normalizeName(businessName);
-  const match = rows.find((row: any) => {
-    const label = normalizeName(String(row.name || row.address_line1 || ''));
-    const confidence = Number(row.rank?.confidence ?? row.rank?.confidence_city_level ?? 0);
-    return confidence >= 0.75 && (label === target || label.includes(target) || target.includes(label));
-  });
-  if (!match || !Number.isFinite(Number(match.lat)) || !Number.isFinite(Number(match.lon))) return null;
-  return {
-    latitude: Number(match.lat),
-    longitude: Number(match.lon),
-    formattedAddress: String(match.formatted || address || ''),
-    confidence: Number(match.rank?.confidence ?? 0),
-    resultType: String(match.result_type || 'unknown')
+export interface TerritorySearchResult {
+  city: string;
+  niche: string;
+  count: number;
+  providers: {
+    discovery: string;
+    geocoding: string;
+    reviews: string;
   };
+  results: TerritoryBusinessResult[];
+  evidence: GuardedFetchResult['evidenceRecords'];
+  notMeasured: string[];
 }
 
-async function lookupGooglePlace(businessName: string, city: string) {
-  const key = process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
-  if (!key) return null;
-  const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': key,
-      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri,places.reviews'
-    },
-    body: JSON.stringify({ textQuery: `${businessName}, ${city}`, pageSize: 3 }),
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) {
-    // A configured but unavailable Places credential should be visible to the caller,
-    // not silently replaced with model-generated review data.
-    throw new Error(`Google Places lookup failed (${response.status}).`);
-  }
-  const payload = await response.json() as any;
-  const target = normalizeName(businessName);
-  const places = Array.isArray(payload.places) ? payload.places : [];
-  const match = places.find((place: any) => {
-    const candidate = normalizeName(String(place.displayName?.text || ''));
-    return candidate === target || candidate.includes(target) || target.includes(candidate);
-  });
-  if (!match) return null;
-  return {
-    googleRating: Number.isFinite(Number(match.rating)) ? Number(match.rating) : null,
-    reviewCount: Number.isFinite(Number(match.userRatingCount)) ? Number(match.userRatingCount) : null,
-    googleMapsUrl: typeof match.googleMapsUri === 'string' ? match.googleMapsUri : null,
-    reviews: (Array.isArray(match.reviews) ? match.reviews : []).slice(0, 5).map((review: any) => ({
-      rating: Number(review.rating) || 0,
-      text: String(review.text?.text || ''),
-      authorName: review.authorAttribution?.displayName || undefined,
-      relativeTime: review.relativePublishTimeDescription || undefined
-    })).filter((review: any) => review.text),
-    formattedAddress: match.formattedAddress || null,
-    location: match.location || null,
-    placeId: match.id || null
-  };
+interface PlacesPayload {
+  places?: unknown;
+  nextPageToken?: unknown;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /**
- * Shared territory discovery service used by the map API and HAL's agent tools.
- * Search candidates are not CRM records until a user explicitly imports them.
- * Missing location or review data remains null; no synthetic pins or metrics.
+ * Google Places Text Search is the source of prospect identity. This service
+ * never fabricates missing business data and never substitutes a model result
+ * when a configured Places credential fails.
  */
-export async function searchTerritoryBusinesses(input: {
-  city: string;
-  niche: string;
-  limit?: number;
-  preferredAI?: string;
-}): Promise<{ city: string; niche: string; count: number; providers: { discovery: string; geocoding: string; reviews: string }; results: TerritoryBusinessResult[] }> {
-  const city = String(input.city || '').trim();
-  const niche = String(input.niche || '').trim();
-  if (!city || !niche) throw new Error('A city/territory and trade or business type are required.');
+export async function searchTerritoryBusinesses(
+  input: { city: string; niche: string; limit?: number },
+  guardedFetch: GuardedFetch,
+): Promise<TerritorySearchResult> {
+  const city = input.city.trim();
+  const niche = input.niche.trim();
+  if (!city || !niche) throw new Error('A city/territory and business type are required.');
   if (city.length > 160 || niche.length > 120) throw new Error('Search terms exceed the allowed length.');
-  const limit = Math.min(50, Math.max(1, Math.floor(Number(input.limit) || 20)));
-  const candidates = await harvestRealBusinesses(city, niche, input.preferredAI, limit);
-  const results = await Promise.all(candidates.map(async candidate => {
-    let geocoded: Awaited<ReturnType<typeof geocodeBusiness>> = null;
-    let place: Awaited<ReturnType<typeof lookupGooglePlace>> = null;
-    const warnings: string[] = [];
-    try {
-      geocoded = await geocodeBusiness(candidate.address || '', candidate.businessName, city);
-    } catch (error: any) {
-      warnings.push(error?.message || 'Location lookup unavailable.');
-    }
-    try {
-      place = await lookupGooglePlace(candidate.businessName, city);
-    } catch (error: any) {
-      warnings.push(error?.message || 'Google Places lookup unavailable.');
-    }
-    const location = place?.location;
-    const latitude = geocoded?.latitude ?? (Number.isFinite(Number(location?.latitude)) ? Number(location.latitude) : null);
-    const longitude = geocoded?.longitude ?? (Number.isFinite(Number(location?.longitude)) ? Number(location.longitude) : null);
-    return {
-      businessName: candidate.businessName,
-      city: candidate.city || city,
-      serviceType: candidate.serviceType || niche,
-      address: place?.formattedAddress || geocoded?.formattedAddress || candidate.address || undefined,
-      websiteUrl: candidate.websiteUrl || undefined,
-      phone: candidate.phone || undefined,
-      email: candidate.email || undefined,
-      latitude,
-      longitude,
-      locationSource: geocoded ? 'Geoapify' : place?.location ? 'Google Places' : null,
-      googleRating: place?.googleRating ?? null,
-      reviewCount: place?.reviewCount ?? null,
-      googleMapsUrl: place?.googleMapsUrl ?? null,
-      reviews: place?.reviews ?? [],
-      reviewSource: place ? 'Google Places' : null,
-      sourceType: candidate.sourceType,
-      verificationStatus: candidate.verificationStatus || 'UNVERIFIED_STAGING',
-      notes: [candidate.notes, ...warnings].filter(Boolean).join(' '),
-      groundingEvidence: candidate.groundingEvidence || {}
+
+  const requestedLimit = Math.min(50, Math.max(1, Math.floor(Number(input.limit) || 20)));
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
+  if (!apiKey) throw new Error('Google Places is not configured. Set GOOGLE_MAPS_API_KEY or GOOGLE_PLACES_API_KEY.');
+
+  const evidence: GuardedFetchResult['evidenceRecords'] = [];
+  const deduplicated = new Map<string, TerritoryBusinessResult>();
+  let nextPageToken: string | null = null;
+  let pagesFetched = 0;
+
+  while (deduplicated.size < requestedLimit && pagesFetched < 3) {
+    if (pagesFetched > 0) await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const body: Record<string, unknown> = {
+      textQuery: `${niche} in ${city}`,
+      pageSize: Math.min(20, requestedLimit - deduplicated.size),
+      languageCode: 'en',
+      ...(nextPageToken ? { pageToken: nextPageToken } : {}),
     };
-  }));
+    const response = await guardedFetch.request('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': apiKey,
+        'X-Goog-FieldMask': [
+          'places.id',
+          'places.displayName',
+          'places.formattedAddress',
+          'places.location',
+          'places.rating',
+          'places.userRatingCount',
+          'places.googleMapsUri',
+          'places.websiteUri',
+          'places.nationalPhoneNumber',
+          'places.primaryTypeDisplayName',
+          'places.businessStatus',
+        ].join(','),
+      },
+      body: JSON.stringify(body),
+      timeoutMs: 10_000,
+      maxBytes: 2 * 1024 * 1024,
+      ttlSeconds: 86_400,
+      source: 'google_places_text_search',
+    });
+
+    pagesFetched += 1;
+    evidence.push(...response.evidenceRecords);
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Google Places Text Search failed with HTTP ${response.status}; no substitute listings were used.`);
+    }
+
+    let payload: PlacesPayload;
+    try {
+      payload = JSON.parse(response.body) as PlacesPayload;
+    } catch {
+      throw new Error('Google Places returned a response that was not valid JSON.');
+    }
+    const places = Array.isArray(payload.places) ? payload.places : [];
+    const pageEvidenceIds = response.evidenceRecords.map((record) => record.id);
+
+    for (const rawPlace of places) {
+      if (!isObject(rawPlace)) continue;
+      const placeId = nonEmptyString(rawPlace.id);
+      const displayName = isObject(rawPlace.displayName)
+        ? nonEmptyString(rawPlace.displayName.text)
+        : null;
+      if (!placeId || !displayName || deduplicated.has(placeId)) continue;
+
+      const location = isObject(rawPlace.location) ? rawPlace.location : {};
+      const latitude = finiteNumber(location.latitude);
+      const longitude = finiteNumber(location.longitude);
+      const hasCoordinates = latitude !== null && longitude !== null
+        && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+      const businessStatus = nonEmptyString(rawPlace.businessStatus);
+      const primaryType = isObject(rawPlace.primaryTypeDisplayName)
+        ? nonEmptyString(rawPlace.primaryTypeDisplayName.text)
+        : nonEmptyString(rawPlace.primaryTypeDisplayName);
+      const rating = finiteNumber(rawPlace.rating);
+      const reviewCount = finiteNumber(rawPlace.userRatingCount);
+      const mapsUrl = nonEmptyString(rawPlace.googleMapsUri);
+
+      deduplicated.set(placeId, {
+        businessName: displayName,
+        city,
+        serviceType: niche,
+        address: nonEmptyString(rawPlace.formattedAddress),
+        websiteUrl: nonEmptyString(rawPlace.websiteUri),
+        phone: nonEmptyString(rawPlace.nationalPhoneNumber),
+        latitude: hasCoordinates ? latitude : null,
+        longitude: hasCoordinates ? longitude : null,
+        locationSource: hasCoordinates ? 'Google Places' : null,
+        googleRating: rating !== null && rating >= 0 && rating <= 5 ? rating : null,
+        reviewCount: reviewCount !== null && reviewCount >= 0 ? Math.floor(reviewCount) : null,
+        googleMapsUrl: mapsUrl,
+        reviews: [],
+        reviewSource: rating !== null || reviewCount !== null ? 'Google Places' : null,
+        sourceType: 'google_places',
+        verificationStatus: 'UNVERIFIED_STAGING',
+        isSynthetic: false,
+        placeId,
+        businessStatus,
+        primaryType,
+        confidence: null,
+        notes: 'Google Places listing. Human verification is required before outreach.',
+        groundingEvidence: {
+          source: 'Google Places Text Search',
+          provider: 'Google Places',
+          placeId,
+          evidenceIds: pageEvidenceIds,
+          observedAt: response.evidence.observedAt,
+          locationSource: hasCoordinates ? 'Google Places' : null,
+          googleMapsUrl: mapsUrl,
+          businessStatus,
+          primaryType,
+        },
+        evidenceIds: pageEvidenceIds,
+      });
+    }
+
+    nextPageToken = nonEmptyString(payload.nextPageToken);
+    if (!nextPageToken || places.length === 0) break;
+  }
+
+  const results = [...deduplicated.values()].slice(0, requestedLimit);
+  const notMeasured: string[] = [
+    'A numerical relevance/confidence score is not supplied by Google Places Text Search.',
+    'Review text and author details were not requested or collected.',
+    'Business identity remains UNVERIFIED_STAGING until a human checks the listing.',
+  ];
+  if (results.some((item) => item.latitude === null || item.longitude === null)) {
+    notMeasured.push('Coordinates are unavailable for one or more listings; those listings must not be plotted.');
+  }
+  if (results.some((item) => item.googleRating === null || item.reviewCount === null)) {
+    notMeasured.push('Rating or review-count fields were not returned for one or more listings; missing values remain null.');
+  }
+
   return {
     city,
     niche,
     count: results.length,
     providers: {
-      discovery: 'Gemini Google Search grounding',
-      geocoding: process.env.GEOAPIFY_API_KEY ? 'Geoapify' : (process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY) ? 'Google Places' : 'not configured',
-      reviews: (process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY) ? 'Google Places' : 'not configured'
+      discovery: 'Google Places Text Search',
+      geocoding: results.some((item) => item.locationSource === 'Google Places') ? 'Google Places' : 'not returned',
+      reviews: results.some((item) => item.reviewSource === 'Google Places') ? 'Google Places' : 'not returned',
     },
-    results
+    results,
+    evidence,
+    notMeasured,
   };
 }
