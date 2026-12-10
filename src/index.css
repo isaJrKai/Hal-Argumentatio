@@ -928,7 +928,7 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
 [class*="text-[8"],[class*="text-[9"],[class*="text-[10"],[class*="text-[11"]{font-size:12px!important;line-height:1.4!important;}
 .hal-workspace-header{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:62px;padding:10px 24px;border-bottom:1px solid var(--border-dim);background:var(--bg-raised);min-width:0;}
 .hal-workspace-heading{display:flex;flex-direction:column;gap:2px;flex:0 0 auto;}
-.hal-workspace-eyebrow{color:var(--text-tertiary);font-size:12px;font-weight:600;letter-spacing:.04em;}
+.hal-workspace-eyebrow{color:var(--text-secondary);font-size:12px;font-weight:600;letter-spacing:.04em;}
 .hal-workspace-heading h1{color:var(--text-primary);font-size:18px;line-height:1.2;font-weight:600;margin:0;}
 .hal-workspace-shortcuts{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;}
 .hal-workspace-shortcuts button{border:1px solid transparent;color:var(--text-secondary);background:transparent;border-radius:8px;padding:8px 10px;min-height:40px;white-space:nowrap;font-size:13px;}
@@ -961,4 +961,30 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
   .hal-mobile-bottom-nav button.is-active{color:var(--accent);background:var(--accent-dim);font-weight:600;}
   .hal-mobile-bottom-nav button span{overflow:hidden;text-overflow:ellipsis;max-width:100%;white-space:nowrap;}
   .hal-mobile-nav-drawer{height:100dvh!important;max-height:100dvh;padding-bottom:env(safe-area-inset-bottom);}
+}
+
+/* Verified light-theme contrast corrections for secondary and semantic text. */
+.light-theme {
+  --accent: #35583f;
+  --accent-contrast: #f8faf7;
+  --text-tertiary: #536257;
+}
+.light-theme .text-amber-400,
+.light-theme .text-amber-300 {
+  color: #7a4b00 !important;
+}
+.light-theme .text-emerald-400 {
+  color: #166534 !important;
+}
+.light-theme .text-slate-500,
+.light-theme .text-slate-600 {
+  color: #536257 !important;
+}
+.light-theme .bg-accent.text-black,
+.light-theme .bg-brand.text-black {
+  color: var(--accent-contrast) !important;
+}
+.light-theme .bg-accent.text-black svg,
+.light-theme .bg-brand.text-black svg {
+  color: var(--accent-contrast) !important;
 }
