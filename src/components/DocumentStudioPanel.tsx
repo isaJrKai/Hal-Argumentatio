@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
@@ -60,7 +61,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
   const refreshProposals = async () => {
     const effectiveToken = getEffectiveToken();
     if (!effectiveToken) { setProposals([]); return; }
-    const response = await fetch('/api/proposals', { headers: { Authorization: `Bearer ${effectiveToken}` } });
+    const response = await apiFetch('/api/proposals', { headers: { Authorization: `Bearer ${effectiveToken}` } });
     const payload = await response.json().catch(() => []);
     if (!response.ok) throw new Error(payload?.error || `Proposal list could not be loaded (HTTP ${response.status}).`);
     if (!Array.isArray(payload)) throw new Error('Proposal list response was not a valid array.');
@@ -71,7 +72,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
     let cancelled = false;
     const effectiveToken = getEffectiveToken();
     if (!effectiveToken) return;
-    fetch('/api/proposals', { headers: { Authorization: `Bearer ${effectiveToken}` } })
+    apiFetch('/api/proposals', { headers: { Authorization: `Bearer ${effectiveToken}` } })
       .then(async response => {
         const payload = await response.json().catch(() => []);
         if (!response.ok) throw new Error(payload?.error || `Proposal list could not be loaded (HTTP ${response.status}).`);
@@ -95,7 +96,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
     }
     setProposalError(null); setProposalNotice(null); setProposalBusyId('generate');
     try {
-      const response = await fetch('/api/proposals/generate', {
+      const response = await apiFetch('/api/proposals/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${effectiveToken}` },
         body: JSON.stringify({ leadId: proposalLeadId, packageTier: proposalPackageTier, monthlyRetainerUsd: retainer, setupFeeUsd: setupFee })
@@ -114,7 +115,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
     if (!effectiveToken) { setProposalError('Sign in again to approve this proposal.'); return; }
     setProposalBusyId(proposalId); setProposalError(null);
     try {
-      const response = await fetch(`/api/proposals/${proposalId}/status`, {
+      const response = await apiFetch(`/api/proposals/${proposalId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${effectiveToken}` },
         body: JSON.stringify({ status: 'approved' })
@@ -133,7 +134,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
     if (!effectiveToken) { setProposalError('Sign in again to create a client acceptance link.'); return; }
     setProposalBusyId(proposalId); setProposalError(null); setProposalNotice(null);
     try {
-      const response = await fetch(`/api/proposals/${proposalId}/signing-link`, {
+      const response = await apiFetch(`/api/proposals/${proposalId}/signing-link`, {
         method: 'POST', headers: { Authorization: `Bearer ${effectiveToken}` }
       });
       const payload = await response.json().catch(() => ({}));
@@ -157,7 +158,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
       setLeadLoadError('Sign in to load saved workspace leads for mail merge.');
       return () => { cancelled = true; };
     }
-    fetch('/api/leads', { headers: { Authorization: `Bearer ${effectiveToken}` } })
+    apiFetch('/api/leads', { headers: { Authorization: `Bearer ${effectiveToken}` } })
       .then(async response => {
         const payload = await response.json().catch(() => []);
         if (!response.ok) throw new Error(payload?.error || `Lead list could not be loaded (HTTP ${response.status}).`);
