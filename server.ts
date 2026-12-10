@@ -44,7 +44,6 @@ import {
   generateLearningFromOutcome, 
   generateForecastNarrative,
   callGemini,
-  harvestRealBusinesses,
   askHalBot,
   draftOutreachMessage
 } from './src/lib/gemini';
@@ -5391,7 +5390,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         // Save the real harvested leads to Database
         for (const hl of harvested) {
           const leadId = 'lead_' + crypto.randomBytes(8).toString('hex');
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
           const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
           const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
@@ -13243,7 +13242,7 @@ async function startServer() {
 
         for (const hl of harvested) {
           const id = crypto.randomUUID();
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
           const emailEncrypted = null;
           const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;

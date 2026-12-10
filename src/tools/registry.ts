@@ -5,15 +5,15 @@ import type { ToolDefinition } from './types';
 export const HAL_TOOL_REGISTRY = [
   territorySearchTool,
   siteAuditTool,
-] as const satisfies readonly ToolDefinition<unknown, unknown>[];
+] as const satisfies readonly ToolDefinition<any, any>[];
 
 export type RegisteredTool = (typeof HAL_TOOL_REGISTRY)[number];
 
-const toolsById = new Map<string, RegisteredTool>(
+const toolsById = new Map<string, ToolDefinition<any, any>>(
   HAL_TOOL_REGISTRY.map((tool) => [tool.id, tool]),
 );
 
-export function getToolDefinition(id: string): RegisteredTool | undefined {
+export function getToolDefinition(id: string): ToolDefinition<any, any> | undefined {
   return toolsById.get(id);
 }
 

@@ -7,7 +7,7 @@ import { PostgresToolPolicy } from './postgresPolicy';
 import { PostgresToolStore } from './postgresStore';
 import { getToolDefinition } from './registry';
 import { runTool } from './runtime';
-import type { ToolActor, ToolResult, ToolDefinition } from './types';
+import type { ToolActor, ToolExecutionResult, ToolDefinition } from './types';
 import type { ToolRunIdentity } from './runtime';
 
 const logger = {
@@ -26,7 +26,7 @@ export interface RegisteredToolRunInput {
 /** Shared governed execution entry point for HTTP, MCP and internal adapters. */
 export async function executeRegisteredTool(
   params: RegisteredToolRunInput,
-): Promise<ToolResult<unknown>> {
+): Promise<ToolExecutionResult<unknown>> {
   const registered = getToolDefinition(params.toolId);
   if (!registered) {
     return {

@@ -250,6 +250,7 @@ export function createGuardedFetch(input: {
           address,
           method,
           requestHeaders,
+          options.body,
           input.signal,
           timeoutMs,
           maxBytes,

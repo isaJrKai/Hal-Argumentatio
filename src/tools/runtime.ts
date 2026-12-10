@@ -9,6 +9,7 @@ import type {
   ToolLogger,
   ToolPolicy,
   ToolResult,
+  ToolExecutionResult,
   ToolRunRecord,
   ToolStore,
   GuardedFetch,
@@ -249,7 +250,7 @@ export async function runTool<I, O>(
   rawInput: unknown,
   identity: ToolRunIdentity,
   dependencies: ToolRuntimeDependencies,
-): Promise<ToolResult<O>> {
+): Promise<ToolExecutionResult<O>> {
   const now = dependencies.now ?? (() => new Date());
   const startedAt = now();
   const started = startedAt.getTime();
@@ -265,7 +266,7 @@ export async function runTool<I, O>(
 
   const parsed = tool.inputSchema.safeParse(rawInput);
   if (!parsed.success) {
-    const result: ToolResult<O> = {
+    const result: ToolExecutionResult<O> = {
       status: 'invalid_input',
       issues: parsed.error.issues.map((issue) => ({
         path: issue.path.map(String),
@@ -286,7 +287,7 @@ export async function runTool<I, O>(
     requiresApproval: tool.requiresApproval,
   });
   if (policy.decision !== 'allow') {
-    const result: ToolResult<O> = policy.decision === 'awaiting_approval'
+    const result: ToolExecutionResult<O> = policy.decision === 'awaiting_approval'
       ? { status: 'awaiting_approval', approvalId: policy.approvalId ?? '', reason: policy.reason }
       : { status: 'denied', policy: policy.policy, reason: policy.reason };
     await dependencies.store.startRun(baseRecord);
@@ -475,7 +476,7 @@ export async function runTool<I, O>(
     if (truthProblem) throw new Error(truthProblem);
     costUnits = result.costUnits;
     if (!Number.isFinite(costUnits) || costUnits < 0 || costUnits > tool.limits.maxCostUnits) {
-      const exceeded: ToolResult<O> = { status: 'budget_exceeded', limit: tool.limits.maxCostUnits };
+      const exceeded: ToolExecutionResult<O> = { status: 'budget_exceeded', limit: tool.limits.maxCostUnits };
       costUnits = tool.limits.maxCostUnits;
       await finish(dependencies, baseRecord, 'budget_exceeded', now, started, {
         evidence,
@@ -494,7 +495,7 @@ export async function runTool<I, O>(
     return { status: 'ok', runId: toolRunId, output: parsedOutput.data, evidence, costUnits, partial: result.partial };
   } catch (error) {
     const timedOut = error instanceof ToolTimeoutError || signal.aborted;
-    const failed: ToolResult<O> = timedOut
+    const failed: ToolExecutionResult<O> = timedOut
       ? { status: 'timeout', elapsedMs: Math.max(0, now().getTime() - started) }
       : unavailable('tool runtime', error instanceof Error ? error.message : 'Tool execution failed.', false);
     await finish(dependencies, baseRecord, timedOut ? 'timeout' : 'failed', now, started, {

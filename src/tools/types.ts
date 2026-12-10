@@ -34,13 +34,17 @@ export interface PartialNote {
 }
 
 export type ToolResult<O> =
-  | { status: 'ok'; runId: string; output: O; evidence: EvidenceRecord[]; costUnits: number; partial?: PartialNote[] }
+  | { status: 'ok'; output: O; evidence: EvidenceRecord[]; costUnits: number; partial?: PartialNote[] }
   | { status: 'unavailable'; reason: string; provider: string; retryable: boolean }
   | { status: 'invalid_input'; issues: Array<{ path: string[]; message: string; code: string }> }
   | { status: 'denied'; policy: string; reason: string }
   | { status: 'awaiting_approval'; approvalId: string; reason: string }
   | { status: 'timeout'; elapsedMs: number }
   | { status: 'budget_exceeded'; limit: number };
+
+export type ToolExecutionResult<O> =
+  | (Extract<ToolResult<O>, { status: 'ok' }> & { runId: string })
+  | Exclude<ToolResult<O>, { status: 'ok' }>;
 
 export interface ToolLimits {
   timeoutMs: number;
