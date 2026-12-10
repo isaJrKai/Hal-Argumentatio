@@ -526,12 +526,12 @@ export default function OverviewPanel({
           </div>
 
           {/* Brain Integration Telemetry Pills */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 pt-1">
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
+          <div className="hal-forecast-status-grid grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 pt-1">
+            <div className="hal-forecast-status-item flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
               <Layers className="w-3.5 h-3.5 text-accent shrink-0" />
-              <div className="truncate">
+              <div className="hal-forecast-status-copy min-w-0 flex-1">
                 <span className="text-text-tertiary block text-[9px] uppercase font-sans">Live Google Ads</span>
-                <span className="text-text-primary font-semibold truncate">
+                <span className="block text-text-primary font-semibold">
                   {forecastMetadata?.googleAdsBaseline 
                     ? `${forecastMetadata.googleAdsBaseline.recordsCount} Logs · ${forecastMetadata.googleAdsBaseline.empiricalCpl} ${forecastMetadata.googleAdsBaseline.currencyCode || 'currency unknown'} CPL` 
                     : 'No verified records'}
@@ -541,9 +541,9 @@ export default function OverviewPanel({
 
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
               <CloudRain className={`w-3.5 h-3.5 shrink-0 ${forecastMetadata?.weatherTrigger?.isLiveForecast && forecastMetadata?.weatherTrigger?.hazardCategory !== 'STABLE_SEASONAL' ? 'text-warning' : 'text-info'}`} />
-              <div className="truncate">
+              <div className="hal-forecast-status-copy min-w-0 flex-1">
                 <span className="text-text-tertiary block text-[9px] uppercase font-sans">Live Weather Context</span>
-                <span className="text-text-primary font-semibold truncate">
+                <span className="block text-text-primary font-semibold">
                   {forecastMetadata?.weatherTrigger?.isLiveForecast
                     ? `${forecastMetadata.weatherTrigger.hazardCategory.replaceAll('_', ' ')} signal · context only`
                     : 'No live weather reading'}
@@ -553,9 +553,9 @@ export default function OverviewPanel({
 
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
               <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${forecastMetadata?.budgetGuardrails?.breachDetected ? 'text-danger' : 'text-positive'}`} />
-              <div className="truncate">
+              <div className="hal-forecast-status-copy min-w-0 flex-1">
                 <span className="text-text-tertiary block text-[9px] uppercase font-sans">Budget Guardrail</span>
-                <span className="text-text-primary font-semibold truncate">
+                <span className="block text-text-primary font-semibold">
                   {forecastMetadata?.budgetGuardrails?.breachDetected
                     ? `Recommendation: ${forecastMetadata.budgetGuardrails.suggestedAction}; no budget changed`
                     : (forecastMetadata?.budgetGuardrails?.maxAllowableCpl != null ? `35% target-CAC rule-of-thumb CPL ceiling: ${forecastMetadata.budgetGuardrails.maxAllowableCpl}; advisory only`  : 'Not evaluated')}
@@ -965,13 +965,13 @@ export default function OverviewPanel({
             {/* Center total / selected readout */}
             <div 
               onClick={() => setSelectedSegment(null)}
-              className="absolute inset-0 flex flex-col items-center justify-center pointer-events-auto cursor-pointer mt-1 group"
+              className="hal-prospect-donut-readout absolute inset-0 flex flex-col items-center justify-center gap-1 pointer-events-auto cursor-pointer mt-1 group"
               title="Click to view all"
             >
               <span className="text-xl font-mono leading-none font-bold text-text-primary group-hover:text-accent transition-colors">
                 {selectedSegment ? (segmentStats?.count || 0) : totalOpportunities}
               </span>
-              <span className="text-[8px] font-mono opacity-60 tracking-wider uppercase mt-0.5">
+              <span className="hal-prospect-donut-label block text-xs font-mono opacity-70 tracking-wider uppercase leading-tight">
                 {selectedSegment ? selectedSegment.replace(' Value', '') : 'Prospects'}
               </span>
             </div>
@@ -1214,8 +1214,8 @@ export default function OverviewPanel({
               </button>
             </div>
             
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+            <div className="hal-responsive-table-wrap overflow-x-auto">
+              <table className="hal-responsive-table w-full border-collapse text-left">
                 <thead>
                   <tr className={`border-b pb-2 ${borderCol}`}>
                     <th className="text-[9.5px] font-mono text-text-tertiary uppercase pb-2.5 font-bold">Action / Event</th>
