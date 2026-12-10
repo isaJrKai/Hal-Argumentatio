@@ -1227,3 +1227,10 @@ button:disabled svg {
     max-width: none;
   }
 }
+
+
+/* The 14px root made Tailwind text-xs resolve to 10.5px. Keep supporting copy readable. */
+.text-xs {
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+}
