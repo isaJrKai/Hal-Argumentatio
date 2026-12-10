@@ -109,7 +109,7 @@ function evaluateClaim(claim: Claim, context: Readonly<SkillContext>): string | 
         ? null : 'Phone number does not match a verified profile contact.';
     case 'hours': {
       const hours = profile.hoursSummary;
-      return typeof claim.value === 'string' && Object.values(hours).includes(claim.value)
+      return typeof claim.value === 'string' && hours === claim.value
         ? null : 'Opening-hours claim does not match the profile hours.';
     }
     case 'licence': {
@@ -129,14 +129,14 @@ function evaluateClaim(claim: Claim, context: Readonly<SkillContext>): string | 
       if (typeof claim.value !== 'number' || profile.googleRating !== claim.value) {
         return 'Rating does not match the verified business profile.';
       }
-      return evidenceFor(claim, context, 'review', { source: 'google' })?.value?.googleRating === claim.value
+      return evidenceFor(claim, context, 'review', { source: 'google' })?.valueJson?.googleRating === claim.value
         ? null : 'Rating has no matching verified Google evidence.';
     }
     case 'review_count': {
       if (typeof claim.value !== 'number' || profile.googleReviewCount !== claim.value) {
         return 'Review count does not match the verified business profile.';
       }
-      return evidenceFor(claim, context, 'review', { source: 'google' })?.value?.googleReviewCount === claim.value
+      return evidenceFor(claim, context, 'review', { source: 'google' })?.valueJson?.googleReviewCount === claim.value
         ? null : 'Review count has no matching verified Google evidence.';
     }
     case 'review': {
@@ -149,22 +149,22 @@ function evaluateClaim(claim: Claim, context: Readonly<SkillContext>): string | 
       if (typeof claim.value !== 'number' || profile.yearsInBusiness !== claim.value) {
         return 'Years-in-business claim does not match the profile.';
       }
-      return evidenceFor(claim, context, 'case_study')?.value?.yearsInBusiness === claim.value
+      return evidenceFor(claim, context, 'case_study')?.valueJson?.yearsInBusiness === claim.value
         ? null : 'Years-in-business claim has no matching dated evidence.';
     }
     case 'guarantee': {
       if (typeof claim.value !== 'string' || profile.guaranteeText !== claim.value) {
         return 'Guarantee does not match the contractor-stated profile text.';
       }
-      return evidenceFor(claim, context, 'case_study')?.value?.confirmedGuaranteeText === claim.value
+      return evidenceFor(claim, context, 'case_study')?.valueJson?.confirmedGuaranteeText === claim.value
         ? null : 'Guarantee has not been confirmed as real and honoured by evidence.';
     }
     case 'price':
       return 'Pricing is not a verified field in the current business profile; omit it until a pricing source is added.';
     case 'business_metric': {
       const asset = evidenceFor(claim, context, 'case_study');
-      const label = asset?.value?.metricLabel;
-      const metricValue = asset?.value?.metricValue;
+      const label = asset?.valueJson?.metricLabel;
+      const metricValue = asset?.valueJson?.metricValue;
       return asset && label === claim.sourceId && metricValue === claim.value
         ? null : 'Business metric has no matching verified case-study evidence.';
     }
