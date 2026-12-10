@@ -16,10 +16,6 @@ import { automationOpsProductSkill } from './automation-ops-product';
 import { pricingMarginCalculatorSkill } from './pricing-margin-calculator';
 import { adSpendBreakevenSkill } from './ad-spend-breakeven';
 import { listSubscriptionPricingSkill } from './list-subscription-pricing';
-import { jupyterLiveKernelSkill } from './jupyter-live-kernel';
-import { xurlSkill } from './xurl';
-import { dueDiligenceUnderwritingSkill } from './due-diligence-underwriting';
-import { complianceScreenerSkill } from './compliance-screener';
 import { maTargetIntelSkill } from './ma-target-intel';
 import { patentLandscapeSkill } from './patent-landscape';
 
@@ -41,10 +37,6 @@ const SKILLS_REGISTRY: Record<string, Skill> = {
   [pricingMarginCalculatorSkill.id]: pricingMarginCalculatorSkill,
   [adSpendBreakevenSkill.id]: adSpendBreakevenSkill,
   [listSubscriptionPricingSkill.id]: listSubscriptionPricingSkill,
-  [jupyterLiveKernelSkill.id]: jupyterLiveKernelSkill,
-  [xurlSkill.id]: xurlSkill,
-  [dueDiligenceUnderwritingSkill.id]: dueDiligenceUnderwritingSkill,
-  [complianceScreenerSkill.id]: complianceScreenerSkill,
   [maTargetIntelSkill.id]: maTargetIntelSkill,
   [patentLandscapeSkill.id]: patentLandscapeSkill,
 };
