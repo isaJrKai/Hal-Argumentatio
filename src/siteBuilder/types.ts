@@ -1,8 +1,5 @@
 import type { z } from 'zod';
 
-export type BuilderSkillInputSchema = z.ZodType;
-export type BuilderSkillOutputSchema = z.ZodType;
-
 export interface ProfileService {
   id: string;
   name: string;
@@ -11,14 +8,8 @@ export interface ProfileService {
 }
 
 export type ProofAssetKind =
-  | 'review'
-  | 'photo'
-  | 'licence'
-  | 'insurance'
-  | 'award'
-  | 'press'
-  | 'certification'
-  | 'case_study';
+  | 'review' | 'photo' | 'licence' | 'insurance'
+  | 'award' | 'press' | 'certification' | 'case_study';
 
 export interface BuilderProfileContext {
   workspaceId: string;
@@ -31,6 +22,7 @@ export interface BuilderProfileContext {
   phoneE164: string | null;
   whatsappE164: string | null;
   email: string | null;
+  hoursSummary: string | null;
   yearsInBusiness: number | null;
   licenceNumber: string | null;
   insured: boolean | null;
@@ -39,7 +31,6 @@ export interface BuilderProfileContext {
   guaranteeText: string | null;
   currency: string;
   tone: string;
-  hours?: Readonly<Record<string, string>> | null;
 }
 
 export interface BuilderProofAssetContext {
@@ -47,7 +38,7 @@ export interface BuilderProofAssetContext {
   workspaceId: string;
   kind: ProofAssetKind;
   statement?: string | null;
-  value?: Readonly<Record<string, unknown>>;
+  valueJson?: Readonly<Record<string, unknown>>;
   verified: boolean;
   source: 'google' | 'contractor_upload' | 'manual_verified' | 'imported';
   evidenceUrl?: string | null;
@@ -69,10 +60,7 @@ export interface AcceptanceCheck<TOutput> {
   };
 }
 
-/**
- * Builder skills may write copy, never facts. Business facts are injected by
- * the profile-binding stage after a skill has passed its acceptance checks.
- */
+/** Skills may compose wording, but can never originate a business fact. */
 export interface BuilderSkill<
   TInput extends z.ZodType = z.ZodType,
   TOutput extends z.ZodType = z.ZodType
@@ -102,12 +90,27 @@ export class BuilderSkillContractError extends Error {
   }
 }
 
+export class BuilderSkillMissingProfileFieldsError extends BuilderSkillContractError {
+  readonly skillId: string;
+  readonly missingFields: string[];
+
+  constructor(skillId: string, missingFields: string[]) {
+    super(
+      'MISSING_PROFILE_FIELDS',
+      'Skill "' + skillId + '" needs verified profile fields: ' + missingFields.join(', ') + '.'
+    );
+    this.name = 'BuilderSkillMissingProfileFieldsError';
+    this.skillId = skillId;
+    this.missingFields = missingFields;
+  }
+}
+
 export class BuilderSkillAcceptanceError extends Error {
   readonly skillId: string;
   readonly failedChecks: string[];
 
   constructor(skillId: string, failedChecks: string[]) {
-    super(`Builder skill "${skillId}" failed acceptance: ${failedChecks.join(', ')}`);
+    super('Builder skill "' + skillId + '" failed acceptance: ' + failedChecks.join(', '));
     this.name = 'BuilderSkillAcceptanceError';
     this.skillId = skillId;
     this.failedChecks = failedChecks;

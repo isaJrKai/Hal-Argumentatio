@@ -20,7 +20,7 @@ Adds Tier 1 intake skills on top of the typed BuilderSkill runtime:
 - Insurance claims require `insured = true` and verified insurance evidence.
 - Google rating/review counts require an exact match to verified Google-source values.
 - Years-in-business and guarantee claims remain blocked without their respective evidence/confirmation path.
-- There is no database writer, publish path or live side effect in this step.
+- Intake candidates remain proposals until an authenticated owner explicitly confirms them. The confirmation endpoint writes only the confirmed business profile fields; proof assets remain unverified until separate evidence is reviewed. No publish path or provider side effect is enabled.
 
 ## Tests
 
