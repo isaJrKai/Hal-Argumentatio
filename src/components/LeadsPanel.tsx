@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Lead, LeadEvent } from '../types';
 import { motion } from 'motion/react';
@@ -95,7 +96,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setHarvestedLeads([]);
     setSelectedIndices(new Set());
     try {
-      const res = await fetch('/api/leads/harvest', {
+      const res = await apiFetch('/api/leads/harvest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -130,7 +131,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   };
 
   const handleImportOsmPlace = useCallback(async (candidate: OsmTradeCandidate) => {
-    const res = await fetch('/api/leads/ingest', {
+    const res = await apiFetch('/api/leads/ingest', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -175,7 +176,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setIngesting(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/ingest', {
+      const res = await apiFetch('/api/leads/ingest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -202,7 +203,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setReplacing(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/purge-and-replace', {
+      const res = await apiFetch('/api/leads/purge-and-replace', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,7 +236,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setProbingGroundingId(leadId);
     setGroundingFeedback(null);
     try {
-      const res = await fetch(`/api/leads/${leadId}/verify-grounding`, {
+      const res = await apiFetch(`/api/leads/${leadId}/verify-grounding`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -266,7 +267,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setVerifyingAllGrounding(true);
     setGroundingFeedback(null);
     try {
-      const res = await fetch('/api/leads/verify-all', {
+      const res = await apiFetch('/api/leads/verify-all', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -381,7 +382,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     const effectiveToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token')) : '');
     if (!effectiveToken) return;
 
-    fetch('/api/system/audit-logs', {
+    apiFetch('/api/system/audit-logs', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -396,7 +397,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
   const fetchLeadEvents = async (leadId: string) => {
     try {
-      const res = await fetch(`/api/leads/${leadId}/events`, {
+      const res = await apiFetch(`/api/leads/${leadId}/events`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
@@ -411,7 +412,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/leads', {
+      const res = await apiFetch('/api/leads', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -444,7 +445,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !newEventNotes.trim()) return;
 
     try {
-      const res = await fetch(`/api/leads/${selectedLead.id}/events`, {
+      const res = await apiFetch(`/api/leads/${selectedLead.id}/events`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -470,7 +471,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !revenueAmount) return;
     setRevenueError(null);
     try {
-      const res = await fetch('/api/revenues', {
+      const res = await apiFetch('/api/revenues', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -499,7 +500,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
   const updateLeadStatus = async (lead: Lead, status: Lead['status']) => {
     try {
-      const res = await fetch(`/api/leads/${lead.id}`, {
+      const res = await apiFetch(`/api/leads/${lead.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -665,7 +666,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
     setImportingLeads(true);
     try {
-      const res = await fetch('/api/leads/bulk', {
+      const res = await apiFetch('/api/leads/bulk', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -748,7 +749,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           l.createdAt
         ]);
       } else if (exportDataType === 'events') {
-        const res = await fetch('/api/leads-events/all', {
+        const res = await apiFetch('/api/leads-events/all', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch events log');
@@ -766,7 +767,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           e.createdAt
         ]);
       } else if (exportDataType === 'revenue') {
-        const res = await fetch('/api/revenues', {
+        const res = await apiFetch('/api/revenues', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch revenues');
