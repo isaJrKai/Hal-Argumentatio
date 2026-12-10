@@ -131,22 +131,13 @@ export async function importLegacyLandingPageArtifact(
     throw new Error('Legacy page exceeds the supported import size.');
   }
 
-  const displayName = cleanText(config.businessName, 200);
-  const trade = cleanText(config.trade, 80);
-  const primaryCity = cleanText(config.city, 120);
-  if (!displayName || !trade || !primaryCity) {
-    throw new Error('Legacy page must include its saved business name, trade and primary city.');
-  }
+  // Legacy display name, trade, city, phone and marketing copy are preserved
+  // in the immutable source snapshot, not promoted into verified business facts.
+  const legacyDisplayName = cleanText(config.businessName, 200);
 
   const sectionsRecord = asRecord(config.sections) || {};
-  // Legacy service cards and coverage copy may have been AI-written. Preserve
-  // them in the imported snapshot/sections, but do not promote them to profile facts.
   const services: Array<{ id: string; name: string; slug: string; description: string | null }> = [];
   const serviceAreas: string[] = [];
-
-  const rawPhone = cleanText(config.phone, 40);
-  const phoneE164 = rawPhone && /^\+[1-9][0-9]{7,14}$/.test(rawPhone) ? rawPhone : null;
-
   const workspaceProfileId = deterministicId('business_profile', workspaceId);
   const suggestedSiteId = deterministicId('site', workspaceId);
   const siteVersionId = deterministicId('site_version', `${workspaceId}:${artifactId}`);
@@ -216,7 +207,7 @@ export async function importLegacyLandingPageArtifact(
     });
   }
 
-  const pageTitle = cleanText(config.title, 160) || cleanText(artifact.title, 160) || displayName;
+  const pageTitle = cleanText(config.title, 160) || cleanText(artifact.title, 160) || legacyDisplayName || legalName;
   const seo = asRecord(config.seo);
   const metaDescription = cleanText(seo?.metaDescription, 320);
   const snapshot = {
@@ -299,18 +290,14 @@ export async function importLegacyLandingPageArtifact(
         service_areas, offered_services_json, phone_e164, whatsapp_e164, email,
         hours_json, years_in_business, licence_number, insured, google_rating,
         google_review_count, guarantee_text, currency, tone
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,NULL,NULL,'{}'::jsonb,NULL,NULL,NULL,NULL,NULL,NULL,'UGX','plain_reassuring')
+      ) VALUES ($1,$2,$3,$3,'','',$4,$5::jsonb,NULL,NULL,NULL,'{}'::jsonb,NULL,NULL,NULL,NULL,NULL,NULL,'UGX','plain_reassuring')
       ON CONFLICT (workspace_id) DO NOTHING`,
       [
         workspaceProfileId,
         workspaceId,
         legalName,
-        displayName,
-        trade,
-        primaryCity,
         serviceAreas,
         JSON.stringify(services),
-        phoneE164,
       ],
     );
 

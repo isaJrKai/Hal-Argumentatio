@@ -18,7 +18,7 @@ Adds a one-way importer for the existing `hermes_lab_artifacts` landing-page for
 - Every builder row carries `workspace_id`; composite foreign keys prevent cross-workspace parent/child references.
 - Imported pages are always drafts. Imported sections start in `needs_input`.
 - Imported trust badges and reviews become `verified = false` proof assets with `source = 'imported'`.
-- The legacy display name, AI-generated service cards and service-area copy are not promoted into verified service facts. The original page configuration is preserved in the immutable snapshot for review.
+- Legacy display name, trade, city, phone, service cards and service-area copy are preserved in the immutable source snapshot only. They are not promoted into verified business facts; the imported profile starts with the owner-confirmed legal name and blank trade/location, contact, service and coverage fields.
 - Licence, insurance, rating, review count, years and guarantee remain null until supplied and verified.
 - Import requires the owner-confirmed legal business name. It does not infer legal identity from display copy.
 - A source artifact can be imported once. The source row is not modified or deleted.
