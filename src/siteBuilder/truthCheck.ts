@@ -108,7 +108,7 @@ function evaluateClaim(claim: Claim, context: Readonly<SkillContext>): string | 
         (claim.value === profile.phoneE164 || claim.value === profile.whatsappE164)
         ? null : 'Phone number does not match a verified profile contact.';
     case 'hours': {
-      const hours = profile.hours || {};
+      const hours = profile.hoursSummary;
       return typeof claim.value === 'string' && Object.values(hours).includes(claim.value)
         ? null : 'Opening-hours claim does not match the profile hours.';
     }

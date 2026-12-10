@@ -207,7 +207,14 @@ export const siteBuilderContentModelMigration: SqlMigration = {
         FOREIGN KEY (site_version_id, workspace_id, site_id)
         REFERENCES site_versions (id, workspace_id, site_id) ON DELETE RESTRICT,
       CONSTRAINT site_deployments_live_verification_check
-        CHECK (status <> 'live' OR (url IS NOT NULL AND url ~ '^https://' AND verified_at IS NOT NULL)),
+        CHECK (
+          status <> 'live' OR (
+            url IS NOT NULL AND url ~ '^https://' AND verified_at IS NOT NULL
+            AND COALESCE(verification_json->>'httpStatus', '') = '200'
+            AND COALESCE(verification_json->>'structuredDataValid', 'false') = 'true'
+            AND COALESCE(verification_json->>'coreWebVitalsSampled', 'false') = 'true'
+          )
+        ),
       CONSTRAINT site_deployments_verification_object_check
         CHECK (jsonb_typeof(verification_json) = 'object')
     );
@@ -231,9 +238,9 @@ export const siteBuilderContentModelMigration: SqlMigration = {
     BEGIN
       IF EXISTS (
         SELECT 1
-        FROM unnest(NEW.bound_proof_asset_ids) AS proof_id
+        FROM unnest(NEW.bound_proof_asset_ids) AS p(proof_id)
         LEFT JOIN proof_assets asset
-          ON asset.id = proof_id AND asset.workspace_id = NEW.workspace_id
+          ON asset.id = p.proof_id AND asset.workspace_id = NEW.workspace_id
         WHERE asset.id IS NULL
       ) THEN
         RAISE EXCEPTION 'Section proof assets must belong to the section workspace.'

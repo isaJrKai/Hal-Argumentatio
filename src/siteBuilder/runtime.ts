@@ -1,12 +1,13 @@
+import type { z } from 'zod';
 import {
   BuilderSkillAcceptanceError,
   BuilderSkillContractError,
+  BuilderSkillMissingProfileFieldsError,
   type BuilderSkill,
   type SkillContext,
 } from './types';
-import type { z } from 'zod';
 
-function fieldValue(profile: SkillContext['profile'], field: string): unknown {
+function profileFieldValue(profile: SkillContext['profile'], field: string): unknown {
   const values: Record<string, unknown> = {
     legal_name: profile.legalName,
     display_name: profile.displayName,
@@ -17,6 +18,7 @@ function fieldValue(profile: SkillContext['profile'], field: string): unknown {
     phone_e164: profile.phoneE164,
     whatsapp_e164: profile.whatsappE164,
     email: profile.email,
+    hours: profile.hoursSummary,
     years_in_business: profile.yearsInBusiness,
     licence_number: profile.licenceNumber,
     insured: profile.insured,
@@ -40,7 +42,7 @@ function assertContext(skill: BuilderSkill, context: Readonly<SkillContext>): vo
   if (skill.mayStateFacts !== false) {
     throw new BuilderSkillContractError(
       'FACT_GENERATION_FORBIDDEN',
-      `Skill "${skill.id}" must declare mayStateFacts: false.`
+      'Skill "' + skill.id + '" must declare mayStateFacts: false.'
     );
   }
   if (!context.workspaceId || context.workspaceId !== context.profile.workspaceId) {
@@ -56,16 +58,14 @@ function assertContext(skill: BuilderSkill, context: Readonly<SkillContext>): vo
     );
   }
   const missing = skill.requiresProfileFields.filter((field) =>
-    isMissingProfileValue(fieldValue(context.profile, field))
+    isMissingProfileValue(profileFieldValue(context.profile, field))
   );
   if (missing.length > 0) {
-    throw new BuilderSkillContractError(
-      'MISSING_PROFILE_FIELDS',
-      `Skill "${skill.id}" needs verified profile fields: ${missing.join(', ')}.`
-    );
+    throw new BuilderSkillMissingProfileFieldsError(skill.id, [...missing]);
   }
 }
 
+/** The one execution path for every registered builder skill. */
 export async function executeBuilderSkill<
   TInput extends z.ZodType,
   TOutput extends z.ZodType
@@ -75,7 +75,6 @@ export async function executeBuilderSkill<
   context: Readonly<SkillContext>
 ): Promise<z.output<TOutput>> {
   assertContext(skill, context);
-
   const input = await skill.inputSchema.parseAsync(rawInput);
   const rawOutput = await skill.run(input, context);
   const output = await skill.outputSchema.parseAsync(rawOutput);
