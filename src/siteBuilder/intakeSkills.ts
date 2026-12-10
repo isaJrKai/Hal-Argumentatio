@@ -385,16 +385,17 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
   run: (_input, context) => {
     const verified = context.proofAssets.filter((asset) => asset.verified);
     const hasLicenceProof = verified.some((asset) =>
-      asset.kind === 'licence' && Boolean(asset.evidenceUrl)
+      asset.kind === 'licence' && Boolean(asset.evidenceUrl?.startsWith('https://'))
     );
     const hasInsuranceProof = verified.some((asset) =>
-      asset.kind === 'insurance' && Boolean(asset.evidenceUrl)
+      asset.kind === 'insurance' && Boolean(asset.evidenceUrl?.startsWith('https://'))
     );
     const hasGoogleRatingProof = verified.some((asset) =>
       asset.kind === 'review' &&
       asset.source === 'google' &&
-      asset.value?.googleRating === context.profile.googleRating &&
-      asset.value?.googleReviewCount === context.profile.googleReviewCount
+      Boolean(asset.evidenceUrl?.startsWith('https://')) &&
+      asset.valueJson?.googleRating === context.profile.googleRating &&
+      asset.valueJson?.googleReviewCount === context.profile.googleReviewCount
     );
     const claims = {
       licence: context.profile.licenceNumber === null
@@ -421,6 +422,7 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
       .filter((asset) => ['licence', 'insurance', 'award', 'press', 'certification', 'case_study'].includes(asset.kind))
       .filter((asset) => asset.kind !== 'licence' || claims.licence === 'verified')
       .filter((asset) => asset.kind !== 'insurance' || claims.insurance === 'verified')
+      .filter((asset) => !['award', 'press', 'certification', 'case_study'].includes(asset.kind) || Boolean(asset.evidenceUrl?.startsWith('https://')))
       .map((asset) => asset.id);
     const allTrustClaimsCleared =
       (claims.licence === 'verified' || claims.licence === 'not_claimed') &&

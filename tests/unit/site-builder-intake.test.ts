@@ -24,6 +24,7 @@ const context: SkillContext = {
     phoneE164: null,
     whatsappE164: null,
     email: null,
+    hoursSummary: null,
     yearsInBusiness: null,
     licenceNumber: null,
     insured: null,
@@ -135,7 +136,7 @@ describe('Tier 1 home-service intake and proof audit skills', () => {
         kind: 'review',
         verified: true,
         source: 'imported',
-        value: { googleRating: 4.8, googleReviewCount: 120 },
+        valueJson: { googleRating: 4.8, googleReviewCount: 120 },
       }],
     };
     const blocked = await executeBuilderSkill(proofAuditSkill, {}, profileContext);
@@ -147,6 +148,7 @@ describe('Tier 1 home-service intake and proof audit skills', () => {
         ...profileContext.proofAssets[0],
         id: 'google-rating-proof',
         source: 'google',
+        evidenceUrl: 'https://evidence.example.test/google-rating',
       }],
     };
     const approved = await executeBuilderSkill(proofAuditSkill, {}, backed);
