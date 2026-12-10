@@ -970,7 +970,9 @@ label, .label, .metric-label, .badge { font-size:12px !important; letter-spacing
   --text-tertiary: #536257;
 }
 .light-theme .text-amber-400,
-.light-theme .text-amber-300 {
+.light-theme .text-amber-300,
+.light-theme [class*="text-amber-400/"],
+.light-theme [class*="text-amber-300/"] {
   color: #7a4b00 !important;
 }
 .light-theme .text-emerald-400 {
