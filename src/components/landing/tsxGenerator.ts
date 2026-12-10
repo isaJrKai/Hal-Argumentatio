@@ -214,7 +214,7 @@ export default function ${componentName}() {
               ${item.value ? `
               <div className="pt-3 border-t border-slate-800/80 flex items-baseline gap-2">
                 <span className="text-2xl font-black text-white">${item.value}</span>
-                <span className="text-[11px] text-slate-500">Verified Metric</span>
+                <span className="text-[11px] text-slate-400">Verified Metric</span>
               </div>` : ''}
             </div>`).join('\n')}
           </div>
@@ -260,7 +260,7 @@ export default function ${componentName}() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 py-8 px-4 sm:px-6 mt-16 bg-slate-950 text-center space-y-2 text-xs text-slate-500">
+      <footer className="border-t border-slate-800/80 py-8 px-4 sm:px-6 mt-16 bg-slate-950 text-center space-y-2 text-xs text-slate-400">
         <p className="font-medium text-slate-400">${businessName} • ${licenseNumber}</p>
         <p>${city} • 24/7 Dispatch Phone: <span className="text-amber-400 font-bold">${phone}</span></p>
       </footer>
