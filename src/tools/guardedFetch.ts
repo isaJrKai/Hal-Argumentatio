@@ -26,7 +26,7 @@ function inIpv4Range(address: string, network: string, bits: number): boolean {
   return (ipv4Number(address) & mask) === (ipv4Number(network) & mask);
 }
 
-function isPrivateIpv4(address: string): boolean {
+export function isPrivateIpv4(address: string): boolean {
   const ranges: Array<[string, number]> = [
     ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
     ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24],
@@ -65,7 +65,7 @@ function inIpv6Range(address: bigint, network: bigint, bits: number): boolean {
   return (address >> shift) === (network >> shift);
 }
 
-function isPrivateIpv6(address: string): boolean {
+export function isPrivateIpv6(address: string): boolean {
   const value = ipv6Number(address);
   if (value === null) return true;
   const ranges: Array<[bigint, number]> = [
@@ -216,6 +216,8 @@ export function createGuardedFetch(input: {
       const ttlSeconds = Math.max(0, options.ttlSeconds ?? 300);
       let current = new URL(urlInput);
 
+      const evidenceRecords: EvidenceRecord[] = [];
+      const redirectChain: Array<{ url: string; status: number }> = [];
       for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
         if (current.protocol !== 'http:' && current.protocol !== 'https:') {
           throw new Error('GuardedFetch only permits HTTP and HTTPS destinations.');
@@ -251,6 +253,8 @@ export function createGuardedFetch(input: {
           confidence: null,
         };
         await input.recordEvidence(evidence, response.body);
+        evidenceRecords.push(evidence);
+        redirectChain.push({ url: evidence.endpoint, status: response.status });
 
         const location = response.headers.location;
         if (response.status >= 300 && response.status < 400 && location) {
@@ -258,7 +262,7 @@ export function createGuardedFetch(input: {
           current = new URL(location, current);
           continue;
         }
-        return { ...response, evidence };
+        return { ...response, evidence, evidenceRecords, redirectChain };
       }
       throw new Error('GuardedFetch redirect processing failed.');
     },

@@ -139,6 +139,8 @@ export interface GuardedFetchResult {
   headers: Record<string, string>;
   body: string;
   evidence: EvidenceRecord;
+  evidenceRecords: EvidenceRecord[];
+  redirectChain: Array<{ url: string; status: number }>;
 }
 
 export interface GuardedFetch {
