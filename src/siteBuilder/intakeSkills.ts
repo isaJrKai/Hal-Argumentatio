@@ -371,7 +371,7 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
       return {
         passed: output.publishableProofAssetIds.every((id) => verified.has(id)) &&
           (!output.allTrustClaimsCleared ||
-            ((output.claims.licence === 'verified' || output.claims.licence === 'not_claimed') &&
+            (output.claims.licence === 'verified' &&
              (output.claims.insurance !== 'missing_verified_evidence') &&
              (output.claims.googleRating !== 'missing_matching_google_evidence') &&
              output.claims.yearsInBusiness === 'not_claimed' &&
@@ -421,7 +421,7 @@ export const proofAuditSkill: BuilderSkill<typeof proofAuditInput, typeof proofA
       .filter((asset) => asset.kind !== 'insurance' || claims.insurance === 'verified')
       .map((asset) => asset.id);
     const allTrustClaimsCleared =
-      claims.licence === 'verified' &&
+      (claims.licence === 'verified' || claims.licence === 'not_claimed') &&
       claims.insurance !== 'missing_verified_evidence' &&
       claims.googleRating !== 'missing_matching_google_evidence' &&
       claims.yearsInBusiness === 'not_claimed' &&
