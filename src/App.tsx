@@ -1240,7 +1240,7 @@ export default function App() {
               type="button"
               onClick={startGuidedTour}
               className="flex items-center gap-2 w-full h-8 px-2.5 rounded-md text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer"
-              aria-label="Replay HAL guided tour"
+              aria-label="Take a guided tour"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Take a guided tour</span>
@@ -1250,10 +1250,10 @@ export default function App() {
               <button
                 id="sidebar-download-app-btn"
                 onClick={handleInstallClick}
-                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-black shadow-xs cursor-pointer"
+                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-accent-contrast shadow-xs cursor-pointer"
                 title="Download HAL Desktop App (Disappears after download)"
               >
-                <Download className="w-3.5 h-3.5 text-black" />
+                <Download className="w-3.5 h-3.5 text-accent-contrast" />
                 <span>DOWNLOAD APP</span>
               </button>
             )}
