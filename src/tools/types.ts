@@ -3,7 +3,7 @@ import type { ZodType } from 'zod';
 export type TruthMode = 'measured' | 'computed' | 'drafted';
 export type RiskLevel = 'read' | 'write' | 'external_effect' | 'financial' | 'regulated';
 export type ToolCategory = 'web' | 'territory' | 'finance' | 'marketing' | 'content' | 'security' | 'operations';
-export type ToolRunStatus = 'running' | 'succeeded' | 'unavailable' | 'invalid_input' | 'denied' | 'timeout' | 'budget_exceeded' | 'failed';
+export type ToolRunStatus = 'running' | 'succeeded' | 'awaiting_approval' | 'unavailable' | 'invalid_input' | 'denied' | 'timeout' | 'budget_exceeded' | 'failed';
 
 export interface EvidenceRecord {
   id: string;
@@ -38,6 +38,7 @@ export type ToolResult<O> =
   | { status: 'unavailable'; reason: string; provider: string; retryable: boolean }
   | { status: 'invalid_input'; issues: Array<{ path: string[]; message: string; code: string }> }
   | { status: 'denied'; policy: string; reason: string }
+  | { status: 'awaiting_approval'; approvalId: string; reason: string }
   | { status: 'awaiting_approval'; approvalId: string; reason: string }
   | { status: 'timeout'; elapsedMs: number }
   | { status: 'budget_exceeded'; limit: number };
@@ -119,6 +120,7 @@ export interface ToolRunRecord {
 export interface ToolStore {
   findByIdempotency(workspaceId: string, idempotencyKey: string): Promise<ToolCacheEntry | null>;
   findCached(workspaceId: string, toolId: string, inputHash: string, ttlSeconds: number): Promise<ToolCacheEntry | null>;
+  countRecentRuns(workspaceId: string, toolId: string, windowSeconds: number): Promise<number>;
   startRun(record: ToolRunRecord): Promise<void>;
   persistEvidence(record: EvidenceRecord, rawResponseBody: string): Promise<void>;
   finishRun(record: ToolRunRecord): Promise<void>;
