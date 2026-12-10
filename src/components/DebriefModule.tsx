@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { Target, CheckCircle, XCircle, Brain, RefreshCw, Send, DollarSign, Lightbulb } from 'lucide-react';
 import { Lead } from '../types';
@@ -13,7 +14,7 @@ export default function DebriefModule() {
   const [notification, setNotification] = useState('');
 
   useEffect(() => {
-    fetch('/api/leads')
+    apiFetch('/api/leads')
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) setLeads(data);
@@ -41,7 +42,7 @@ export default function DebriefModule() {
         keyLesson
       };
 
-      const res = await fetch('/api/learning/winloss', {
+      const res = await apiFetch('/api/learning/winloss', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
