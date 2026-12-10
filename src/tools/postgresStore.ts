@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import type { EvidenceRecord, ToolCacheEntry, ToolRunRecord, ToolStore } from './types';
 
 interface RunRow {
-  id: string; tool_id: string; input_hash: string; status: string;
+  id: string; tool_id: string; input_hash: string; cache_key_hash: string; status: string;
   output_json: unknown; evidence_ids: string[]; cost_units: string | number;
 }
 interface EvidenceRow {
@@ -17,7 +17,7 @@ export class PostgresToolStore implements ToolStore {
 
   async findByIdempotency(workspaceId: string, idempotencyKey: string): Promise<ToolCacheEntry | null> {
     const result = await this.pool.query<RunRow>(
-      `SELECT id, tool_id, input_hash, status, output_json, evidence_ids, cost_units
+      `SELECT id, tool_id, input_hash, cache_key_hash, status, output_json, evidence_ids, cost_units
        FROM tool_runs WHERE workspace_id = $1 AND idempotency_key = $2 LIMIT 1`,
       [workspaceId, idempotencyKey],
     );
@@ -32,7 +32,7 @@ export class PostgresToolStore implements ToolStore {
     const result = await this.pool.query<RunRow>(
       `SELECT id, tool_id, input_hash, status, output_json, evidence_ids, cost_units
        FROM tool_runs
-       WHERE workspace_id = $1 AND tool_id = $2 AND input_hash = $3 AND status = 'succeeded'
+       WHERE workspace_id = $1 AND tool_id = $2 AND cache_key_hash = $3 AND status = 'succeeded'
          AND started_at >= NOW() - ($4::integer * INTERVAL '1 second')
        ORDER BY started_at DESC LIMIT 1`,
       [workspaceId, toolId, inputHash, ttlSeconds],
@@ -55,12 +55,12 @@ export class PostgresToolStore implements ToolStore {
     const inserted = await this.pool.query(
       `INSERT INTO tool_runs (
         id, workspace_id, tool_id, tool_version, truth_mode, actor_type, actor_id,
-        correlation_id, idempotency_key, input_hash, status, output_json,
+        correlation_id, idempotency_key, input_hash, cache_key_hash, status, output_json,
         evidence_ids, provider_statuses, cost_units, started_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'running',NULL,'{}','{}'::jsonb,0,$11)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',NULL,'{}','{}'::jsonb,0,$12)
       ON CONFLICT (workspace_id, idempotency_key) DO NOTHING RETURNING id`,
       [record.id,record.workspaceId,record.toolId,record.toolVersion,record.truthMode,
-        record.actorType,record.actorId,record.correlationId,record.idempotencyKey,record.inputHash,record.startedAt],
+        record.actorType,record.actorId,record.correlationId,record.idempotencyKey,record.inputHash,record.cacheKeyHash ?? record.inputHash,record.startedAt],
     );
     if (inserted.rowCount !== 1) throw new Error('IDEMPOTENCY_KEY_ALREADY_USED');
   }
@@ -103,7 +103,7 @@ export class PostgresToolStore implements ToolStore {
       responseHash:item.response_hash, observedAt:new Date(item.observed_at).toISOString(),
       ttlSeconds:item.ttl_seconds, confidence:item.confidence === null ? null : Number(item.confidence),
     }));
-    return { toolId:row.tool_id,inputHash:row.input_hash,output:row.output_json,evidence,
+    return { toolId:row.tool_id,inputHash:row.input_hash,cacheKeyHash:row.cache_key_hash,output:row.output_json,evidence,
       costUnits:Number(row.cost_units),runId:row.id };
   }
 }
