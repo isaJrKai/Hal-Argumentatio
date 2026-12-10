@@ -14,9 +14,9 @@ describe('explicit first-party API client', () => {
   it('centralises auth and active model headers for first-party API calls', () => {
     expect(client).toContain('Authorization');
     expect(client).toContain('x-active-ai');
-    expect(client).toContain("localStorage.getItem('hal_active_ai')");
+    expect(client).toContain("storedValue('hal_active_ai')");
     expect(client).toContain('halbiz_auth_expired');
-    expect(client).toContain('API_RETRY_DELAYS_MS');
+    expect(client).toContain('RETRY_DELAYS_MS');
   });
   it('keeps external provider requests on the normal fetch path', () => {
     expect(client).toContain('if (!firstPartyApi(url)) return fetch(input, init)');
