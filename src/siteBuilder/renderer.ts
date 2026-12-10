@@ -222,8 +222,8 @@ function pageJsonLd(page: Page, input: Input): Record<string, unknown>[] {
       asset.verified &&
       asset.kind === 'review' &&
       asset.source === 'google' &&
-      asset.value?.googleRating === input.profile.googleRating &&
-      asset.value?.googleReviewCount === input.profile.googleReviewCount
+      asset.valueJson?.googleRating === input.profile.googleRating &&
+      asset.valueJson?.googleReviewCount === input.profile.googleReviewCount
     );
     if (googleProof && input.profile.googleRating !== null && input.profile.googleReviewCount !== null) {
       local.aggregateRating = {
