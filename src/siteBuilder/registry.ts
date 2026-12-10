@@ -8,6 +8,7 @@ import {
   trustBarSkill,
 } from './sectionSkills';
 import type { BuilderSkill, SkillContext } from './types';
+import { areaExtractSkill, intakeInterviewSkill, proofAuditSkill, serviceExtractSkill, tradeClassifySkill } from './intakeSkills';
 
 export type AnyBuilderSkill = BuilderSkill<z.ZodType, z.ZodType>;
 
@@ -55,3 +56,9 @@ registerBuilderSkill(servicesGridSkill);
 registerBuilderSkill(trustBarSkill);
 registerBuilderSkill(reviewsSkill);
 registerBuilderSkill(aboutSectionSkill);
+
+registerBuilderSkill(intakeInterviewSkill);
+registerBuilderSkill(tradeClassifySkill);
+registerBuilderSkill(serviceExtractSkill);
+registerBuilderSkill(areaExtractSkill);
+registerBuilderSkill(proofAuditSkill);

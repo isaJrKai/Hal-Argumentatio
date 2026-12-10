@@ -46,6 +46,7 @@ export interface BuilderProofAssetContext {
   workspaceId: string;
   kind: ProofAssetKind;
   statement?: string | null;
+  value?: Readonly<Record<string, unknown>>;
   verified: boolean;
   source: 'google' | 'contractor_upload' | 'manual_verified' | 'imported';
   evidenceUrl?: string | null;
