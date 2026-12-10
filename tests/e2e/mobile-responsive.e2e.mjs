@@ -260,6 +260,7 @@ test('responsive text stays legible and does not collide across phone, tablet, l
 
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       const textRects = [];
+      let nodeIndex = 0;
       let node;
       while ((node = walker.nextNode())) {
         if (!node.textContent?.trim()) continue;
@@ -273,11 +274,13 @@ test('responsive text stays legible and does not collide across phone, tablet, l
         // The compact command-search control swaps responsive label variants at this breakpoint.
         // Its control bounds are checked separately; duplicate hidden/visible label text is not a collision.
         if (parent.closest('[data-tour="global-search"]')) continue;
+        const textNodeId = nodeIndex++;
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const rect of Array.from(range.getClientRects())) {
           if (rect.width > 0 && rect.height > 0) {
             textRects.push({
+              nodeId: textNodeId,
               text: node.textContent.trim().slice(0, 70),
               parent: parent.tagName,
               x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom,
@@ -291,6 +294,8 @@ test('responsive text stays legible and does not collide across phone, tablet, l
       for (let i = 0; i < textRects.length; i++) {
         for (let j = i + 1; j < textRects.length; j++) {
           const a = textRects[i], b = textRects[j];
+          // A single text node may produce several line fragments; only compare distinct nodes.
+          if (a.nodeId === b.nodeId) continue;
           const intersectionWidth = Math.min(a.right, b.right) - Math.max(a.x, b.x);
           const intersectionHeight = Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y);
           if (intersectionWidth > 1 && intersectionHeight > 1) {
