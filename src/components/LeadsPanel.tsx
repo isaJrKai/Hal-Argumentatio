@@ -1638,7 +1638,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                     `DNS verified: ${selectedLead.dnsVerified ? 'yes' : 'no'}`,
                     `Website: ${selectedLead.websiteUrl || 'not recorded'}`,
                     `Notes: ${(selectedLead.notes || 'none recorded').slice(0, 2400)}`,
-                  ].join('\\n'),
+                  ].join('\n'),
                 })}
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
                 title="Review this prospect with HAL. No outreach or CRM changes will be made."
