@@ -16,6 +16,7 @@ HAL should feel capable without exposing its internal complexity. A screen exist
 7. **Von Restorff effect — one clear emphasis.** Reserve strong accent treatment for the most important action or state, not every card and button.
 8. **Aesthetic-usability effect — calm visual quality.** Use consistent spacing, typography, restrained surfaces and meaningful contrast. Avoid decorative chrome that competes with work.
 9. **Cognitive load — hide implementation detail.** Group capabilities around user jobs. Do not expose separate panels when they are parts of one workflow.
+10. **Conversation unity — one primary conversation surface.** Keep open-ended chat in one canonical place. Model and agent identities are implementation details unless they materially affect trust or the result. Put specialist assistance inside the relevant workflow instead of creating a separate chat destination for every capability.
 
 ## Visual and responsive rules
 
@@ -43,6 +44,14 @@ Every user-visible control must be one of:
 A credential saved is not a connected provider. A webhook URL is not an active integration. A queued or submitted message is not a delivered message. A preview, simulation or local-only change must be labelled as such.
 
 Do not show dead buttons, pretend success, fabricated metrics, unsupported provider logos, or roadmap items as live features. If an action cannot complete, explain the exact missing prerequisite and keep the user's input.
+
+## Conversation and assistant placement
+
+- Maintain one primary conversation space for open-ended operator–assistant dialogue.
+- Do not split conversations by model, agent, or internal subsystem.
+- Show specialist assistance contextually where it helps complete a task, such as drafting an email or building a landing page.
+- Preserve one conversation history and avoid duplicate enquiry or message surfaces for the same interaction.
+- Keep provider/model names out of the ordinary interface unless the operator needs them to understand a limitation, source or decision.
 
 ## Builder and review requirements
 
