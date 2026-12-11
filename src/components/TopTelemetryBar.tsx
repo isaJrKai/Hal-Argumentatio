@@ -85,7 +85,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           type="button"
           data-tour="global-search"
           title="Search prospects, deals or tools"
-          aria-label="Search"
+          aria-label="Search ⌘K"
           onClick={onOpenCommandPalette}
           className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9 font-sans text-left"
         >
