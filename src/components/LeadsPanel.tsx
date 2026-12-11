@@ -42,6 +42,7 @@ import {
   FileCheck2
 } from 'lucide-react';
 import ContractModal from './ContractModal';
+import LeadWebsiteAuditPanel from './LeadWebsiteAuditPanel';
 
 interface LeadsPanelProps {
   leads: Lead[];
@@ -1737,65 +1738,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             {/* Phase 2: Sourced Intelligence Audit Metrics */}
             {selectedLead.websiteUrl && (
               <div className="border-t border-border-dark/60 pt-4 space-y-4">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim block font-bold mb-2">Website & SEO Audit</span>
-                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-2.5 font-mono text-[11px]">
-                    <div className="flex justify-between items-center">
-                      <span className="text-text-secondary">Website URL:</span>
-                      <a href={selectedLead.websiteUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline flex items-center gap-1 font-bold">
-                        <Globe className="w-3 h-3" /> Visit Site
-                      </a>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-text-secondary">SSL Certificate:</span>
-                      <span className="flex items-center gap-1">
-                        {selectedLead.sslStatus == null ? (
-                          <span className="text-text-tertiary bg-bg-subtle px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px]">NOT MEASURED</span>
-                        ) : selectedLead.sslStatus === 'secured' ? (
-                          <span className="text-green-400 bg-green-500/10 px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3" /> SECURED
-                          </span>
-                        ) : (
-                          <span className="text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3" /> UNSECURED
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-text-secondary">Technical SEO:</span>
-                        <span className={`font-bold ${selectedLead.seoScore == null ? 'text-text-tertiary' : selectedLead.seoScore >= 75 ? 'text-green-400' : selectedLead.seoScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-                          {selectedLead.seoScore == null ? 'Not measured' : `${selectedLead.seoScore}/100`}
-                        </span>
-                      </div>
-                      {selectedLead.seoScore != null && (
-                        <div className="w-full bg-card-dark h-1.5 rounded-full overflow-hidden border border-border-dark/40">
-                          <div
-                            className={`h-full rounded-full ${selectedLead.seoScore >= 75 ? 'bg-green-400' : selectedLead.seoScore >= 50 ? 'bg-yellow-400' : 'bg-red-400'}`}
-                            style={{ width: `${Math.max(0, Math.min(100, selectedLead.seoScore))}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-text-secondary">Page Performance:</span>
-                        <span className={`font-bold ${selectedLead.performanceScore == null ? 'text-text-tertiary' : selectedLead.performanceScore >= 75 ? 'text-green-400' : selectedLead.performanceScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-                          {selectedLead.performanceScore == null ? 'Not measured' : `${selectedLead.performanceScore}/100`}
-                        </span>
-                      </div>
-                      {selectedLead.performanceScore != null && (
-                        <div className="w-full bg-card-dark h-1.5 rounded-full overflow-hidden border border-border-dark/40">
-                          <div
-                            className={`h-full rounded-full ${selectedLead.performanceScore >= 75 ? 'bg-green-400' : selectedLead.performanceScore >= 50 ? 'bg-yellow-400' : 'bg-red-400'}`}
-                            style={{ width: `${Math.max(0, Math.min(100, selectedLead.performanceScore))}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <LeadWebsiteAuditPanel lead={selectedLead} token={token} onRefresh={onRefresh} />
 
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim block font-bold mb-2">Reputation Intelligence</span>
