@@ -14,6 +14,8 @@ test('HAL typography and icon proportions stay consistent across breakpoints', a
     await page.setViewportSize(viewport);
     await page.goto('/?review=1&tab=overview');
     await expect(page.locator('.hal-workspace-heading h1')).toBeVisible();
+    // TopTelemetryBar is lazy-loaded; wait for its search glyph before measuring its size.
+    await expect(page.locator('.hal-global-search-control svg')).toBeAttached();
 
     const measured = await page.evaluate(() => {
       const styleOf = (selector, property) => {
