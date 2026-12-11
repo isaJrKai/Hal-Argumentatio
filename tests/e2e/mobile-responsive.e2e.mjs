@@ -29,13 +29,13 @@ const WORKSPACE_FOR_SECTION = {
   Tasks: 'Operate',
   'Work history': 'Operate',
   Schedules: 'Operate',
-  Connections: 'Operate',
+  Connections: 'Settings',
   Money: 'Business',
-  Notifications: 'Business',
+  Notifications: 'Home',
   Insights: 'Business',
   'Revenue intelligence': 'Business',
   Team: 'Operate',
-  Settings: 'Operate',
+  Settings: 'Settings',
   Missions: 'Operate',
   'Operating loop': 'Operate',
   'Decision engine': 'Operate',
@@ -49,11 +49,11 @@ async function chooseMobileNavigation(page, label) {
   const workspace = WORKSPACE_FOR_SECTION[label] || label;
   const primaryNav = page.getByRole('navigation', { name: 'Primary mobile navigation' });
 
-  if (workspace === 'Operate' || workspace === 'Business') {
+  if (workspace === 'Operate' || workspace === 'Business' || workspace === 'Settings') {
     await primaryNav.getByRole('button', { name: 'More workspaces and tools' }).click();
     const drawer = page.getByRole('dialog', { name: 'Main navigation' });
     await expect(drawer).toBeVisible();
-    const destination = workspace === 'Operate' ? 'Operate' : label;
+    const destination = workspace;
     await drawer.getByRole('button', { name: destination, exact: true }).click();
     await expect(drawer).toBeHidden();
   } else {
