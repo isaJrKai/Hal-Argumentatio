@@ -71,7 +71,7 @@ async function chooseMobileNavigation(page, label) {
 }
 
 async function openAssistantOverlay(page) {
-  const launch = page.getByRole('button', { name: 'Open HAL assistant' });
+  const launch = page.getByRole('button', { name: 'Ask HAL', exact: true });
   await expect(launch).toBeVisible();
   await launch.click();
   const dialog = page.getByRole('dialog', { name: 'HAL assistant' });
