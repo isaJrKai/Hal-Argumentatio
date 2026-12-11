@@ -465,7 +465,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
                     'Recorded total budget USD: ' + campaigns.reduce((sum, campaign) => sum + (Number(campaign.budget) || 0), 0),
                     'Recorded total spend USD: ' + campaigns.reduce((sum, campaign) => sum + (Number(campaign.spent) || 0), 0),
                     'Available campaign records (maximum 30): ' + JSON.stringify(snapshot),
-                  ].join('\\n'),
+                  ].join('\n'),
                 });
               }}
               className="px-3 py-1.5 border border-accent/40 bg-accent/10 hover:bg-accent/15 text-accent rounded text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
