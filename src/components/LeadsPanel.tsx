@@ -1714,11 +1714,6 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               <div className="border-t border-border-dark/60 pt-4 space-y-4">
                 <LeadWebsiteAuditPanel lead={selectedLead} token={token} onRefresh={onRefresh} />
 
-                            )}
-                    </div>
-                  </div>
-                </div>
-
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim block font-bold mb-2">Reputation Intelligence</span>
                   <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-2.5 font-mono text-[11px]">
