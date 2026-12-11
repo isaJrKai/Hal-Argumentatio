@@ -159,7 +159,7 @@ async function runPageSpeedStrategy(url: string, strategy: 'mobile' | 'desktop')
   for (const category of ['performance', 'accessibility', 'best-practices', 'seo']) endpoint.searchParams.append('category', category);
   const apiKey = process.env.GOOGLE_PAGESPEED_API_KEY;
   if (apiKey) endpoint.searchParams.set('key', apiKey);
-  const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+  const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error(`PageSpeed API returned HTTP ${response.status} for ${strategy}.`);
   const raw = await response.text();
   if (raw.length > 5_000_000) throw new Error('PageSpeed response exceeded the 5 MB limit.');
@@ -191,7 +191,7 @@ async function runPageSpeed(url: string): Promise<PageSpeedAuditSummary> {
   };
 }
 
-async function fetchPinned(url: URL, timeoutMs = 5000): Promise<FetchResult> {
+async function fetchPinned(url: URL, timeoutMs = 4000): Promise<FetchResult> {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || isIP(url.hostname) || !['', '80', '443'].includes(url.port)) {
     throw new Error('Only public HTTP/HTTPS domain URLs on standard ports are allowed.');
   }
@@ -243,7 +243,7 @@ async function safeGet(rawUrl: string): Promise<FetchResult> {
 export function extractSitemapUrls(xml: string, originUrl: string, limit = 5): string[] {
   const origin = new URL(originUrl).origin;
   const urls: string[] = [];
-  for (const match of xml.matchAll(/<loc>\\s*([^<]+?)\\s*<\\/loc>/gi)) {
+  for (const match of xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/gi)) {
     const raw = match[1].replace(/&amp;/gi, '&').trim();
     try {
       const parsed = new URL(raw, originUrl);
@@ -259,7 +259,7 @@ export function extractSitemapUrls(xml: string, originUrl: string, limit = 5): s
 async function crawlSitemapPages(sitemapUrl: URL, originUrl: URL, homepageUrl: string) {
   try {
     const sitemapResponse = await safeGet(sitemapUrl.toString());
-    if (sitemapResponse.statusCode < 200 || sitemapResponse.statusCode >= 300) return [];
+    if (sitemapResponse.statusCode < 200 || sitemapResponse.statusCode >= 300 || /<sitemapindex\\b/i.test(sitemapResponse.body)) return [];
     const contentType = String(sitemapResponse.headers['content-type'] || '').toLowerCase();
     if (!contentType.includes('xml') && !sitemapResponse.body.includes('<urlset')) return [];
     const urls = extractSitemapUrls(sitemapResponse.body, originUrl.toString(), 5)
@@ -332,6 +332,6 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
     url: initial.toString(), finalUrl: page.url, statusCode: page.statusCode,
     ...metrics, technicalSeoScore: Math.max(0, Math.round(averageTechnicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))), issues, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed, pagesCrawled: pageAudits.length, pageAudits,
     measuredAt: new Date().toISOString(),
-    limitations: ['This is a bounded homepage technical-SEO inspection, not a full-site crawl.', 'PageSpeed, Core Web Vitals, search rankings, traffic, conversion, accessibility conformance and revenue impact were not measured.', 'robots.txt and sitemap.xml were checked at the origin root only.']
+    limitations: ['This is a bounded crawl of the homepage plus up to five same-origin HTML pages listed in the root sitemap; it is not a full-site crawl.', 'PageSpeed and Lighthouse scores are lab measurements, not guaranteed real-user field performance; INP may be unavailable depending on the Lighthouse version.', 'Lighthouse accessibility checks are automated signals, not a complete accessibility conformance certification.', 'Search rankings, traffic, conversion, lead-loss and revenue impact were not measured.', 'Only the origin-root robots.txt and sitemap.xml were checked; nested sitemap indexes are not crawled.']
   };
 }
