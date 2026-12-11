@@ -5620,6 +5620,12 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
     if (technicalAudit) {
       vulnerabilities.push(...technicalAudit.issues);
       recommendedFixes.push(...technicalAudit.issues.map(issue => 'Review and fix: ' + issue + '.'));
+      for (const strategy of [technicalAudit.pageSpeed.mobile, technicalAudit.pageSpeed.desktop]) {
+        if (strategy) {
+          vulnerabilities.push(...strategy.opportunities.map(opportunity => `Lighthouse ${strategy.strategy}: ${opportunity}`));
+          recommendedFixes.push(...strategy.opportunities.map(opportunity => `Review Lighthouse recommendation: ${opportunity}.`));
+        }
+      }
     }
     if (probe.httpReachable) {
       recommendedFixes.push('Run Lighthouse or Google PageSpeed Insights for measured performance, accessibility and Core Web Vitals.');
@@ -5632,9 +5638,10 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       niche: typeof niche === 'string' ? niche.slice(0, 120) : linkedLead?.niche || null,
       sslStatus: probe.sslSecured ? 'secured' : probe.httpReachable ? 'missing' : 'unknown',
       sslExpiryDays: null,
-      mobileSpeedScore: null,
-      desktopSpeedScore: null,
-      seoHealthScore: technicalAudit?.technicalSeoScore ?? null,
+      mobileSpeedScore: technicalAudit?.pageSpeed.mobile?.performanceScore ?? null,
+      desktopSpeedScore: technicalAudit?.pageSpeed.desktop?.performanceScore ?? null,
+      seoHealthScore: technicalAudit?.pageSpeed.mobile?.seoScore ?? technicalAudit?.technicalSeoScore ?? null,
+      pageSpeedAudit: technicalAudit?.pageSpeed ?? null,
       technicalSeoStatus: technicalAudit ? 'measured_homepage' : probe.httpReachable ? 'unavailable' : 'not_reachable',
       technicalSeoAudit: technicalAudit,
       mobileViewportOptimized: technicalAudit?.viewportConfigured ?? null,
@@ -5646,11 +5653,11 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       httpStatus: probe.httpStatus ?? null,
       ipAddresses: probe.ipAddresses || [],
       measurementStatus: technicalAudit ? 'partial' : probe.httpReachable ? 'partial' : 'unreachable',
-      pageSpeedStatus: 'not_configured',
-      measurementSource: 'HAL public-DNS and HTTP/TLS probe plus bounded, IP-pinned homepage HTML inspection',
+      pageSpeedStatus: technicalAudit?.pageSpeed.status ?? 'unavailable',
+      measurementSource: 'HAL public-DNS and HTTP/TLS probe, bounded IP-pinned homepage HTML inspection, and Google PageSpeed Insights / Lighthouse when available',
       measurementLimitations: [
         'Technical SEO checks cover the homepage HTML and origin-root robots.txt/sitemap.xml only; this is not a full-site crawl.',
-        'No PageSpeed, Lighthouse, Core Web Vitals, performance, or accessibility conformance measurement was run.',
+        ...(technicalAudit?.pageSpeed.limitations || ['PageSpeed Insights was unavailable; no performance, accessibility, or Lighthouse scores were generated.']),
         'Search rankings, traffic, lead-loss, conversion, and revenue impact were not measured or estimated.',
         'TLS certificate expiry was not measured.'
       ],
