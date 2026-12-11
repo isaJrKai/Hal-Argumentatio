@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWebsiteHtml, auditPublicWebsite, extractPageSpeedSummary } from '../../src/services/websiteAudit';
+import { analyzeWebsiteHtml, auditPublicWebsite, extractPageSpeedSummary, extractSitemapUrls } from '../../src/services/websiteAudit';
 
 describe('website technical SEO inspection', () => {
   it('measures common homepage metadata and mobile signals', () => {
@@ -22,6 +22,17 @@ describe('website technical SEO inspection', () => {
     expect(result.externalLinkCount).toBe(1);
     expect(result.technicalSeoScore).toBe(100);
     expect(result.issues).toEqual([]);
+  });
+
+  it('limits sitemap discovery to unique same-origin URLs', () => {
+    const urls = extractSitemapUrls(`<urlset>
+      <url><loc>https://example.org/</loc></url>
+      <url><loc>https://example.org/services</loc></url>
+      <url><loc>https://example.org/services</loc></url>
+      <url><loc>https://other.example/contact</loc></url>
+      <url><loc>https://example.org/about</loc></url>
+    </urlset>`, 'https://example.org/', 5);
+    expect(urls).toEqual(['https://example.org/', 'https://example.org/services', 'https://example.org/about']);
   });
 
   it('extracts measured Lighthouse category scores, lab metrics and opportunities', () => {
