@@ -425,8 +425,9 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             `Business: ${config.businessName || 'not set'}`,
             `City: ${config.city || 'not set'}`,
             `Page title: ${config.title || 'not set'}`,
-            `Primary goal: ${config.primaryGoal || 'not specified'}`,
-            `Offer: ${config.offer || 'not specified'}`,
+            `Hero headline: ${config.sections.hero.headline}`,
+            `Hero subheadline: ${config.sections.hero.subheadline}`,
+            `Lead form: ${config.sections.lead_form.title}`,
             `Current page configuration: ${JSON.stringify(config).slice(0, 7000)}`,
             'Suggest specific improvements and draft replacement copy. Do not publish the page.'
           ].join('\\n') } }))}
