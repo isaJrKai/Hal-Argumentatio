@@ -231,6 +231,9 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const [probingGroundingId, setProbingGroundingId] = useState<string | null>(null);
   const [verifyingAllGrounding, setVerifyingAllGrounding] = useState(false);
   const [groundingFeedback, setGroundingFeedback] = useState<string | null>(null);
+  const [identitySourceUrl, setIdentitySourceUrl] = useState('');
+  const [identityReviewNotes, setIdentityReviewNotes] = useState('');
+  const [confirmingIdentityId, setConfirmingIdentityId] = useState<string | null>(null);
 
   const handleProbeGrounding = async (leadId: string) => {
     setProbingGroundingId(leadId);
@@ -249,7 +252,9 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           setSelectedLead({
             ...selectedLead,
             verificationStatus: data.verificationStatus,
-            dnsVerified: data.dnsVerified
+            dnsVerified: data.dnsVerified,
+            businessIdentityConfirmed: data.businessIdentityConfirmed === true,
+            groundingEvidence: data.evidence
           });
         }
         onRefresh();
@@ -260,6 +265,48 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
       setGroundingFeedback(err.message || 'Error probing network grounding');
     } finally {
       setProbingGroundingId(null);
+    }
+  };
+
+  const handleConfirmIdentity = async () => {
+    if (!selectedLead) return;
+    setConfirmingIdentityId(selectedLead.id);
+    setGroundingFeedback(null);
+    try {
+      const res = await apiFetch(`/api/leads/${selectedLead.id}/confirm-identity`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          confirmed: true,
+          sourceUrl: identitySourceUrl.trim(),
+          notes: identityReviewNotes.trim()
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSelectedLead({
+          ...selectedLead,
+          verificationStatus: 'VERIFIED',
+          businessIdentityConfirmed: true,
+          groundingEvidence: {
+            ...(selectedLead.groundingEvidence || {}),
+            businessIdentityConfirmed: true,
+            identityConfirmation: data.identityConfirmation
+          }
+        });
+        setGroundingFeedback('Human identity confirmation recorded. Outreach and lead-grounded publishing can now pass the identity gate.');
+        setIdentityReviewNotes('');
+        onRefresh();
+      } else {
+        setGroundingFeedback(data.error || 'Business identity confirmation was not recorded.');
+      }
+    } catch (err: any) {
+      setGroundingFeedback(err?.message || 'Could not record business identity confirmation.');
+    } finally {
+      setConfirmingIdentityId(null);
     }
   };
 
@@ -823,6 +870,20 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   };
 
 
+
+  const selectedIdentityConfirmed = Boolean(
+    selectedLead?.businessIdentityConfirmed === true ||
+    selectedLead?.groundingEvidence?.businessIdentityConfirmed === true
+  );
+  const selectedNetworkEvidence = selectedLead?.groundingEvidence?.network || selectedLead?.groundingEvidence;
+  const canConfirmSelectedIdentity = Boolean(
+    selectedLead &&
+    !selectedLead.isSynthetic &&
+    selectedLead.dnsVerified === true &&
+    selectedNetworkEvidence?.dnsResolved === true &&
+    selectedNetworkEvidence?.httpReachable === true &&
+    selectedNetworkEvidence?.phoneValid === true
+  );
 
   return (
     <div className="flex flex-col gap-6 animate-fadeIn">
@@ -1635,16 +1696,16 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               {onCreateLandingPage && (
                 <button
                   type="button"
-                  disabled={selectedLead.verificationStatus !== 'VERIFIED' || !selectedLead.dnsVerified || isSelectedSynthetic}
+                  disabled={selectedLead.verificationStatus !== 'VERIFIED' || !selectedLead.dnsVerified || !selectedIdentityConfirmed || isSelectedSynthetic}
                   onClick={() => onCreateLandingPage(selectedLead)}
-                  title={selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && !isSelectedSynthetic
-                    ? 'Create a private landing-page draft from this verified prospect'
-                    : 'Run the live grounding probe and verify this prospect before creating a lead-grounded page'}
+                  title={selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && selectedIdentityConfirmed && !isSelectedSynthetic
+                    ? 'Create a private landing-page draft from this human-confirmed prospect'
+                    : 'Run live grounding and explicitly confirm the business identity before creating a lead-grounded page'}
                   className="w-full px-3 py-2 rounded-sm border border-brand/40 bg-brand/10 text-brand hover:bg-brand/15 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider"
                 >
-                  {selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && !isSelectedSynthetic
+                  {selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && selectedIdentityConfirmed && !isSelectedSynthetic
                     ? 'Create Landing Page Draft'
-                    : 'Verify Prospect Before Creating Draft'}
+                    : 'Verify & Confirm Identity First'}
                 </button>
               )}
 
@@ -1706,6 +1767,91 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Human identity confirmation: technical reachability is not proof of ownership. */}
+              <div className="border-t border-border-dark/60 pt-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim font-bold">
+                    Business Identity
+                  </span>
+                  {selectedIdentityConfirmed ? (
+                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-sm font-bold text-[9px] uppercase border border-emerald-500/30">
+                      HUMAN CONFIRMED
+                    </span>
+                  ) : (
+                    <span className="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-sm font-bold text-[9px] uppercase border border-amber-500/30">
+                      NOT CONFIRMED
+                    </span>
+                  )}
+                </div>
+
+                {selectedIdentityConfirmed ? (
+                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-2 font-mono text-[11px]">
+                    <p className="text-emerald-300">An authorized workspace user recorded a human identity review.</p>
+                    {selectedLead.groundingEvidence?.identityConfirmation?.sourceUrl && (
+                      <a
+                        href={selectedLead.groundingEvidence.identityConfirmation.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-brand hover:underline break-all"
+                      >
+                        Review source
+                      </a>
+                    )}
+                    {selectedLead.groundingEvidence?.identityConfirmation?.confirmedAt && (
+                      <p className="text-text-tertiary">
+                        Confirmed {new Date(selectedLead.groundingEvidence.identityConfirmation.confirmedAt).toLocaleString()}
+                      </p>
+                    )}
+                    <p className="text-text-tertiary">
+                      This confirmation is bound to the current business name, owner, location, website and contact details.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-3">
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      DNS, website reachability and phone-format checks do not prove that these details belong to this business.
+                      Review a public source and record your confirmation before outreach or lead-grounded publishing.
+                    </p>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-secondary">Public source URL</span>
+                      <input
+                        type="url"
+                        value={identitySourceUrl}
+                        onChange={(event) => setIdentitySourceUrl(event.target.value)}
+                        placeholder="https://business.example/about"
+                        maxLength={2048}
+                        className="w-full bg-bg-base border border-border-dark rounded-sm px-3 py-2 text-xs text-text-primary outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-secondary">What did you verify?</span>
+                      <textarea
+                        value={identityReviewNotes}
+                        onChange={(event) => setIdentityReviewNotes(event.target.value)}
+                        placeholder="Describe how the source matches the business name and contact details."
+                        maxLength={1000}
+                        rows={3}
+                        className="w-full resize-y bg-bg-base border border-border-dark rounded-sm px-3 py-2 text-xs text-text-primary outline-none focus:border-brand"
+                      />
+                    </label>
+                    {!canConfirmSelectedIdentity && (
+                      <p className="text-[11px] text-amber-300">
+                        Run a successful live network probe first. DNS, HTTP and phone checks must all pass.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConfirmIdentity}
+                      disabled={!canConfirmSelectedIdentity || confirmingIdentityId === selectedLead.id ||
+                        !/^https?:\/\//i.test(identitySourceUrl.trim()) || identityReviewNotes.trim().length < 10}
+                      className="w-full px-3 py-2 rounded-sm border border-brand/40 bg-brand/10 text-brand hover:bg-brand/15 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider"
+                    >
+                      {confirmingIdentityId === selectedLead.id ? 'Recording confirmation…' : 'Confirm business identity'}
+                    </button>
+                  </div>
+                )}
               </div>
 
             {/* Phase 2: Sourced Intelligence Audit Metrics */}
