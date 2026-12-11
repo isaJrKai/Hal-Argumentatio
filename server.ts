@@ -35,6 +35,7 @@ import {
   draftOutreachMessage
 } from './src/lib/gemini';
 import { searchTerritoryBusinesses } from './src/services/territorySearch';
+import { auditPublicWebsite } from './src/services/websiteAudit';
 import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
@@ -3996,6 +3997,42 @@ app.post('/api/leads/harvest', authenticate, async (req, res) => {
   }
 });
 
+
+// Authenticated, bounded technical-SEO inspection for a public prospect website.
+app.post('/api/audit/website/technical', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+  const leadId = typeof req.body?.leadId === 'string' ? req.body.leadId.trim() : '';
+  if (!url || url.length > 2048) return res.status(400).json({ success: false, error: 'A website URL is required (maximum 2048 characters).' });
+  try {
+    const linkedLead = leadId
+      ? (await pgDb.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))).limit(1))[0]
+      : null;
+    if (leadId && !linkedLead) return res.status(404).json({ success: false, error: 'Lead not found or inaccessible.' });
+    if (linkedLead?.websiteUrl && new URL(/^https?:\\/\\//i.test(url) ? url : 'https://' + url).hostname !== new URL(/^https?:\\/\\//i.test(linkedLead.websiteUrl) ? linkedLead.websiteUrl : 'https://' + linkedLead.websiteUrl).hostname) {
+      return res.status(400).json({ success: false, error: 'Audit URL must match the linked lead website domain.' });
+    }
+    const report = await auditPublicWebsite(url);
+    if (linkedLead) {
+      const priorEvidence = linkedLead.groundingEvidence && typeof linkedLead.groundingEvidence === 'object' ? linkedLead.groundingEvidence as Record<string, unknown> : {};
+      await pgDb.update(leads).set({
+        seoScore: report.technicalSeoScore,
+        groundingEvidence: { ...priorEvidence, websiteTechnicalAudit: report },
+        updatedAt: new Date()
+      }).where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
+      await pgDb.insert(leadEvents).values({
+        id: crypto.randomUUID(), leadId: linkedLead.id,
+        eventType: 'WebsiteTechnicalAuditCompleted',
+        newStage: linkedLead.status || 'new',
+        notes: 'Measured homepage technical SEO inspection saved to tenant-owned lead evidence.'
+      });
+    }
+    return res.json({ success: true, report, linkedLeadId: linkedLead?.id || null });
+  } catch (error: any) {
+    console.error('[HAL Website Technical Audit] Failed:', error?.message || error);
+    return res.status(502).json({ success: false, error: error?.message || 'Website audit could not be completed safely.' });
+  }
+});
 
 // Unified map + AI territory discovery. Results are read-only candidates until
 // explicitly imported through the existing tenant-scoped CRM ingestion flow.
