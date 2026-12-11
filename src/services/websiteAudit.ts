@@ -41,25 +41,25 @@ function attr(tag: string, name: string): string | null {
 }
 
 export function analyzeWebsiteHtml(html: string, baseUrl: string) {
-  const title = decodeHtml(html.match(/<title\\b[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] || '') || null;
-  const metaTags = [...html.matchAll(/<meta\\b[^>]*>/gi)].map(match => match[0]);
-  const descriptionTag = metaTags.find(tag => /\\bname\\s*=\\s*["']description["']/i.test(tag));
-  const robotsTag = metaTags.find(tag => /\\bname\\s*=\\s*["']robots["']/i.test(tag));
-  const viewportTag = metaTags.find(tag => /\\bname\\s*=\\s*["']viewport["']/i.test(tag));
+  const title = decodeHtml(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '') || null;
+  const metaTags = [...html.matchAll(/<meta\b[^>]*>/gi)].map(match => match[0]);
+  const descriptionTag = metaTags.find(tag => /\bname\s*=\s*["']description["']/i.test(tag));
+  const robotsTag = metaTags.find(tag => /\bname\s*=\s*["']robots["']/i.test(tag));
+  const viewportTag = metaTags.find(tag => /\bname\s*=\s*["']viewport["']/i.test(tag));
   const metaDescription = descriptionTag ? attr(descriptionTag, 'content') : null;
   const robots = robotsTag ? (attr(robotsTag, 'content') || '').toLowerCase() : '';
-  const canonicalTag = [...html.matchAll(/<link\\b[^>]*>/gi)].map(match => match[0]).find(tag => /\\brel\\s*=\\s*["']canonical["']/i.test(tag));
+  const canonicalTag = [...html.matchAll(/<link\b[^>]*>/gi)].map(match => match[0]).find(tag => /\brel\s*=\s*["']canonical["']/i.test(tag));
   const canonicalRaw = canonicalTag ? attr(canonicalTag, 'href') : null;
   let canonicalUrl: string | null = null;
   try { canonicalUrl = canonicalRaw ? new URL(canonicalRaw, baseUrl).toString() : null; } catch { canonicalUrl = null; }
-  const h1Text = [...html.matchAll(/<h1\\b[^>]*>([\\s\\S]*?)<\\/h1>/gi)].map(match => decodeHtml(match[1])).filter(Boolean);
-  const images = [...html.matchAll(/<img\\b[^>]*>/gi)].map(match => match[0]);
-  const anchors = [...html.matchAll(/<a\\b[^>]*href\\s*=\\s*["']([^"']+)["'][^>]*>/gi)].map(match => match[1]);
+  const h1Text = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map(match => decodeHtml(match[1])).filter(Boolean);
+  const images = [...html.matchAll(/<img\b[^>]*>/gi)].map(match => match[0]);
+  const anchors = [...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(match => match[1]);
   const base = new URL(baseUrl);
   const internalLinkCount = anchors.filter(href => { try { return new URL(href, base).hostname === base.hostname; } catch { return false; } }).length;
   const externalLinkCount = anchors.filter(href => { try { return new URL(href, base).hostname !== base.hostname; } catch { return false; } }).length;
-  const structuredData = /application\\/ld\\+json/i.test(html) || /itemscope/i.test(html);
-  const htmlLang = html.match(/<html\\b[^>]*>/i)?.[0] ? attr(html.match(/<html\\b[^>]*>/i)![0], 'lang') : null;
+  const structuredData = /application\/ld\+json/i.test(html) || /itemscope/i.test(html);
+  const htmlLang = html.match(/<html\b[^>]*>/i)?.[0] ? attr(html.match(/<html\b[^>]*>/i)![0], 'lang') : null;
   const issues: string[] = [];
   const checks = [
     { pass: !!title, issue: 'Missing page title' },
@@ -142,7 +142,7 @@ async function checkTextFile(url: URL): Promise<'present' | 'missing' | 'unavail
 }
 
 export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAudit> {
-  const candidate = /^https?:\\/\\//i.test(rawUrl.trim()) ? rawUrl.trim() : 'https://' + rawUrl.trim();
+  const candidate = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : 'https://' + rawUrl.trim();
   let initial: URL;
   try { initial = new URL(candidate); } catch { throw new Error('Enter a valid website URL.'); }
   if (!['http:', 'https:'].includes(initial.protocol) || initial.username || initial.password || isIP(initial.hostname)) {
