@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useInspector } from '../context/InspectorContext';
 import { useBusinessContext } from '../context/BusinessContext';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import { useToast } from '../context/ToastContext';
 
 interface EmailBlockItem {
