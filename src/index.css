@@ -1272,3 +1272,37 @@ button:disabled svg {
     display: none !important;
   }
 }
+
+
+/* Premium navigation: icon glyphs sit directly on the rail, never in outlined circles. */
+aside.w-60 .hal-nav-item > span:first-child,
+.hal-mobile-nav-drawer .hal-nav-item > span:first-child {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  margin-right: 12px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+aside.w-60 .hal-nav-item > span:first-child svg,
+.hal-mobile-nav-drawer .hal-nav-item > span:first-child svg {
+  width: 18px !important;
+  height: 18px !important;
+  stroke-width: 1.8;
+}
+aside.w-60 .hal-nav-item {
+  border-color: transparent !important;
+  border-radius: 9px !important;
+  background: transparent;
+  gap: 0;
+}
+aside.w-60 .hal-nav-item[aria-current="page"] {
+  background: var(--bg-subtle) !important;
+  border-color: transparent !important;
+}
+aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child {
+  color: var(--accent) !important;
+}
