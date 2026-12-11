@@ -697,7 +697,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               className="w-full bg-bg-subtle border border-border-dim hover:border-text-secondary/30 rounded-sm p-2 text-xs text-text-primary focus:outline-none focus:border-brand transition-colors cursor-pointer"
             >
               <option value="all">All cities</option>
-              {CITIES_CONFIG.map(city => (
+              {CITIES_CONFIG.filter((city, index, items) => items.findIndex(item => item.name === city.name) === index).map(city => (
                 <option key={city.id} value={city.name.toLowerCase()}>
                   {city.name} · {city.country}
                 </option>
