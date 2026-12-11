@@ -2851,6 +2851,17 @@ app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
     if (lead.isSynthetic) {
       return res.status(409).json({ success: false, code: 'SYNTHETIC_LEAD', error: 'Synthetic leads cannot be identity-confirmed.' });
     }
+    if (hasHumanConfirmedLeadIdentity(lead)) {
+      const existing = lead.groundingEvidence as Record<string, any>;
+      return res.json({
+        success: true,
+        idempotent: true,
+        leadId: lead.id,
+        verificationStatus: lead.verificationStatus,
+        businessIdentityConfirmed: true,
+        identityConfirmation: existing.identityConfirmation
+      });
+    }
 
     const existingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
       ? lead.groundingEvidence as Record<string, any>
@@ -2900,7 +2911,8 @@ app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
       }).where(and(
         eq(leads.id, leadId),
         eq(leads.contractorId, contractorId),
-        eq(leads.updatedAt, lead.updatedAt)
+        eq(leads.updatedAt, lead.updatedAt),
+        sql`COALESCE(${leads.groundingEvidence}->>'businessIdentityConfirmed', 'false') <> 'true'`
       )).returning();
 
       if (!updated) throw new Error('Lead changed while identity confirmation was being recorded.');
@@ -2976,12 +2988,23 @@ app.post('/api/leads/verify-all', authenticate, async (req, res) => {
         identityConfirmation: businessIdentityConfirmed ? existingGroundingEvidence.identityConfirmation : null
       };
 
-      await pgDb.update(leads).set({
-        verificationStatus: verification.status,
-        dnsVerified: verification.evidence.dnsResolved,
-        groundingEvidence: mergedGroundingEvidence,
-        updatedAt: new Date()
-      }).where(and(eq(leads.id, lead.id), eq(leads.contractorId, contractorId)));
+      await pgDb.transaction(async (tx) => {
+        const [updatedLead] = await tx.update(leads).set({
+          verificationStatus: verification.status,
+          dnsVerified: verification.evidence.dnsResolved,
+          groundingEvidence: mergedGroundingEvidence,
+          updatedAt: new Date()
+        }).where(and(eq(leads.id, lead.id), eq(leads.contractorId, contractorId))).returning();
+        if (!updatedLead) throw new Error(`Lead ${lead.id} changed during bulk grounding verification.`);
+
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: lead.id,
+          eventType: 'GroundingVerified',
+          newStage: lead.status,
+          notes: `[Fail-Closed Bulk Grounding Probe] Status: ${verification.status}. DNS: ${verification.evidence.dnsResolved ? 'Resolved' : 'Failed'}. Phone: ${verification.evidence.phoneValid ? 'Valid' : 'Failed'}.`
+        });
+      });
 
       results.push({
         id: lead.id,
