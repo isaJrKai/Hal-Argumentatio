@@ -170,7 +170,7 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
                     if (invoice.status !== 'void') totals[invoice.currency] = (totals[invoice.currency] || 0) + invoice.balanceDueMinor;
                     return totals;
                   }, {}))),
-                ].join('\\n'),
+                ].join('\n'),
               });
             }}
             className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:bg-accent/15 disabled:opacity-40"
