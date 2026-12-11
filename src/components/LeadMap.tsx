@@ -169,6 +169,7 @@ export default function LeadMap({
   const mapStyle = selectedMarket?.marketRegion === 'China' && CHINA_MAP_STYLE ? CHINA_MAP_STYLE : OPENFREEMAP_STYLE;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
+  const appliedMapStyleRef = useRef<string | null>(null);
   const markersRef = useRef<any[]>([]);
   const osmMarkersRef = useRef<any[]>([]);
   const territoryMarkersRef = useRef<any[]>([]);
@@ -205,6 +206,7 @@ export default function LeadMap({
         setMapError(message);
       });
       mapRef.current = map;
+      appliedMapStyleRef.current = mapStyle;
     }).catch(error => {
       if (!disposed) setMapError(error?.message || 'Could not load the free map.');
     });
@@ -222,6 +224,13 @@ export default function LeadMap({
   // Map is initialized once; camera changes are handled separately.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || appliedMapStyleRef.current === mapStyle) return;
+    map.setStyle(mapStyle);
+    appliedMapStyleRef.current = mapStyle;
+  }, [mapStyle, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
