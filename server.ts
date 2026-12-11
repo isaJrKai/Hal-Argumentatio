@@ -2452,12 +2452,28 @@ function hasHumanConfirmedLeadIdentity(lead: any): boolean {
   const evidence = lead?.groundingEvidence && typeof lead.groundingEvidence === 'object'
     ? lead.groundingEvidence as Record<string, any>
     : {};
+  const network = evidence.network && typeof evidence.network === 'object'
+    ? evidence.network as Record<string, any>
+    : evidence;
   const confirmation = evidence.identityConfirmation && typeof evidence.identityConfirmation === 'object'
     ? evidence.identityConfirmation as Record<string, any>
     : {};
   const actual = getLeadIdentityFingerprint(lead);
   const expected = typeof confirmation.identityHash === 'string' ? confirmation.identityHash : '';
-  if (evidence.businessIdentityConfirmed !== true || !/^[a-f0-9]{64}$/i.test(expected)) return false;
+  const networkVerifiedAt = Date.parse(String(network.verifiedAt || ''));
+  const networkEvidenceAge = Date.now() - networkVerifiedAt;
+  const networkEvidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+    networkEvidenceAge >= -5 * 60_000 &&
+    networkEvidenceAge <= 30 * 24 * 60 * 60_000;
+  if (
+    evidence.businessIdentityConfirmed !== true ||
+    !/^[a-f0-9]{64}$/i.test(expected) ||
+    lead?.dnsVerified !== true ||
+    network.dnsResolved !== true ||
+    network.httpReachable !== true ||
+    network.phoneValid !== true ||
+    !networkEvidenceCurrent
+  ) return false;
   const expectedBytes = Buffer.from(expected, 'hex');
   const actualBytes = Buffer.from(actual, 'hex');
   return expectedBytes.length === actualBytes.length && crypto.timingSafeEqual(expectedBytes, actualBytes);
