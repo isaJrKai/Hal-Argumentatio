@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Claim, EvidenceRecord, ToolContext, ToolDefinition, ToolResult } from './types';
 import { searchTerritoryBusinesses } from '../services/territorySearch';
+import { getConnectorCredentials } from '../db/connectorCredentials';
 
 const inputSchema = z.object({
   city: z.string().trim().min(1).max(160),
@@ -108,19 +109,26 @@ export const territorySearchTool: ToolDefinition<z.infer<typeof inputSchema>, Te
   cache: { enabled: true, ttlSeconds: 86_400, keyFields: ['city', 'niche', 'limit'] },
   dependencies: [{
     provider: 'Google Places',
-    required: true,
+    // The key is normally read from the authenticated workspace vault. A
+    // deployment-level environment key is only a shared fallback.
+    required: false,
     envVars: ['GOOGLE_MAPS_API_KEY', 'GOOGLE_PLACES_API_KEY'],
   }],
   async run(input, context: ToolContext): Promise<ToolResult<TerritorySearchToolOutput>> {
     let discovered;
     try {
-      discovered = await searchTerritoryBusinesses(input, context.fetch);
+      // Connector credentials are decrypted only for the authenticated
+      // workspace. They are never returned to the browser or shared with
+      // another tenant.
+      const credentials = await getConnectorCredentials(context.workspaceId);
+      discovered = await searchTerritoryBusinesses(input, context.fetch, credentials.googleMaps);
     } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Territory search failed.';
       return {
         status: 'unavailable',
         provider: 'Google Places',
-        reason: error instanceof Error ? error.message : 'Territory search failed.',
-        retryable: true,
+        reason,
+        retryable: !/not configured/i.test(reason),
       };
     }
     const evidence: EvidenceRecord[] = discovered.evidence;
