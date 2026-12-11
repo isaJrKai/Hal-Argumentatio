@@ -7,6 +7,7 @@ export interface CityConfig {
   defaultZoom: number;
   timezone: string;
   nicheFocus: string[];
+  marketRegion?: 'Africa' | 'Europe' | 'China' | 'Middle East';
   defaultPolygonPoints?: Array<{ lat: number; lng: number }>;
 }
 
@@ -564,6 +565,54 @@ export const CITIES_CONFIG: CityConfig[] = [
       { lat: 50.9000, lng: -114.2500 }
     ]
   }
+  // Africa — regional commercial prospecting markets
+  { id: 'nairobi', name: 'Nairobi', country: 'Kenya', provinceOrState: 'Nairobi County', coords: { lat: -1.2921, lng: 36.8219 }, defaultZoom: 11, timezone: 'Africa/Nairobi', nicheFocus: ['commercial construction', 'solar installation', 'property management', 'IT services'], marketRegion: 'Africa' },
+  { id: 'mombasa', name: 'Mombasa', country: 'Kenya', provinceOrState: 'Mombasa County', coords: { lat: -4.0435, lng: 39.6682 }, defaultZoom: 12, timezone: 'Africa/Nairobi', nicheFocus: ['hospitality', 'logistics', 'marine services', 'property maintenance'], marketRegion: 'Africa' },
+  { id: 'dar_es_salaam', name: 'Dar es Salaam', country: 'Tanzania', provinceOrState: 'Dar es Salaam Region', coords: { lat: -6.7924, lng: 39.2083 }, defaultZoom: 11, timezone: 'Africa/Dar_es_Salaam', nicheFocus: ['construction', 'logistics', 'solar power', 'professional services'], marketRegion: 'Africa' },
+  { id: 'arusha', name: 'Arusha', country: 'Tanzania', provinceOrState: 'Arusha Region', coords: { lat: -3.3869, lng: 36.6830 }, defaultZoom: 12, timezone: 'Africa/Dar_es_Salaam', nicheFocus: ['tourism', 'hospitality', 'building services'], marketRegion: 'Africa' },
+  { id: 'kigali', name: 'Kigali', country: 'Rwanda', provinceOrState: 'Kigali City', coords: { lat: -1.9441, lng: 30.0619 }, defaultZoom: 12, timezone: 'Africa/Kigali', nicheFocus: ['technology', 'construction', 'professional services', 'hospitality'], marketRegion: 'Africa' },
+  { id: 'lagos', name: 'Lagos', country: 'Nigeria', provinceOrState: 'Lagos State', coords: { lat: 6.5244, lng: 3.3792 }, defaultZoom: 10, timezone: 'Africa/Lagos', nicheFocus: ['real estate', 'fintech', 'logistics', 'commercial services'], marketRegion: 'Africa' },
+  { id: 'abuja', name: 'Abuja', country: 'Nigeria', provinceOrState: 'Federal Capital Territory', coords: { lat: 9.0765, lng: 7.3986 }, defaultZoom: 11, timezone: 'Africa/Lagos', nicheFocus: ['professional services', 'construction', 'property management'], marketRegion: 'Africa' },
+  { id: 'accra', name: 'Accra', country: 'Ghana', provinceOrState: 'Greater Accra', coords: { lat: 5.6037, lng: -0.1870 }, defaultZoom: 11, timezone: 'Africa/Accra', nicheFocus: ['professional services', 'real estate', 'hospitality', 'solar'], marketRegion: 'Africa' },
+  { id: 'cape_town', name: 'Cape Town', country: 'South Africa', provinceOrState: 'Western Cape', coords: { lat: -33.9249, lng: 18.4241 }, defaultZoom: 11, timezone: 'Africa/Johannesburg', nicheFocus: ['tourism', 'property services', 'renewable energy', 'design agencies'], marketRegion: 'Africa' },
+  { id: 'johannesburg', name: 'Johannesburg', country: 'South Africa', provinceOrState: 'Gauteng', coords: { lat: -26.2041, lng: 28.0473 }, defaultZoom: 10, timezone: 'Africa/Johannesburg', nicheFocus: ['financial services', 'construction', 'B2B technology', 'logistics'], marketRegion: 'Africa' },
+  { id: 'addis_ababa', name: 'Addis Ababa', country: 'Ethiopia', provinceOrState: 'Addis Ababa', coords: { lat: 8.9806, lng: 38.7578 }, defaultZoom: 11, timezone: 'Africa/Addis_Ababa', nicheFocus: ['construction', 'manufacturing', 'hospitality', 'professional services'], marketRegion: 'Africa' },
+  { id: 'cairo', name: 'Cairo', country: 'Egypt', provinceOrState: 'Cairo Governorate', coords: { lat: 30.0444, lng: 31.2357 }, defaultZoom: 10, timezone: 'Africa/Cairo', nicheFocus: ['real estate', 'manufacturing', 'healthcare', 'professional services'], marketRegion: 'Africa' },
+
+  // Europe — multi-country market coverage
+  { id: 'paris', name: 'Paris', country: 'France', provinceOrState: 'Île-de-France', coords: { lat: 48.8566, lng: 2.3522 }, defaultZoom: 11, timezone: 'Europe/Paris', nicheFocus: ['professional services', 'hospitality', 'luxury retail', 'technology'], marketRegion: 'Europe' },
+  { id: 'berlin', name: 'Berlin', country: 'Germany', provinceOrState: 'Berlin', coords: { lat: 52.5200, lng: 13.4050 }, defaultZoom: 11, timezone: 'Europe/Berlin', nicheFocus: ['technology', 'creative agencies', 'construction', 'professional services'], marketRegion: 'Europe' },
+  { id: 'munich', name: 'Munich', country: 'Germany', provinceOrState: 'Bavaria', coords: { lat: 48.1351, lng: 11.5820 }, defaultZoom: 11, timezone: 'Europe/Berlin', nicheFocus: ['engineering', 'manufacturing', 'technology', 'professional services'], marketRegion: 'Europe' },
+  { id: 'amsterdam', name: 'Amsterdam', country: 'Netherlands', provinceOrState: 'North Holland', coords: { lat: 52.3676, lng: 4.9041 }, defaultZoom: 11, timezone: 'Europe/Amsterdam', nicheFocus: ['technology', 'logistics', 'hospitality', 'creative services'], marketRegion: 'Europe' },
+  { id: 'brussels', name: 'Brussels', country: 'Belgium', provinceOrState: 'Brussels-Capital', coords: { lat: 50.8503, lng: 4.3517 }, defaultZoom: 11, timezone: 'Europe/Brussels', nicheFocus: ['consulting', 'professional services', 'associations', 'technology'], marketRegion: 'Europe' },
+  { id: 'madrid', name: 'Madrid', country: 'Spain', provinceOrState: 'Community of Madrid', coords: { lat: 40.4168, lng: -3.7038 }, defaultZoom: 11, timezone: 'Europe/Madrid', nicheFocus: ['hospitality', 'real estate', 'professional services', 'retail'], marketRegion: 'Europe' },
+  { id: 'barcelona', name: 'Barcelona', country: 'Spain', provinceOrState: 'Catalonia', coords: { lat: 41.3874, lng: 2.1686 }, defaultZoom: 11, timezone: 'Europe/Madrid', nicheFocus: ['tourism', 'design agencies', 'hospitality', 'technology'], marketRegion: 'Europe' },
+  { id: 'milan', name: 'Milan', country: 'Italy', provinceOrState: 'Lombardy', coords: { lat: 45.4642, lng: 9.1900 }, defaultZoom: 11, timezone: 'Europe/Rome', nicheFocus: ['fashion', 'design', 'manufacturing', 'professional services'], marketRegion: 'Europe' },
+  { id: 'rome', name: 'Rome', country: 'Italy', provinceOrState: 'Lazio', coords: { lat: 41.9028, lng: 12.4964 }, defaultZoom: 11, timezone: 'Europe/Rome', nicheFocus: ['hospitality', 'tourism', 'property services', 'professional services'], marketRegion: 'Europe' },
+  { id: 'zurich', name: 'Zurich', country: 'Switzerland', provinceOrState: 'Zurich', coords: { lat: 47.3769, lng: 8.5417 }, defaultZoom: 12, timezone: 'Europe/Zurich', nicheFocus: ['financial services', 'technology', 'consulting', 'healthcare'], marketRegion: 'Europe' },
+  { id: 'stockholm', name: 'Stockholm', country: 'Sweden', provinceOrState: 'Stockholm County', coords: { lat: 59.3293, lng: 18.0686 }, defaultZoom: 11, timezone: 'Europe/Stockholm', nicheFocus: ['technology', 'clean energy', 'professional services', 'design'], marketRegion: 'Europe' },
+  { id: 'warsaw', name: 'Warsaw', country: 'Poland', provinceOrState: 'Masovian', coords: { lat: 52.2297, lng: 21.0122 }, defaultZoom: 11, timezone: 'Europe/Warsaw', nicheFocus: ['technology', 'logistics', 'professional services', 'construction'], marketRegion: 'Europe' },
+  { id: 'lisbon', name: 'Lisbon', country: 'Portugal', provinceOrState: 'Lisbon District', coords: { lat: 38.7223, lng: -9.1393 }, defaultZoom: 11, timezone: 'Europe/Lisbon', nicheFocus: ['tourism', 'hospitality', 'technology', 'property services'], marketRegion: 'Europe' },
+  { id: 'dublin', name: 'Dublin', country: 'Ireland', provinceOrState: 'Leinster', coords: { lat: 53.3498, lng: -6.2603 }, defaultZoom: 11, timezone: 'Europe/Dublin', nicheFocus: ['technology', 'professional services', 'hospitality', 'finance'], marketRegion: 'Europe' },
+
+  // China — dedicated mainland market locations; provider adapter must respect local mapping rules
+  { id: 'shanghai', name: 'Shanghai', country: 'China', provinceOrState: 'Shanghai Municipality', coords: { lat: 31.2304, lng: 121.4737 }, defaultZoom: 10, timezone: 'Asia/Shanghai', nicheFocus: ['manufacturing', 'export businesses', 'technology', 'professional services'], marketRegion: 'China' },
+  { id: 'beijing', name: 'Beijing', country: 'China', provinceOrState: 'Beijing Municipality', coords: { lat: 39.9042, lng: 116.4074 }, defaultZoom: 10, timezone: 'Asia/Shanghai', nicheFocus: ['technology', 'consulting', 'education', 'professional services'], marketRegion: 'China' },
+  { id: 'shenzhen', name: 'Shenzhen', country: 'China', provinceOrState: 'Guangdong', coords: { lat: 22.5431, lng: 114.0579 }, defaultZoom: 11, timezone: 'Asia/Shanghai', nicheFocus: ['electronics', 'hardware manufacturing', 'technology', 'export services'], marketRegion: 'China' },
+  { id: 'guangzhou', name: 'Guangzhou', country: 'China', provinceOrState: 'Guangdong', coords: { lat: 23.1291, lng: 113.2644 }, defaultZoom: 11, timezone: 'Asia/Shanghai', nicheFocus: ['wholesale trade', 'manufacturing', 'logistics', 'export services'], marketRegion: 'China' },
+  { id: 'chengdu', name: 'Chengdu', country: 'China', provinceOrState: 'Sichuan', coords: { lat: 30.5728, lng: 104.0668 }, defaultZoom: 11, timezone: 'Asia/Shanghai', nicheFocus: ['technology', 'food services', 'manufacturing', 'professional services'], marketRegion: 'China' },
+  { id: 'hangzhou', name: 'Hangzhou', country: 'China', provinceOrState: 'Zhejiang', coords: { lat: 30.2741, lng: 120.1551 }, defaultZoom: 11, timezone: 'Asia/Shanghai', nicheFocus: ['ecommerce', 'technology', 'digital services', 'manufacturing'], marketRegion: 'China' },
+
+  // Middle East — GCC and Levant business centres
+  { id: 'abu_dhabi', name: 'Abu Dhabi', country: 'United Arab Emirates', provinceOrState: 'Abu Dhabi Emirate', coords: { lat: 24.4539, lng: 54.3773 }, defaultZoom: 11, timezone: 'Asia/Dubai', nicheFocus: ['energy', 'engineering', 'government services', 'property management'], marketRegion: 'Middle East' },
+  { id: 'riyadh', name: 'Riyadh', country: 'Saudi Arabia', provinceOrState: 'Riyadh Province', coords: { lat: 24.7136, lng: 46.6753 }, defaultZoom: 10, timezone: 'Asia/Riyadh', nicheFocus: ['construction', 'professional services', 'technology', 'healthcare'], marketRegion: 'Middle East' },
+  { id: 'jeddah', name: 'Jeddah', country: 'Saudi Arabia', provinceOrState: 'Makkah Province', coords: { lat: 21.4858, lng: 39.1925 }, defaultZoom: 11, timezone: 'Asia/Riyadh', nicheFocus: ['logistics', 'hospitality', 'trade', 'property services'], marketRegion: 'Middle East' },
+  { id: 'doha', name: 'Doha', country: 'Qatar', provinceOrState: 'Doha Municipality', coords: { lat: 25.2854, lng: 51.5310 }, defaultZoom: 11, timezone: 'Asia/Qatar', nicheFocus: ['construction', 'hospitality', 'engineering', 'professional services'], marketRegion: 'Middle East' },
+  { id: 'kuwait_city', name: 'Kuwait City', country: 'Kuwait', provinceOrState: 'Al Asimah', coords: { lat: 29.3759, lng: 47.9774 }, defaultZoom: 11, timezone: 'Asia/Kuwait', nicheFocus: ['property services', 'engineering', 'healthcare', 'professional services'], marketRegion: 'Middle East' },
+  { id: 'manama', name: 'Manama', country: 'Bahrain', provinceOrState: 'Capital Governorate', coords: { lat: 26.2235, lng: 50.5876 }, defaultZoom: 12, timezone: 'Asia/Bahrain', nicheFocus: ['finance', 'technology', 'professional services', 'hospitality'], marketRegion: 'Middle East' },
+  { id: 'muscat', name: 'Muscat', country: 'Oman', provinceOrState: 'Muscat Governorate', coords: { lat: 23.5880, lng: 58.3829 }, defaultZoom: 11, timezone: 'Asia/Muscat', nicheFocus: ['logistics', 'tourism', 'engineering', 'property services'], marketRegion: 'Middle East' },
+  { id: 'amman', name: 'Amman', country: 'Jordan', provinceOrState: 'Amman Governorate', coords: { lat: 31.9454, lng: 35.9284 }, defaultZoom: 11, timezone: 'Asia/Amman', nicheFocus: ['technology', 'healthcare', 'professional services', 'education'], marketRegion: 'Middle East' },
+  { id: 'tel_aviv', name: 'Tel Aviv', country: 'Israel', provinceOrState: 'Tel Aviv District', coords: { lat: 32.0853, lng: 34.7818 }, defaultZoom: 11, timezone: 'Asia/Jerusalem', nicheFocus: ['technology', 'cybersecurity', 'professional services', 'finance'], marketRegion: 'Middle East' }
 ];
 
 export const CITY_COORDS_MAP: Record<string, { lat: number; lng: number }> = CITIES_CONFIG.reduce((acc, city) => {
