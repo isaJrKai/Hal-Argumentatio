@@ -1,3 +1,5 @@
+import type { WebsitePageAudit } from './services/websiteAudit';
+
 export interface Lead {
   id: string;
   contractorId: string;
@@ -267,8 +269,6 @@ export interface WinLossRecord {
   outreachChannelUsed: string;
   closedAt: string;
 }
-
-import type { WebsitePageAudit } from './services/websiteAudit';
 
 export interface TechAuditReport {
   targetUrl: string;
