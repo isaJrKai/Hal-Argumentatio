@@ -1306,3 +1306,101 @@ aside.w-60 .hal-nav-item[aria-current="page"] {
 aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child {
   color: var(--accent) !important;
 }
+
+
+/* Readable premium type scale — applied after legacy utility overrides. */
+:root {
+  --hal-body-size: 16px;
+  --hal-secondary-size: 14px;
+  --hal-label-size: 13px;
+  --hal-control-size: 15px;
+}
+html { font-size: 16px; }
+body {
+  font-size: var(--hal-body-size) !important;
+  line-height: 1.55;
+}
+p, li, dd, dt, th, td { line-height: 1.5; }
+.text-xs, .text-\[10px\], .text-\[11px\] {
+  font-size: var(--hal-label-size) !important;
+  line-height: 1.45 !important;
+}
+.text-sm { font-size: var(--hal-secondary-size) !important; }
+label, .label, .metric-label, .badge {
+  font-size: var(--hal-label-size) !important;
+  line-height: 1.35;
+}
+.metric-label { letter-spacing: .035em; }
+.data-cell { font-size: 14px !important; }
+button, [role="button"] {
+  font-size: var(--hal-control-size);
+  min-height: 44px;
+}
+input, select, textarea, .input {
+  font-size: 16px !important;
+  min-height: 44px;
+}
+.btn-primary, .btn-ghost, .btn-danger {
+  font-size: 14px !important;
+  min-height: 44px;
+  padding-inline: 16px;
+}
+.hal-workspace-heading h1 { font-size: 23px !important; }
+.hal-workspace-eyebrow { font-size: 13px !important; }
+.hal-workspace-shortcuts button {
+  font-size: 14px !important;
+  min-height: 44px;
+  padding-inline: 12px;
+}
+.hal-nav-group-label { font-size: 13px !important; }
+.hal-nav-item {
+  min-height: 48px !important;
+  font-size: 15px !important;
+  gap: 2px;
+}
+aside.w-60 .hal-nav-item-icon {
+  width: 21px !important;
+  height: 21px !important;
+  flex: 0 0 21px;
+}
+aside.w-60 > div:first-child > div:first-child > div > button svg {
+  width: 21px !important;
+  height: 21px !important;
+}
+aside.w-60 > div:first-child > div:first-child > div > button {
+  min-height: 48px;
+  height: 48px;
+  font-size: 15px !important;
+}
+aside.w-60 > div:first-child > div:first-child > div > div:first-child {
+  font-size: 12px;
+}
+aside.w-60 > div:last-child button { min-height: 44px; font-size: 14px !important; }
+.hal-mobile-bottom-nav button {
+  min-height: 56px;
+  font-size: 13px !important;
+  gap: 4px;
+}
+.hal-mobile-bottom-nav button svg {
+  width: 23px !important;
+  height: 23px !important;
+}
+.hal-global-search-control { min-height: 44px; font-size: 14px; }
+.hal-global-search-control svg { width: 19px !important; height: 19px !important; }
+.hal-global-search-label { font-size: 14px !important; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  aside.w-60 .hal-nav-item-icon { width: 23px !important; height: 23px !important; }
+  aside.w-60 .hal-nav-item { min-height: 52px !important; }
+}
+@media (max-width: 767px) {
+  body { font-size: 16px !important; }
+  .hal-workspace-heading h1 { font-size: 20px !important; }
+  .hal-workspace-shortcuts button { font-size: 13px !important; }
+  .hal-mobile-bottom-nav button { font-size: 12.5px !important; }
+  .hal-mobile-bottom-nav button svg { width: 22px !important; height: 22px !important; }
+  .hal-mobile-workspace :is(h1,h2,h3,h4) { line-height: 1.25; }
+  .hal-mobile-workspace :is(p,li,dd,dt,label,th,td) { font-size: max(14px, 1em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
