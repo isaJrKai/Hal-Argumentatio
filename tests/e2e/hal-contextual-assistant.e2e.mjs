@@ -11,6 +11,27 @@ test('contextual workspace hand-off starts a fresh HAL conversation', async ({ p
     updatedAt: '2026-12-11T08:00:00.000Z'
   };
 
+  await page.addInitScript(() => {
+    localStorage.setItem('halbiz_auth_token', 'hal-context-e2e-token');
+    localStorage.setItem('halbiz_auth_contractor', JSON.stringify({
+      id: 'hal-context-e2e-workspace',
+      email: 'hal-context-e2e@example.test',
+      name: 'HAL Context E2E',
+      role: 'user'
+    }));
+  });
+
+  await page.route('**/api/auth/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ contractor: {
+      id: 'hal-context-e2e-workspace',
+      email: 'hal-context-e2e@example.test',
+      name: 'HAL Context E2E',
+      role: 'user'
+    } })
+  }));
+
   await page.route('**/api/intelligence/chat/projects', route =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   );
@@ -55,7 +76,7 @@ test('contextual workspace hand-off starts a fresh HAL conversation', async ({ p
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
   });
 
-  await page.goto('/?review=1');
+  await page.goto('/');
   await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent('hal:open-assistant', {
