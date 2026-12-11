@@ -1171,10 +1171,15 @@ export default function App() {
                               active ? 'text-text-primary bg-bg-subtle border-border-dim font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/60 active:bg-bg-subtle'
                             }`}
                           >
-                            <item.icon aria-hidden="true" className={`hal-nav-item-icon w-4 h-4 shrink-0 transition-colors mr-3 ${
-                              active ? 'text-accent' : 'text-text-secondary'
-                            }`} />
-                            <span className="hal-nav-item-label text-sm font-sans font-medium truncate">{item.label}</span>
+                            <span className={`mr-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary'}`}>
+                              <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
+                            </span>
+                            <span className="hal-nav-item-label text-sm font-sans font-medium truncate flex-1">{item.label}</span>
+                            {item.id === 'notifications' && notificationsAttentionCount > 0 && (
+                              <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                                {notificationsAttentionCount > 99 ? '99+' : notificationsAttentionCount}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -1253,7 +1258,7 @@ export default function App() {
                           <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
                         </span>
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
-                        {item.id === 'notifications' && unreadNotificationsCount > 0 && (
+                        {item.id === 'notifications' && notificationsAttentionCount > 0 && (
                           <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
                             {notificationsAttentionCount > 99 ? '99+' : notificationsAttentionCount}
                           </span>
