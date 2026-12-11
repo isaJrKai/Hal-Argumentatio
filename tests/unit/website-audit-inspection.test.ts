@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWebsiteHtml, auditPublicWebsite, extractPageSpeedSummary, extractSitemapUrls } from '../../src/services/websiteAudit';
+import { analyzeWebsiteHtml, auditPublicWebsite, extractPageSpeedSummary, extractSitemapUrls, parseRobotsDisallowRules } from '../../src/services/websiteAudit';
 
 describe('website technical SEO inspection', () => {
   it('measures common homepage metadata and mobile signals', () => {
@@ -22,6 +22,17 @@ describe('website technical SEO inspection', () => {
     expect(result.externalLinkCount).toBe(1);
     expect(result.technicalSeoScore).toBe(100);
     expect(result.issues).toEqual([]);
+  });
+
+  it('reads robots exclusions for the audit crawler without applying unrelated bot groups', () => {
+    const rules = parseRobotsDisallowRules(`User-agent: *
+Disallow: /private
+Disallow: /staging*
+
+User-agent: Googlebot
+Disallow: /images
+`);
+    expect(rules).toEqual(['/private', '/staging*']);
   });
 
   it('limits sitemap discovery to unique same-origin URLs', () => {
