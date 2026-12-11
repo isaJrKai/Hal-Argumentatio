@@ -311,6 +311,19 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       const data = await response.json();
       if (!response.ok || data.success === false) throw new Error(data.error || 'Website audit failed.');
       setWebsiteAuditByCandidate(current => ({ ...current, [candidateKey]: data }));
+      const auditSummary = {
+        seoScore: typeof data.seoHealthScore === 'number' ? data.seoHealthScore : null,
+        seoScoreSource: data.seoScoreSource || 'unavailable',
+        pageSpeedStatus: data.pageSpeedStatus || 'unavailable',
+        mobilePerformanceScore: typeof data.pageSpeedAudit?.mobile?.performanceScore === 'number' ? data.pageSpeedAudit.mobile.performanceScore : null,
+        accessibilityScore: typeof data.pageSpeedAudit?.mobile?.accessibilityScore === 'number' ? data.pageSpeedAudit.mobile.accessibilityScore : null,
+        issueCount: Array.isArray(data.identifiedVulnerabilities) ? data.identifiedVulnerabilities.length : 0,
+        pagesCrawled: typeof data.technicalSeoAudit?.pagesCrawled === 'number' ? data.technicalSeoAudit.pagesCrawled : 0,
+        issues: Array.isArray(data.identifiedVulnerabilities) ? data.identifiedVulnerabilities.slice(0, 4) : []
+      };
+      setTerritoryResults(current => current.map(item =>
+        territoryCandidateKey(item) === candidateKey ? { ...item, websiteAuditSummary: auditSummary } : item
+      ));
       const seo = data.seoHealthScore == null ? 'not measured' : `${data.seoHealthScore}/100`;
       setTerritorySearchStatus(`Inspected ${candidate.businessName}: technical SEO ${seo}; PageSpeed status ${data.pageSpeedStatus || 'unknown'}.`);
     } catch (error: any) {
