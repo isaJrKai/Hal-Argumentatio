@@ -862,6 +862,33 @@ describe('client project HTTP route tenant isolation', () => {
       })
     ]));
 
+    // Human confirmation must stop authorizing outreach after its supporting
+    // network evidence has aged beyond the 30-day validity window.
+    const expiredNetworkEvidenceAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+    await pool.query(
+      `UPDATE leads
+       SET grounding_evidence = jsonb_set(
+         grounding_evidence,
+         '{network,verifiedAt}',
+         to_jsonb($3::text),
+         true
+       )
+       WHERE id = $1 AND contractor_id = $2`,
+      [leadIdentityA, tenantA, expiredNetworkEvidenceAt]
+    );
+
+    const expiredOwnerList = await request(app)
+      .get('/api/leads')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(expiredOwnerList.status).toBe(200);
+    expect(expiredOwnerList.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: leadIdentityA,
+        verificationStatus: 'UNVERIFIED_STAGING',
+        businessIdentityConfirmed: false
+      })
+    ]));
+
     const foreignList = await request(app)
       .get('/api/leads')
       .set('Authorization', `Bearer ${tokenB}`);
