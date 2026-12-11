@@ -30,15 +30,15 @@ const WORKSPACE_FOR_SECTION = {
   'Work history': 'Operate',
   Schedules: 'Operate',
   Connections: 'Operate',
-  Money: 'Operate',
-  Insights: 'Operate',
+  Money: 'Business',
+  Notifications: 'Business',
+  Insights: 'Business',
+  'Revenue intelligence': 'Business',
   Team: 'Operate',
   Settings: 'Operate',
   Missions: 'Operate',
-  'HAL assistant': 'Operate',
   'Operating loop': 'Operate',
   'Decision engine': 'Operate',
-  'Revenue intelligence': 'Operate',
   'Company vault': 'Operate',
   'Verified tools': 'Operate',
   'Operating guide': 'Operate',
@@ -49,11 +49,12 @@ async function chooseMobileNavigation(page, label) {
   const workspace = WORKSPACE_FOR_SECTION[label] || label;
   const primaryNav = page.getByRole('navigation', { name: 'Primary mobile navigation' });
 
-  if (workspace === 'Operate') {
+  if (workspace === 'Operate' || workspace === 'Business') {
     await primaryNav.getByRole('button', { name: 'More workspaces and tools' }).click();
     const drawer = page.getByRole('dialog', { name: 'Main navigation' });
     await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name: 'Operate', exact: true }).click();
+    const destination = workspace === 'Operate' ? 'Operate' : label;
+    await drawer.getByRole('button', { name: destination, exact: true }).click();
     await expect(drawer).toBeHidden();
   } else {
     await primaryNav.getByRole('button', { name: workspace, exact: true }).click();
@@ -67,6 +68,16 @@ async function chooseMobileNavigation(page, label) {
     await section.click();
     await expect(section).toHaveAttribute('aria-current', 'page');
   }
+}
+
+async function openAssistantOverlay(page) {
+  const launch = page.getByRole('button', { name: 'Open HAL assistant' });
+  await expect(launch).toBeVisible();
+  await launch.click();
+  const dialog = page.getByRole('dialog', { name: 'HAL assistant' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.hal-chat-composer')).toBeVisible();
+  return dialog;
 }
 
 async function expectNoPageOverflow(page, width) {
@@ -94,20 +105,22 @@ for (const width of mobileWidths) {
     await expectNoPageOverflow(page, width);
   });
 
-  test(`mobile chat history opens as a dismissible drawer at ${width}px`, async ({ page }) => {
+  test(`contextual HAL assistant opens as a dismissible overlay at ${width}px`, async ({ page }) => {
     await openReviewWorkspace(page, width);
-    await chooseMobileNavigation(page, 'HAL assistant');
-    const composer = page.locator('.hal-chat-composer');
+    const dialog = await openAssistantOverlay(page);
+    const composer = dialog.locator('.hal-chat-composer');
     await expect(composer).toBeVisible();
     const composerBounds = await composer.boundingBox();
     expect(composerBounds).not.toBeNull();
     expect(composerBounds.width, `chat composer should fit ${width}px viewport`).toBeLessThanOrEqual(width + 1);
-    const openHistory = page.getByRole('button', { name: 'Open chat history' });
+    const openHistory = dialog.getByRole('button', { name: 'Open chat history' });
     await expect(openHistory).toBeVisible();
     await openHistory.click();
-    await expect(page.getByRole('button', { name: 'Close chat history' }).last()).toBeVisible();
-    await page.getByRole('button', { name: 'Close chat history' }).last().click();
+    await expect(dialog.getByRole('button', { name: 'Close chat history' }).last()).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close chat history' }).last().click();
     await expect(openHistory).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close HAL assistant' }).click();
+    await expect(dialog).toBeHidden();
     await expectNoPageOverflow(page, width);
   });
 }
@@ -133,12 +146,13 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
     { label: 'Landing pages' },
     { label: 'Client work' },
     { label: 'Money' },
+    { label: 'Notifications' },
     { label: 'Insights' },
+    { label: 'Revenue intelligence' },
     { label: 'Settings' },
     { label: 'Sales pipeline' },
     { label: 'Tasks' },
     { label: 'Territory map' },
-    { label: 'HAL assistant' },
     { label: 'Schedules' },
   ];
 
@@ -158,18 +172,15 @@ test('core workspaces remain reachable and fit on a phone', async ({ page }) => 
     expect(bounds.width, `${label} should fit the ${width}px phone viewport`).toBeLessThanOrEqual(width + 1);
     await expectNoPageOverflow(page, width);
 
-    if (label === 'HAL assistant') {
-      await expect(page.locator('.hal-chat-composer textarea')).toBeVisible();
-    }
   }
 });
 
-test('mobile chat composer remains reachable in a short-height viewport', async ({ page }) => {
+test('HAL assistant overlay and composer remain reachable in a short-height viewport', async ({ page }) => {
   await openReviewWorkspace(page, 390);
   await page.setViewportSize({ width: 390, height: 420 });
-  await chooseMobileNavigation(page, 'HAL assistant');
+  const dialog = await openAssistantOverlay(page);
 
-  const composer = page.locator('.hal-chat-composer');
+  const composer = dialog.locator('.hal-chat-composer');
   await expect(composer).toBeVisible();
   const bounds = await composer.boundingBox();
   expect(bounds).not.toBeNull();
