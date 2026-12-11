@@ -4037,7 +4037,9 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           reviewCount: isPlaces ? (item.reviewCount ?? null) : null,
           googleRating: isPlaces ? (item.googleRating ?? null) : null,
           reviewScore: isPlaces ? (item.googleRating ?? null) : null,
-          seoScore: null,
+          seoScore: Number.isFinite(Number((item.groundingEvidence as any)?.websiteTechnicalAudit?.technicalSeoScore))
+            ? Math.max(0, Math.min(100, Math.round(Number((item.groundingEvidence as any).websiteTechnicalAudit.technicalSeoScore))))
+            : null,
           sentimentScore: null,
           verificationStatus,
           dnsVerified,
