@@ -268,6 +268,8 @@ export interface WinLossRecord {
   closedAt: string;
 }
 
+import type { WebsitePageAudit } from './services/websiteAudit';
+
 export interface TechAuditReport {
   targetUrl: string;
   businessName?: string;
@@ -277,6 +279,8 @@ export interface TechAuditReport {
   mobileSpeedScore: number | null;
   desktopSpeedScore: number | null;
   seoHealthScore: number | null;
+  technicalSeoStatus?: 'measured_homepage' | 'unavailable' | 'not_reachable';
+  technicalSeoAudit?: WebsitePageAudit | null;
   mobileViewportOptimized: boolean | null;
   hasGoogleMapsEmbed: boolean | null;
   estimatedLostLeadsMonthly: number | null;
