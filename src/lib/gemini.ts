@@ -703,7 +703,17 @@ RESPONSE STANDARD
 - Avoid hype, generic filler, unsupported certainty, and unnecessary technical detail.
 - Never expose private chain-of-thought. Provide brief conclusions and user-facing rationale only.`;
 
-  if (preferredAI === 'anthropic' && providerApiKeys?.anthropic) {
+  // Resolve provider availability per authenticated workspace. Tenant Gemini and
+  // Anthropic keys are supplied by the encrypted credential vault; Nemotron remains
+  // deployment-configured. The browser never chooses a provider for normal chat.
+  const requestedProvider = preferredAI || process.env.HAL_ACTIVE_AI;
+  const hasGemini = Boolean(providerApiKeys?.gemini || process.env.GEMINI_API_KEY);
+  const hasNemotron = Boolean(process.env.NVIDIA_API_KEY);
+  const hasAnthropic = Boolean(providerApiKeys?.anthropic);
+  const autoSelectAnthropic = !requestedProvider && !hasGemini && !hasNemotron && hasAnthropic;
+  const shouldUseAnthropic = hasAnthropic && (requestedProvider === 'anthropic' || autoSelectAnthropic);
+
+  if (shouldUseAnthropic) {
     try {
       const anthropicMessages = [
         ...history.map(turn => ({
@@ -713,7 +723,7 @@ RESPONSE STANDARD
         { role: 'user' as const, content: message }
       ];
       const result = await callAnthropicWithTools({
-        apiKey: providerApiKeys.anthropic,
+        apiKey: providerApiKeys!.anthropic!,
         system: systemInstruction,
         messages: anthropicMessages,
         tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
@@ -721,7 +731,7 @@ RESPONSE STANDARD
       });
       if (result.text || result.toolCalls.length) {
         return {
-          text: result.text || 'Claude processed the available HAL tool calls. Review Work Queue and Work History for their recorded results.',
+          text: result.text || 'HAL processed the available tool calls. Review Work Queue and Work History for their recorded results.',
           toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
           provider: 'anthropic',
           model: result.model
@@ -729,11 +739,24 @@ RESPONSE STANDARD
       }
       throw new Error('Anthropic returned an empty response.');
     } catch (error: any) {
-      console.error('[HAL Anthropic] Request failed; falling back to configured provider:', error?.message || error);
+      console.error('[HAL Anthropic] Request failed; falling back to another configured provider:', error?.message || error);
     }
   }
 
-  const activeAI = getActiveAI(preferredAI === 'anthropic' ? undefined : preferredAI);
+  // Tenant-scoped Gemini credentials count as configured even when no deployment
+  // level GEMINI_API_KEY exists. Prefer Gemini for grounded search when available.
+  const effectivePreference = requestedProvider === 'anthropic'
+    ? undefined
+    : requestedProvider || (hasGemini ? 'gemini' : hasNemotron ? 'nemotron' : undefined);
+  const activeAI = effectivePreference === 'gemini' && hasGemini
+    ? 'gemini'
+    : effectivePreference === 'dual' && hasGemini && hasNemotron
+      ? 'dual'
+      : effectivePreference === 'nemotron' && hasNemotron
+        ? 'nemotron'
+        : hasGemini
+          ? 'gemini'
+          : 'nemotron';
 
   // When the authenticated server supplies its MCP runtime, HAL can call the
   // same tenant-scoped tools exposed to connected agents. Only the server may
