@@ -4,6 +4,31 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import { isPubliclyRoutableIp } from '../lib/networkVerification';
 
+export interface PageSpeedStrategySummary {
+  strategy: 'mobile' | 'desktop';
+  performanceScore: number | null;
+  seoScore: number | null;
+  accessibilityScore: number | null;
+  bestPracticesScore: number | null;
+  metrics: {
+    largestContentfulPaintMs: number | null;
+    cumulativeLayoutShift: number | null;
+    interactionToNextPaintMs: number | null;
+    firstContentfulPaintMs: number | null;
+    totalBlockingTimeMs: number | null;
+    speedIndexMs: number | null;
+  };
+  opportunities: string[];
+}
+export interface PageSpeedAuditSummary {
+  status: 'measured' | 'partial' | 'unavailable';
+  source: 'Google PageSpeed Insights / Lighthouse';
+  mobile: PageSpeedStrategySummary | null;
+  desktop: PageSpeedStrategySummary | null;
+  measuredAt: string;
+  limitations: string[];
+}
+
 export interface WebsitePageAudit {
   url: string;
   finalUrl: string;
@@ -25,6 +50,7 @@ export interface WebsitePageAudit {
   sitemap: 'present' | 'missing' | 'unavailable';
   https: boolean;
   technicalSeoScore: number;
+  pageSpeed: PageSpeedAuditSummary;
   issues: string[];
   measuredAt: string;
   limitations: string[];
@@ -85,6 +111,81 @@ export function analyzeWebsiteHtml(html: string, baseUrl: string) {
     hasStructuredData: structuredData, internalLinkCount, externalLinkCount,
     imageCount: images.length, imagesMissingAlt: images.filter(tag => !attr(tag, 'alt')).length,
     technicalSeoScore, issues
+  };
+}
+
+export function extractPageSpeedSummary(payload: any, strategy: 'mobile' | 'desktop'): PageSpeedStrategySummary | null {
+  const lighthouse = payload?.lighthouseResult;
+  if (!lighthouse || typeof lighthouse !== 'object') return null;
+  const categories = lighthouse.categories || {};
+  const audits = lighthouse.audits || {};
+  const score = (key: string): number | null => {
+    const value = categories[key]?.score;
+    return typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 100) : null;
+  };
+  const metric = (key: string): number | null => {
+    const value = audits[key]?.numericValue;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
+  const opportunities = Object.values(audits as Record<string, any>)
+    .filter(audit => audit?.details?.type === 'opportunity' && typeof audit.score === 'number' && audit.score < 1)
+    .map(audit => typeof audit.title === 'string' ? audit.title : '')
+    .filter(Boolean)
+    .slice(0, 8);
+  return {
+    strategy,
+    performanceScore: score('performance'),
+    seoScore: score('seo'),
+    accessibilityScore: score('accessibility'),
+    bestPracticesScore: score('best-practices'),
+    metrics: {
+      largestContentfulPaintMs: metric('largest-contentful-paint'),
+      cumulativeLayoutShift: metric('cumulative-layout-shift'),
+      interactionToNextPaintMs: metric('interaction-to-next-paint'),
+      firstContentfulPaintMs: metric('first-contentful-paint'),
+      totalBlockingTimeMs: metric('total-blocking-time'),
+      speedIndexMs: metric('speed-index')
+    },
+    opportunities
+  };
+}
+
+async function runPageSpeedStrategy(url: string, strategy: 'mobile' | 'desktop'): Promise<PageSpeedStrategySummary> {
+  const endpoint = new URL('https://www.googleapis.com/pagespeedonline/v5/runPagespeed');
+  endpoint.searchParams.set('url', url);
+  endpoint.searchParams.set('strategy', strategy);
+  for (const category of ['performance', 'accessibility', 'best-practices', 'seo']) endpoint.searchParams.append('category', category);
+  const apiKey = process.env.GOOGLE_PAGESPEED_API_KEY;
+  if (apiKey) endpoint.searchParams.set('key', apiKey);
+  const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(16000) });
+  if (!response.ok) throw new Error(`PageSpeed API returned HTTP ${response.status} for ${strategy}.`);
+  const raw = await response.text();
+  if (raw.length > 5_000_000) throw new Error('PageSpeed response exceeded the 5 MB limit.');
+  const payload = JSON.parse(raw);
+  const summary = extractPageSpeedSummary(payload, strategy);
+  if (!summary) throw new Error(`PageSpeed returned no Lighthouse result for ${strategy}.`);
+  return summary;
+}
+
+async function runPageSpeed(url: string): Promise<PageSpeedAuditSummary> {
+  const [mobileResult, desktopResult] = await Promise.allSettled([
+    runPageSpeedStrategy(url, 'mobile'),
+    runPageSpeedStrategy(url, 'desktop')
+  ]);
+  const mobile = mobileResult.status === 'fulfilled' ? mobileResult.value : null;
+  const desktop = desktopResult.status === 'fulfilled' ? desktopResult.value : null;
+  const status = mobile && desktop ? 'measured' : mobile || desktop ? 'partial' : 'unavailable';
+  return {
+    status,
+    source: 'Google PageSpeed Insights / Lighthouse',
+    mobile,
+    desktop,
+    measuredAt: new Date().toISOString(),
+    limitations: [
+      'Scores and lab metrics come from Lighthouse runs, not a guarantee of real-user field performance.',
+      'Interaction to Next Paint may be unavailable in some Lighthouse/API versions.',
+      'A failed or rate-limited PageSpeed request is reported as unavailable; no score is inferred.'
+    ]
   };
 }
 
@@ -165,11 +266,12 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
     checkTextFile(new URL('/sitemap.xml', finalUrl))
   ]);
   const issues = [...metrics.issues];
+  const pageSpeed = await runPageSpeed(finalUrl.toString());
   if (robotsTxt === 'missing') issues.push('robots.txt was not found');
   if (sitemap === 'missing') issues.push('sitemap.xml was not found');
   return {
     url: initial.toString(), finalUrl: page.url, statusCode: page.statusCode,
-    ...metrics, robotsTxt, sitemap, https: finalUrl.protocol === 'https:',
+    ...metrics, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed,
     technicalSeoScore: Math.max(0, Math.round(metrics.technicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))),
     issues, measuredAt: new Date().toISOString(),
     limitations: ['This is a bounded homepage technical-SEO inspection, not a full-site crawl.', 'PageSpeed, Core Web Vitals, search rankings, traffic, conversion, accessibility conformance and revenue impact were not measured.', 'robots.txt and sitemap.xml were checked at the origin root only.']
