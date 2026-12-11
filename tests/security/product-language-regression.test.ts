@@ -53,6 +53,14 @@ describe('HAL product language and truthful controls', () => {
     expect(intelligence).not.toContain('ultra-low latency (<400ms)');
   });
 
+  it('renders the Advanced settings disclosure as a clear, accessible control', () => {
+    expect(settings).toContain('aria-controls="postgres-connection-diagnostics"');
+    expect(settings).toContain('min-h-12');
+    expect(settings).toContain('focus-visible:ring-2');
+    expect(settings).toContain('group-open:rotate-180');
+    expect(settings).toContain('PostgreSQL connection diagnostics');
+  });
+
   it('uses plain language in workspace settings', () => {
     expect(settings).not.toContain("cognitive intelligence and campaign tracking engines");
     expect(settings).toContain('Sync leads & learning data');
