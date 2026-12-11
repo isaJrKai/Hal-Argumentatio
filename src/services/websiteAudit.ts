@@ -157,7 +157,7 @@ async function runPageSpeedStrategy(url: string, strategy: 'mobile' | 'desktop')
   for (const category of ['performance', 'accessibility', 'best-practices', 'seo']) endpoint.searchParams.append('category', category);
   const apiKey = process.env.GOOGLE_PAGESPEED_API_KEY;
   if (apiKey) endpoint.searchParams.set('key', apiKey);
-  const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(16000) });
+  const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
   if (!response.ok) throw new Error(`PageSpeed API returned HTTP ${response.status} for ${strategy}.`);
   const raw = await response.text();
   if (raw.length > 5_000_000) throw new Error('PageSpeed response exceeded the 5 MB limit.');
@@ -189,7 +189,7 @@ async function runPageSpeed(url: string): Promise<PageSpeedAuditSummary> {
   };
 }
 
-async function fetchPinned(url: URL, timeoutMs = 6500): Promise<FetchResult> {
+async function fetchPinned(url: URL, timeoutMs = 5000): Promise<FetchResult> {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || isIP(url.hostname) || !['', '80', '443'].includes(url.port)) {
     throw new Error('Only public HTTP/HTTPS domain URLs on standard ports are allowed.');
   }
