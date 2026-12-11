@@ -4,40 +4,54 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync('src/App.tsx', 'utf8');
 const navigation = readFileSync('src/app/navigation.ts', 'utf8');
 const chrome = readFileSync('src/components/ui/WorkspaceChrome.tsx', 'utf8');
+const topbar = readFileSync('src/components/TopTelemetryBar.tsx', 'utf8');
 const styles = readFileSync('src/index.css', 'utf8');
 
-describe('HAL six-workspace navigation contract', () => {
-  it('defines Home, Find, Engage, Build, Deliver and Operate', () => {
-    for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Operate']) {
+describe('HAL premium, single-home navigation contract', () => {
+  it('keeps the primary destinations concise and gives Settings a permanent destination', () => {
+    for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Business', 'Settings']) {
       expect(navigation).toContain(`group: '${label}'`);
     }
+    expect(navigation).toContain("settings: 'credentials'");
+    expect(navigation).toContain("business: 'revenue-intelligence'");
+    expect(navigation).toContain("id: 'credentials', label: 'Settings'");
   });
 
-  it('keeps the global navigation to six entry points while retaining contextual destinations', () => {
-    expect(navigation).toContain('getPrimaryNavigationGroups');
-    expect(navigation).toContain("find: 'leads'");
-    expect(navigation).toContain("engage: 'communications'");
-    expect(navigation).toContain("build: 'landing-studio'");
-    expect(navigation).toContain("deliver: 'delivery'");
-    expect(navigation).toContain("operate: 'work-queue'");
-    expect(app).toContain('primaryNavigationGroups.map');
-    expect(app).toContain('<WorkspaceHeader activeTab={activeTab} groups={navigationGroups}');
+  it('keeps Business as one primary destination with Money and Insights inside it', () => {
+    expect(navigation).toContain("id: 'revenue-intelligence', label: 'Revenue intelligence'");
+    expect(navigation).toContain("id: 'financials', label: 'Money'");
+    expect(navigation).toContain("id: 'forecasts', label: 'Insights'");
+    expect(navigation).toContain("if (group.id === 'business')");
+    expect(navigation).not.toContain("id: 'notifications', label: 'Notifications'");
   });
 
-  it('keeps existing operational destinations reachable', () => {
-    for (const tab of ['overview', 'leads', 'board', 'map', 'communications', 'campaigns', 'landing-studio', 'form-builder', 'email-designer', 'delivery', 'work-queue', 'connectors', 'health', 'credentials']) {
+  it('keeps notifications accessible from the global bell and Home workspace', () => {
+    expect(navigation).toContain("id: 'notifications', label: 'Notifications'");
+    expect(topbar).toContain("setActiveTab('notifications')");
+    expect(topbar).toContain('Notifications');
+    expect(app).toContain("activeTab === 'notifications'");
+  });
+
+  it('retains all existing operational destinations and their panel routes', () => {
+    for (const tab of ['overview', 'leads', 'board', 'map', 'communications', 'campaigns', 'landing-studio', 'form-builder', 'email-designer', 'delivery', 'work-queue', 'connectors', 'health', 'credentials', 'financials', 'forecasts', 'revenue-intelligence']) {
       expect(navigation).toContain(`id: '${tab}'`);
       expect(app).toContain(`activeTab === '${tab}'`);
     }
   });
 
-  it('exposes five primary mobile destinations and the workspace drawer', () => {
+  it('keeps five primary mobile destinations and the More drawer', () => {
     for (const label of ['Home', 'Find', 'Engage', 'Build', 'Deliver']) expect(chrome).toContain(`label: '${label}'`);
     expect(chrome).toContain('aria-label="More workspaces and tools"');
     expect(chrome).toContain('<span>More</span>');
     expect(app).toContain('<MobileBottomNavigation');
-    expect(styles).toContain('grid-template-columns:repeat(6,minmax(0,1fr))');
-    expect(styles).toContain('.hal-workspace-shortcuts{display:flex');
+    expect(styles).toContain('.hal-mobile-bottom-nav');
+  });
+
+  it('uses unboxed sidebar glyphs and keeps navigation accessible', () => {
+    expect(app).toContain('aria-current={active ?');
+    expect(app).toContain('aria-label="Main navigation"');
+    expect(styles).toContain('Premium navigation: icon glyphs sit directly on the rail');
+    expect(styles).toContain('border: 0 !important');
   });
 
   it('syncs active workspace with URL and browser history', () => {
@@ -46,12 +60,5 @@ describe('HAL six-workspace navigation contract', () => {
     expect(app).toContain('popstate');
     expect(navigation).toContain("searchParams.set('tab', tab)");
     expect(navigation).toContain("searchParams.set('workspace', getWorkspaceForTab(tab).id)");
-  });
-
-  it('keeps navigation accessible', () => {
-    expect(app).toContain('<WorkspaceHeader');
-    expect(app).toContain('aria-current={active ?');
-    expect(app).toContain('aria-modal="true"');
-    expect(app).toContain('aria-label="Main navigation"');
   });
 });
