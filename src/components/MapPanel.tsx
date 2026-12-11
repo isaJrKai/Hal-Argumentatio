@@ -865,6 +865,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                       </p>
                     )}
                     {technical?.issues?.length > 0 && <p className="text-[10px] text-amber-400 mt-1">{technical.issues.slice(0, 3).join(' · ')}</p>}
+                    {technical && <p className="text-[9px] text-text-dim mt-1">{technical.pagesCrawled} pages inspected · homepage plus bounded sitemap sample</p>}
                     {audit && (
                       <div className="text-[9px] text-text-dim mt-1 space-y-0.5">
                         <p>PageSpeed: {audit.pageSpeedStatus || 'unavailable'} · mobile performance {mobilePageSpeed?.performanceScore == null ? '—' : `${mobilePageSpeed.performanceScore}/100`} · accessibility {mobilePageSpeed?.accessibilityScore == null ? '—' : `${mobilePageSpeed.accessibilityScore}/100`} · desktop {desktopPageSpeed?.performanceScore == null ? '—' : `${desktopPageSpeed.performanceScore}/100`}</p>
