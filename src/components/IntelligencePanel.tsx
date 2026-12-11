@@ -543,7 +543,7 @@ export default function IntelligencePanel({
                   </button>
 
                   <span className="text-[9px] font-mono text-text-tertiary hidden xl:inline">
-                    PROVIDER: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : 'NVIDIA NEMOTRON'}
+                    SELECTED ROUTE: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : 'NVIDIA NEMOTRON'}
                   </span>
                 </div>
               </div>
