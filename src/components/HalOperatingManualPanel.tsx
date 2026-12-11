@@ -197,11 +197,12 @@ export default function HalOperatingManualPanel({ initialDocId }: HalOperatingMa
 | Secondary text | 14px minimum |
 | Labels and metadata | 12px |
 | Workspace heading | 22px desktop / 20px phone |
-| Inputs and selects | 14px desktop / 16px phone |
+| Inputs and selects | 16px on all viewports |
 | Inline / action / navigation icons | 14px / 16px / 18px |
 | Featured icons | 20px maximum |
 | Primary and mobile touch targets | 44px minimum |
 | Desktop secondary navigation | 40–42px |
+| Mobile navigation target | 48px minimum |
 | Responsive QA widths | 320, 390, 768, 1024, 1280 and 1440px |
 
 Do not shrink typography to fit. Reflow content, wrap labels, group controls and allow safe table scrolling. Keep icon glyph size separate from the clickable hit area.
@@ -214,7 +215,7 @@ ${documents.map(d => `## Section ${d.number}: ${d.title}
 **Phase:** ${d.phase.toUpperCase()} | **Documentation status:** ${d.status.toUpperCase()}
 
 ${d.description}
-`).join('\\n---\\n\\n')}
+`).join('\n---\n\n')}
 `;
     const blob = new Blob([markdownContent], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -287,8 +288,8 @@ ${d.description}
         </section>
         <section class="manual-section">
           <h2>Visual and responsive standard</h2>
-          <p>Body: 15px desktop / 16px phone. Secondary text: 14px minimum. Labels and metadata: 12px. Workspace heading: 22px desktop / 20px phone. Inputs: 14px desktop / 16px phone.</p>
-          <p>Icons: 14px inline, 16px action, 18px navigation and 20px maximum for featured use. Primary and mobile touch targets: at least 44px. Desktop secondary navigation: 40–42px.</p>
+          <p>Body: 15px desktop / 16px phone. Secondary text: 14px minimum. Labels and metadata: 12px. Workspace heading: 22px desktop / 20px phone. Inputs: 16px on all viewports.</p>
+          <p>Icons: 14px inline, 16px action, 18px navigation and 20px maximum for featured use. Primary touch targets: at least 44px. Mobile navigation targets: at least 48px. Desktop secondary navigation: 40–42px.</p>
           <p>Verify at 320px, 390px, 768px, 1024px, 1280px and 1440px. Reflow instead of shrinking text. Keep icon glyph size separate from the clickable hit area.</p>
           <p><strong>Documentation status:</strong> Canonical means approved reference content; it does not prove implementation or production verification.</p>
         </section>
@@ -735,7 +736,7 @@ ${d.description}
                         <tr><td className="p-3">Secondary copy</td><td className="p-3">14px minimum</td><td className="p-3">14px minimum</td></tr>
                         <tr><td className="p-3">Labels and metadata</td><td className="p-3">12px</td><td className="p-3">12px</td></tr>
                         <tr><td className="p-3">Workspace heading</td><td className="p-3">22px</td><td className="p-3">20px</td></tr>
-                        <tr><td className="p-3">Inputs and selects</td><td className="p-3">14px</td><td className="p-3">16px</td></tr>
+                        <tr><td className="p-3">Inputs and selects</td><td className="p-3">16px</td><td className="p-3">16px</td></tr>
                       </tbody>
                     </table>
                   </div>
@@ -756,7 +757,7 @@ ${d.description}
                     <div className="rounded-sm border border-border-dim bg-bg-base p-3 space-y-2">
                       <div className="flex items-center justify-between text-sm"><span>Primary touch target</span><span className="font-mono text-text-secondary">44px minimum</span></div>
                       <div className="flex items-center justify-between text-sm"><span>Desktop secondary navigation</span><span className="font-mono text-text-secondary">40–42px</span></div>
-                      <div className="flex items-center justify-between text-sm"><span>Mobile navigation target</span><span className="font-mono text-text-secondary">44px minimum</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Mobile navigation target</span><span className="font-mono text-text-secondary">48px minimum</span></div>
                       <div className="flex items-center justify-between text-sm"><span>Mobile nav label</span><span className="font-mono text-text-secondary">12px</span></div>
                     </div>
                   </div>
