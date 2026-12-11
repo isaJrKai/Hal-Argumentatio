@@ -21,12 +21,15 @@ Measured signals:
 - Image alt-text coverage
 - Internal and external link counts
 - Origin-root `robots.txt` and `sitemap.xml` availability
+- Mobile and desktop Lighthouse category scores through Google PageSpeed Insights (performance, SEO, accessibility and best practices)
+- Lighthouse lab metrics where returned (LCP, CLS, INP, FCP, total blocking time and Speed Index)
+- Lighthouse improvement opportunities
 
-The report is a technical homepage checklist, not a search ranking prediction or a Google ranking score. It does not measure PageSpeed, Lighthouse, Core Web Vitals, full-site crawl depth, accessibility conformance, traffic, conversion, lost leads, or revenue. Those fields remain null/not configured unless a future measured provider is added.
+The report is a technical homepage inspection, not a search ranking prediction or a Google ranking score. PageSpeed/Lighthouse scores and lab metrics are requested for mobile and desktop; the report explicitly marks partial or unavailable results when Google does not return them. Lighthouse lab metrics are not the same as real-user field measurements. The audit does not crawl the full site or measure search rankings, traffic, conversion, lost leads, or revenue.
 
 ## Safety and evidence
 
-The homepage inspector:
+The homepage inspector and PageSpeed integration:
 - Requires a public HTTP/HTTPS domain; IP literals and embedded credentials are rejected.
 - Resolves DNS and rejects any private/reserved result.
 - Pins the outbound request to a validated public IP while preserving the hostname for HTTP/TLS.
