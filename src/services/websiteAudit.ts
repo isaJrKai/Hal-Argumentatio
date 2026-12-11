@@ -256,14 +256,43 @@ export function extractSitemapUrls(xml: string, originUrl: string, limit = 5): s
   return urls;
 }
 
-async function crawlSitemapPages(sitemapUrl: URL, originUrl: URL, homepageUrl: string) {
+export function parseRobotsDisallowRules(body: string): string[] {
+  const rules: string[] = [];
+  for (const block of body.split(/\\r?\\n\\s*\\r?\\n/)) {
+    const lines = block.split(/\\r?\\n/).map(line => line.trim());
+    const agents = lines.filter(line => /^user-agent:/i.test(line)).map(line => line.split(':').slice(1).join(':').trim().toLowerCase());
+    if (!agents.includes('*') && !agents.includes('hal-website-audit')) continue;
+    for (const line of lines) {
+      if (!/^disallow:/i.test(line)) continue;
+      const path = line.split(':').slice(1).join(':').trim();
+      if (path) rules.push(path);
+    }
+  }
+  return [...new Set(rules)];
+}
+
+function isAllowedByRobots(path: string, rules: string[]): boolean {
+  return !rules.some(rule => {
+    const escaped = rule.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\$$/, '$');
+    try { return new RegExp('^' + escaped).test(path); } catch { return path.startsWith(rule); }
+  });
+}
+
+async function readTextFile(url: URL): Promise<{ status: 'present' | 'missing' | 'unavailable'; body: string }> {
   try {
-    const sitemapResponse = await safeGet(sitemapUrl.toString());
-    if (sitemapResponse.statusCode < 200 || sitemapResponse.statusCode >= 300 || /<sitemapindex\\b/i.test(sitemapResponse.body)) return [];
-    const contentType = String(sitemapResponse.headers['content-type'] || '').toLowerCase();
-    if (!contentType.includes('xml') && !sitemapResponse.body.includes('<urlset')) return [];
-    const urls = extractSitemapUrls(sitemapResponse.body, originUrl.toString(), 5)
-      .filter(url => new URL(url).toString() !== homepageUrl);
+    const result = await safeGet(url.toString());
+    if (result.statusCode >= 200 && result.statusCode < 300) return { status: 'present', body: result.body };
+    if (result.statusCode === 404 || result.statusCode === 410) return { status: 'missing', body: '' };
+    return { status: 'unavailable', body: '' };
+  } catch { return { status: 'unavailable', body: '' }; }
+}
+
+async function crawlSitemapPages(sitemapXml: string, originUrl: URL, homepageUrl: string, disallowRules: string[]) {
+  try {
+    if (/<sitemapindex\\b/i.test(sitemapXml) || !/<urlset\\b/i.test(sitemapXml)) return [];
+    const urls = extractSitemapUrls(sitemapXml, originUrl.toString(), 5)
+      .filter(url => new URL(url).toString() !== homepageUrl)
+      .filter(url => isAllowedByRobots(new URL(url).pathname, disallowRules));
     const results = await Promise.allSettled(urls.map(async url => {
       const response = await safeGet(url);
       const final = new URL(response.url);
@@ -283,15 +312,6 @@ async function crawlSitemapPages(sitemapUrl: URL, originUrl: URL, homepageUrl: s
   }
 }
 
-async function checkTextFile(url: URL): Promise<'present' | 'missing' | 'unavailable'> {
-  try {
-    const result = await safeGet(url.toString());
-    if (result.statusCode >= 200 && result.statusCode < 300) return 'present';
-    if (result.statusCode === 404 || result.statusCode === 410) return 'missing';
-    return 'unavailable';
-  } catch { return 'unavailable'; }
-}
-
 export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAudit> {
   const candidate = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : 'https://' + rawUrl.trim();
   let initial: URL;
@@ -306,12 +326,15 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
   }
   const metrics = analyzeWebsiteHtml(page.body, page.url);
   const finalUrl = new URL(page.url);
-  const [robotsTxt, sitemap] = await Promise.all([
-    checkTextFile(new URL('/robots.txt', finalUrl)),
-    checkTextFile(new URL('/sitemap.xml', finalUrl))
+  const [robotsResult, sitemapResult] = await Promise.all([
+    readTextFile(new URL('/robots.txt', finalUrl)),
+    readTextFile(new URL('/sitemap.xml', finalUrl))
   ]);
-  const sitemapPages = sitemap === 'present'
-    ? await crawlSitemapPages(new URL('/sitemap.xml', finalUrl), finalUrl, page.url)
+  const robotsTxt = robotsResult.status;
+  const sitemap = sitemapResult.status;
+  const robotsDisallowRules = parseRobotsDisallowRules(robotsResult.body);
+  const sitemapPages = sitemap === 'present' && robotsTxt !== 'unavailable'
+    ? await crawlSitemapPages(sitemapResult.body, finalUrl, page.url, robotsDisallowRules)
     : [];
   const pageAudits = [
     { url: page.url, statusCode: page.statusCode, technicalSeoScore: metrics.technicalSeoScore, issues: [...metrics.issues] },
@@ -328,6 +351,7 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
   const pageSpeed = await runPageSpeed(finalUrl.toString());
   if (robotsTxt === 'missing') issues.push('robots.txt was not found');
   if (sitemap === 'missing') issues.push('sitemap.xml was not found');
+  if (robotsTxt === 'unavailable') issues.push('robots.txt could not be inspected; additional sitemap crawling was skipped');
   return {
     url: initial.toString(), finalUrl: page.url, statusCode: page.statusCode,
     ...metrics, technicalSeoScore: Math.max(0, Math.round(averageTechnicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))), issues, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed, pagesCrawled: pageAudits.length, pageAudits,
