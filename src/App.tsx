@@ -268,6 +268,19 @@ export default function App() {
 
   // Active Panel Tab
   const [activeTab, setActiveTab] = useState('overview');
+  const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string } | null>(null);
+
+  // Contextual tools open the same HAL conversation with the current work attached.
+  useEffect(() => {
+    const handleContextualAssistant = (event: Event) => {
+      const detail = (event as CustomEvent<{ prompt?: string }>).detail;
+      if (!detail || typeof detail.prompt !== 'string' || !detail.prompt.trim()) return;
+      setAssistantRequest({ id: crypto.randomUUID(), prompt: detail.prompt.slice(0, 12000) });
+      setActiveTab('chat');
+    };
+    window.addEventListener('hal:open-assistant', handleContextualAssistant);
+    return () => window.removeEventListener('hal:open-assistant', handleContextualAssistant);
+  }, []);
   const [isGuidedTourOpen, setIsGuidedTourOpen] = useState(false);
   const [showGuidedTourWelcome, setShowGuidedTourWelcome] = useState(false);
 
@@ -1508,7 +1521,7 @@ export default function App() {
                   )}
 
                   {activeTab === 'chat' && (
-                    <ChatBotPanel token={token} />
+                    <ChatBotPanel token={token} assistantRequest={assistantRequest} onAssistantRequestConsumed={() => setAssistantRequest(null)} />
                   )}
 
                   {activeTab === 'credentials' && (
