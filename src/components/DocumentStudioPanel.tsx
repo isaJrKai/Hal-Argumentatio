@@ -2,7 +2,7 @@ import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
-import { openHalAssistantWithContext } from '../lib/halAssistantContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import { 
   RibbonTab, 
   DocumentPageSettings, 
@@ -456,10 +456,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
           <button
             type="button"
             onClick={() => {
-              const plainText = content
-                .replace(/<[^>]*>/g, ' ')
-                .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email redacted]')
-                .replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone redacted]')
+              const plainText = redactAssistantContactDetails(content.replace(/<[^>]*>/g, ' '))
                 .replace(/\s+/g, ' ')
                 .trim()
                 .slice(0, 6000);
