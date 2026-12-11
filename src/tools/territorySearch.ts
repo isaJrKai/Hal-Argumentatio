@@ -128,7 +128,7 @@ export const territorySearchTool: ToolDefinition<z.infer<typeof inputSchema>, Te
         status: 'unavailable',
         provider: 'Google Places',
         reason,
-        retryable: !/not configured/i.test(reason),
+        retryable: !/not connected for this workspace/i.test(reason),
       };
     }
     const evidence: EvidenceRecord[] = discovered.evidence;
