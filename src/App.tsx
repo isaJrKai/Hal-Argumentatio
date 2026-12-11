@@ -77,6 +77,7 @@ const PublicAuditPage = lazy(() => import('./components/PublicAuditPage'));
 const DeliveryHub = lazy(() => import('./components/DeliveryHub'));
 const PublicPortalPage = lazy(() => import('./components/PublicPortalPage'));
 const FinancialsPanel = lazy(() => import('./components/FinancialsPanel'));
+const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'));
 const RevenueIntelligenceView = lazy(() => import('./components/RevenueIntelligenceView'));
 const HalLoopOperationsView = lazy(() => import('./components/HalLoopOperationsView'));
 const HermesLabPanel = lazy(() => import('./components/HermesLabPanel'));
@@ -272,16 +273,27 @@ export default function App() {
   // Active Panel Tab
   const [activeTab, setActiveTab] = useState(getInitialWorkspaceTab);
   const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string } | null>(null);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
   useEffect(() => {
     const handleContextualAssistant = (event: Event) => {
       const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
       if (typeof prompt !== 'string' || !prompt.trim()) return;
       setAssistantRequest({ id: crypto.randomUUID(), prompt: prompt.slice(0, 12000) });
-      setActiveTab('chat');
+      setIsAssistantOpen(true);
     };
     window.addEventListener('hal:open-assistant', handleContextualAssistant);
     return () => window.removeEventListener('hal:open-assistant', handleContextualAssistant);
+  }, []);
+
+  useEffect(() => {
+    const handleAssistantShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'j') return;
+      event.preventDefault();
+      setIsAssistantOpen(true);
+    };
+    window.addEventListener('keydown', handleAssistantShortcut);
+    return () => window.removeEventListener('keydown', handleAssistantShortcut);
   }, []);
   const navigationHistoryModeRef = useRef<'replace' | 'push' | 'pop'>('replace');
   const activeTabRef = useRef(activeTab);
@@ -338,7 +350,6 @@ export default function App() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // UI States
-  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
   const [toastAlert, setToastAlert] = useState<{ id: string; title: string; message: string; type: string } | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
@@ -952,8 +963,6 @@ export default function App() {
       setNotifications(previous => previous.map(item => ({ ...item, read: true })));
     } catch (error) {
       console.warn('Mark-all-read request failed:', error);
-    } finally {
-      setShowNotificationDropdown(false);
     }
   };
 
@@ -1047,28 +1056,39 @@ export default function App() {
         </div>
       )}
 
-      {/* GLOBAL SSE TOAST ALERT SLIDE-IN */}
+      {/* Durable notifications are stored in the Business workspace; this is only the arrival preview. */}
       <AnimatePresence>
         {toastAlert && (
-          <motion.div
-            initial={{ opacity: 0, x: 100 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 100 }}
-            className="fixed top-12 right-6 z-50 max-w-sm border border-border-default shadow-lg rounded-lg p-4 flex gap-3 bg-bg-raised text-text-primary"
+          <motion.aside
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            className="fixed top-3 right-3 sm:top-5 sm:right-5 z-[75] w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-border-default border-l-[3px] border-l-accent bg-bg-raised/95 p-4 text-text-primary shadow-2xl backdrop-blur-xl"
           >
-            <div className="w-6 h-6 rounded bg-accent-dim border border-accent/20 flex items-center justify-center text-accent shrink-0">
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-            </div>
-            <div className="flex-1 space-y-1">
-              <div className="flex justify-between items-start">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-text-primary">{toastAlert.title}</span>
-                <button onClick={() => setToastAlert(null)} className="text-text-secondary hover:text-text-primary transition-colors">
-                  <X className="w-3 h-3" />
+            <div className="flex items-start gap-3">
+              <div className="h-9 w-9 shrink-0 rounded-lg bg-accent-dim flex items-center justify-center text-accent">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-sm font-semibold">{toastAlert.title || 'Business notification'}</h2>
+                  <button type="button" onClick={() => setToastAlert(null)} aria-label="Dismiss notification preview" className="h-7 w-7 rounded-lg flex items-center justify-center text-text-tertiary hover:bg-bg-subtle hover:text-text-primary">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-text-secondary">{toastAlert.message}</p>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('notifications'); setToastAlert(null); }}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
+                >
+                  View in Notifications <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className={`text-[11px] leading-relaxed font-sans ${isDark ? 'text-text-secondary' : 'text-[#5a5a5a]'}`}>{toastAlert.message}</p>
             </div>
-          </motion.div>
+          </motion.aside>
         )}
       </AnimatePresence>
 
@@ -1189,12 +1209,7 @@ export default function App() {
         contractorName={contractor?.name}
         companyLogo={companyLogo}
         unreadNotificationsCount={unreadNotificationsCount}
-        notifications={notifications}
-        markAllNotificationsRead={markAllNotificationsRead}
-        onMarkNotificationRead={markNotificationRead}
-        showNotifications={showNotificationDropdown}
-        onToggleNotifications={() => setShowNotificationDropdown(prev => !prev)}
-        onCloseNotifications={() => setShowNotificationDropdown(false)}
+        onOpenAssistant={() => setIsAssistantOpen(true)}
         onToggleTheme={toggleTheme}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         isMobileMenuOpen={isMobileMenuOpen}
@@ -1228,9 +1243,9 @@ export default function App() {
                           active ? 'text-text-primary bg-bg-subtle border-border-dim/80 font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50'
                         }`}
                       >
-                        <item.icon aria-hidden="true" className={`hal-nav-item-icon w-4 h-4 shrink-0 transition-colors mr-2.5 ${
-                          active ? 'text-accent' : 'text-text-secondary'
-                        }`} />
+                        <span className={`mr-2.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary group-hover:text-text-primary'}`}>
+                          <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
+                        </span>
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
                       </button>
                     );
@@ -1374,8 +1389,15 @@ export default function App() {
                   )}
 
                   {activeTab === 'financials' && (
-                    <FinancialsPanel 
-                      token={token}
+                    <FinancialsPanel token={token} />
+                  )}
+
+                  {activeTab === 'notifications' && (
+                    <NotificationsPanel
+                      notifications={notifications}
+                      onMarkRead={markNotificationRead}
+                      onMarkAllRead={markAllNotificationsRead}
+                      onNavigate={setActiveTab}
                     />
                   )}
 
@@ -1416,10 +1438,6 @@ export default function App() {
 
                   {activeTab === 'hermes-lab' && (
                     <HermesLabPanel token={token} />
-                  )}
-
-                  {activeTab === 'chat' && (
-                    <ChatBotPanel token={token} assistantRequest={assistantRequest} onAssistantRequestConsumed={() => setAssistantRequest(null)} />
                   )}
 
                   {activeTab === 'credentials' && (
@@ -1536,6 +1554,57 @@ export default function App() {
           {leads.length} prospects
         </button>
       </footer>
+
+      <AnimatePresence>
+        {isAssistantOpen && (
+          <>
+            <motion.button
+              type="button"
+              aria-label="Close HAL assistant"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsAssistantOpen(false)}
+              className="fixed inset-0 z-[68] bg-black/35 sm:bg-black/10"
+            />
+            <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="HAL assistant"
+              initial={{ opacity: 0, x: 28, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, scale: 0.985 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+              className="fixed inset-0 sm:inset-y-4 sm:top-[4.5rem] sm:bottom-4 sm:right-4 sm:left-auto sm:w-[min(58rem,calc(100vw-2rem))] z-[69] flex flex-col overflow-hidden sm:rounded-2xl border border-border-default bg-bg-base text-text-primary shadow-2xl"
+            >
+              <header className="h-12 shrink-0 flex items-center justify-between gap-3 px-4 border-b border-border-dim bg-bg-raised">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img src="/hal-mark.svg" alt="" className="h-7 w-7 rounded-lg" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">HAL</div>
+                    <div className="text-[10px] text-text-tertiary truncate">Your business assistant</div>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setIsAssistantOpen(false)} aria-label="Close HAL assistant" className="h-8 w-8 rounded-lg border border-border-dim flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+              <div className="flex-1 min-h-0">
+                <ErrorBoundary>
+                  <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-text-tertiary">Opening HAL…</div>}>
+                    <ChatBotPanel
+                      token={token}
+                      mode="overlay"
+                      assistantRequest={assistantRequest}
+                      onAssistantRequestConsumed={() => setAssistantRequest(null)}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
 
       <MobileBottomNavigation activeTab={activeTab} onNavigate={setActiveTab} onOpenMore={() => setIsMobileMenuOpen(true)} />
 
