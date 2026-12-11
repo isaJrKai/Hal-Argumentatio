@@ -94,6 +94,8 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         <div
           data-tour="global-search"
           role="button"
+          aria-label="Search prospects, deals or tools"
+          title="Search prospects, deals or tools"
           tabIndex={0}
           
           onKeyDown={(event) => {
@@ -103,11 +105,11 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             }
           }}
           onClick={onOpenCommandPalette}
-          className="flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9"
+          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9"
         >
           <div className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
-            <span className="hidden sm:inline text-xs font-sans truncate">Search prospects, deals or tools</span><span className="sm:hidden text-xs font-sans truncate">Search</span>
+            <span className="hidden sm:inline text-xs font-sans truncate">Search prospects, deals or tools</span><span className="hal-global-search-label sm:hidden text-xs font-sans truncate">Search</span>
           </div>
           <kbd className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
             ⌘K
