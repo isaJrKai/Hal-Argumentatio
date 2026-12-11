@@ -856,7 +856,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                     <p className="text-[10px] text-text-secondary">{candidate.city} · {candidate.serviceType} · {candidate.websiteUrl || 'No website found'}</p>
                     {audit && (
                       <p className="mt-1 text-[10px] text-text-secondary">
-                        {audit.dnsResolved ? 'DNS verified' : 'DNS not verified'} · {audit.sslStatus} TLS · Technical SEO {audit.seoHealthScore == null ? 'not measured' : `${audit.seoHealthScore}/100`}
+                        {audit.dnsResolved ? 'DNS verified' : 'DNS not verified'} · {audit.sslStatus} TLS · {audit.seoScoreSource === 'lighthouse_mobile' ? 'Lighthouse SEO' : 'Homepage checklist'} {audit.seoHealthScore == null ? 'not measured' : `${audit.seoHealthScore}/100`}
                       </p>
                     )}
                     {technical?.issues?.length > 0 && <p className="text-[10px] text-amber-400 mt-1">{technical.issues.slice(0, 3).join(' · ')}</p>}
