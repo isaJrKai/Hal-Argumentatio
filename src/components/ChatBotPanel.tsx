@@ -10,7 +10,7 @@ interface ChatMessage {
 }
 interface ChatProject { id: string; name: string; description?: string | null; archivedAt?: string | null; }
 interface ChatConversation { id: string; projectId?: string | null; title: string; archivedAt?: string | null; updatedAt: string; }
-interface Props { token: string | null; assistantRequest?: { id: string; prompt: string } | null; onAssistantRequestConsumed?: () => void; mode?: 'page' | 'overlay'; }
+interface Props { token: string | null; assistantRequest?: { id: string; prompt: string; title?: string; contextual?: boolean } | null; onAssistantRequestConsumed?: () => void; mode?: 'page' | 'overlay'; }
 
 const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\x60[^\x60]+\x60)/g).map((part, index) => {
   if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -162,15 +162,19 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
     } catch (error: any) { showToast({ title: 'Delete failed', message: error.message, type: 'error' }); }
   };
 
-  const sendMessage = async (value?: string) => {
+  const sendMessage = async (value?: string, options: { newConversation?: boolean; title?: string } = {}) => {
     const message = (value || inputText).trim();
     if (!message || loading) return;
-    let conversationId = activeConversationId;
-    if (!conversationId) {
+    let conversationId = options.newConversation ? null : activeConversationId;
+    if (options.newConversation || !conversationId) {
       try {
-        const created = await api('/api/intelligence/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: activeProjectId, title: 'New chat' }) });
+        const title = (options.title || 'New chat').trim().slice(0, 80) || 'New chat';
+        const created = await api('/api/intelligence/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: options.newConversation ? null : activeProjectId, title }) });
         conversationId = created.id;
+        setActiveProjectId(null);
         setActiveConversationId(conversationId);
+        activeConversationIdRef.current = conversationId;
+        setMessages([]);
         await refreshWorkspace();
       } catch (error: any) { showToast({ title: 'Could not start chat', message: error.message, type: 'error' }); return; }
     }
@@ -203,7 +207,10 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
     if (!assistantRequest?.id || !assistantRequest.prompt.trim() || !authToken || !workspaceReady || loading) return;
     if (consumedAssistantRequestRef.current === assistantRequest.id) return;
     consumedAssistantRequestRef.current = assistantRequest.id;
-    void sendMessageRef.current(assistantRequest.prompt);
+    void sendMessageRef.current(assistantRequest.prompt, {
+      newConversation: assistantRequest.contextual !== false,
+      title: assistantRequest.title || 'Workspace review',
+    });
     assistantConsumedCallbackRef.current?.();
   }, [assistantRequest?.id, assistantRequest?.prompt, authToken, workspaceReady, loading]);
 
