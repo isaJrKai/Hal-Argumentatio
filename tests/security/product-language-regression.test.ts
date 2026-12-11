@@ -72,6 +72,17 @@ describe('HAL product language and truthful controls', () => {
     expect(guide).toContain('This is a sample dialog only. No outreach was scheduled.');
   });
 
+  it('documents the current operating and visual standards without implying feature completion', () => {
+    expect(guide).toContain('Typography scale');
+    expect(guide).toContain('Inline icons');
+    expect(guide).toContain('14px');
+    expect(guide).toContain('one primary assistant conversation');
+    expect(guide).toContain('CANONICAL REFERENCE');
+    expect(guide).not.toContain('Master Spec Completion');
+    expect(guide).not.toContain('INTERACTIVE ALIGNMENT ENGINE');
+    expect(guide).not.toContain('PREVIEW COMPLETE — NOT A SECURITY AUDIT');
+  });
+
   it('removes inflated assistant and dashboard labels', () => {
     expect(assistant).toContain('Business assistant & tools');
     expect(assistant).not.toContain('Hermes Cognitive Lab');
