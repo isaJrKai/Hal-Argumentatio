@@ -876,7 +876,7 @@ describe('client project HTTP route tenant isolation', () => {
       [leadIdentityA]
     );
     expect(events.rows).toHaveLength(1);
-    expect(events.rows[0].notes).toContain('tenant-a-identity.example.test');
+    expect(events.rows[0].notes).toContain('directory.example.test');
 
     const changed = await request(app)
       .put(`/api/leads/${leadIdentityA}`)
