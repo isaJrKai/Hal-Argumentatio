@@ -235,6 +235,12 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const [identityReviewNotes, setIdentityReviewNotes] = useState('');
   const [confirmingIdentityId, setConfirmingIdentityId] = useState<string | null>(null);
 
+  useEffect(() => {
+    setIdentitySourceUrl('');
+    setIdentityReviewNotes('');
+    setGroundingFeedback(null);
+  }, [selectedLead?.id]);
+
   const handleProbeGrounding = async (leadId: string) => {
     setProbingGroundingId(leadId);
     setGroundingFeedback(null);
@@ -871,18 +877,20 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
 
 
-  const selectedIdentityConfirmed = Boolean(
-    selectedLead?.businessIdentityConfirmed === true ||
-    selectedLead?.groundingEvidence?.businessIdentityConfirmed === true
-  );
+  const selectedIdentityConfirmed = selectedLead?.businessIdentityConfirmed === true;
   const selectedNetworkEvidence = selectedLead?.groundingEvidence?.network || selectedLead?.groundingEvidence;
+  const networkVerifiedAt = Date.parse(String(selectedNetworkEvidence?.verifiedAt || ''));
+  const networkEvidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+    Date.now() - networkVerifiedAt >= -5 * 60_000 &&
+    Date.now() - networkVerifiedAt <= 30 * 24 * 60 * 60_000;
   const canConfirmSelectedIdentity = Boolean(
     selectedLead &&
     !selectedLead.isSynthetic &&
     selectedLead.dnsVerified === true &&
     selectedNetworkEvidence?.dnsResolved === true &&
     selectedNetworkEvidence?.httpReachable === true &&
-    selectedNetworkEvidence?.phoneValid === true
+    selectedNetworkEvidence?.phoneValid === true &&
+    networkEvidenceCurrent
   );
 
   return (
@@ -1802,6 +1810,11 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                     {selectedLead.groundingEvidence?.identityConfirmation?.confirmedAt && (
                       <p className="text-text-tertiary">
                         Confirmed {new Date(selectedLead.groundingEvidence.identityConfirmation.confirmedAt).toLocaleString()}
+                      </p>
+                    )}
+                    {selectedLead.groundingEvidence?.identityConfirmation?.notes && (
+                      <p className="text-text-secondary leading-relaxed">
+                        {selectedLead.groundingEvidence.identityConfirmation.notes}
                       </p>
                     )}
                     <p className="text-text-tertiary">
