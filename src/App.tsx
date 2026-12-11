@@ -1247,6 +1247,11 @@ export default function App() {
                           <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
                         </span>
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
+                        {item.id === 'notifications' && unreadNotificationsCount > 0 && (
+                          <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                            {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
