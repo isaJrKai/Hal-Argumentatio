@@ -60,7 +60,7 @@ export default function IntelligencePanel({
 }: IntelligencePanelProps) {
   const { toast } = useToast();
   const { activeIndustry, activeNiche, activeCity } = useBusinessContext();
-  const [subTab, setSubTab] = useState<'chat' | 'forecasts' | 'calculators' | 'audit'>('chat');
+  const [subTab, setSubTab] = useState<'chat' | 'forecasts' | 'calculators' | 'audit'>('forecasts');
   const [outcomesData, setOutcomesData] = useState<any[]>([]);
   const [outcomesSummary, setOutcomesSummary] = useState<any>(null);
   const [loadingOutcomes, setLoadingOutcomes] = useState(false);
@@ -381,17 +381,6 @@ export default function IntelligencePanel({
 
         {/* Dual navigation sub-tabs */}
         <div className="bg-bg-raised border border-border-dim p-1 rounded-sm flex shrink-0 self-start md:self-auto gap-0.5">
-          <button
-            onClick={() => setSubTab('chat')}
-            className={`px-4 py-1.5 text-[10px] font-mono uppercase tracking-wider rounded-sm transition-all flex items-center gap-1.5 ${
-              subTab === 'chat'
-                ? 'bg-accent text-black font-bold shadow'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            Ask HAL
-          </button>
           <button
             onClick={() => setSubTab('forecasts')}
             className={`px-4 py-1.5 text-[10px] font-mono uppercase tracking-wider rounded-sm transition-all flex items-center gap-1.5 ${

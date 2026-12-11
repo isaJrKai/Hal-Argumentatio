@@ -271,6 +271,18 @@ export default function App() {
 
   // Active Panel Tab
   const [activeTab, setActiveTab] = useState(getInitialWorkspaceTab);
+  const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string } | null>(null);
+
+  useEffect(() => {
+    const handleContextualAssistant = (event: Event) => {
+      const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
+      if (typeof prompt !== 'string' || !prompt.trim()) return;
+      setAssistantRequest({ id: crypto.randomUUID(), prompt: prompt.slice(0, 12000) });
+      setActiveTab('chat');
+    };
+    window.addEventListener('hal:open-assistant', handleContextualAssistant);
+    return () => window.removeEventListener('hal:open-assistant', handleContextualAssistant);
+  }, []);
   const navigationHistoryModeRef = useRef<'replace' | 'push' | 'pop'>('replace');
   const activeTabRef = useRef(activeTab);
   useEffect(() => {
@@ -1407,7 +1419,7 @@ export default function App() {
                   )}
 
                   {activeTab === 'chat' && (
-                    <ChatBotPanel token={token} />
+                    <ChatBotPanel token={token} assistantRequest={assistantRequest} onAssistantRequestConsumed={() => setAssistantRequest(null)} />
                   )}
 
                   {activeTab === 'credentials' && (

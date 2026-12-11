@@ -4,6 +4,7 @@ import { verifyLeadGrounding } from "./networkVerification.ts";
 import { calibrateForecastConfidence } from "./forecastConfidence";
 import { callAnthropicWithTools } from "../services/anthropic";
 import { callNousHermes } from "../services/nousHermesGateway";
+import { resolveChatProvider } from "./chatProviderSelection";
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -703,7 +704,19 @@ RESPONSE STANDARD
 - Avoid hype, generic filler, unsupported certainty, and unnecessary technical detail.
 - Never expose private chain-of-thought. Provide brief conclusions and user-facing rationale only.`;
 
-  if (preferredAI === 'anthropic' && providerApiKeys?.anthropic) {
+  const requestedProvider = preferredAI || process.env.HAL_ACTIVE_AI;
+  const hasGemini = Boolean(providerApiKeys?.gemini || process.env.GEMINI_API_KEY);
+  const hasNemotron = Boolean(process.env.NVIDIA_API_KEY);
+  const hasAnthropic = Boolean(providerApiKeys?.anthropic);
+  const selectedProvider = resolveChatProvider({
+    requestedProvider,
+    enableGrounding: !!enableGrounding,
+    geminiConfigured: hasGemini,
+    nemotronConfigured: hasNemotron,
+    anthropicConfigured: hasAnthropic
+  });
+
+  if (selectedProvider === 'anthropic') {
     try {
       const anthropicMessages = [
         ...history.map(turn => ({
@@ -713,7 +726,7 @@ RESPONSE STANDARD
         { role: 'user' as const, content: message }
       ];
       const result = await callAnthropicWithTools({
-        apiKey: providerApiKeys.anthropic,
+        apiKey: providerApiKeys!.anthropic!,
         system: systemInstruction,
         messages: anthropicMessages,
         tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
@@ -721,7 +734,7 @@ RESPONSE STANDARD
       });
       if (result.text || result.toolCalls.length) {
         return {
-          text: result.text || 'Claude processed the available HAL tool calls. Review Work Queue and Work History for their recorded results.',
+          text: result.text || 'HAL processed the available tool calls. Review Work Queue and Work History for their recorded results.',
           toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
           provider: 'anthropic',
           model: result.model
@@ -729,11 +742,16 @@ RESPONSE STANDARD
       }
       throw new Error('Anthropic returned an empty response.');
     } catch (error: any) {
-      console.error('[HAL Anthropic] Request failed; falling back to configured provider:', error?.message || error);
+      console.error('[HAL Anthropic] Request failed; falling back to another configured provider:', error?.message || error);
     }
   }
 
-  const activeAI = getActiveAI(preferredAI === 'anthropic' ? undefined : preferredAI);
+  const activeAI: 'gemini' | 'nemotron' | 'dual' | null = selectedProvider === 'anthropic'
+    ? hasGemini ? 'gemini' : hasNemotron ? 'nemotron' : null
+    : selectedProvider;
+  if (!activeAI) {
+    throw new Error('The configured Anthropic provider failed and no other AI provider is available. Check provider credentials in Settings and retry.');
+  }
 
   // When the authenticated server supplies its MCP runtime, HAL can call the
   // same tenant-scoped tools exposed to connected agents. Only the server may

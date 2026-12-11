@@ -327,6 +327,21 @@ export const EmailDesignerPanel: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('hal:open-assistant', { detail: { prompt: [
+              'Help me create or improve this email using the current editor context.',
+              `Business: ${emailData.businessName || 'not set'}`,
+              `Subject: ${subject}`,
+              `Headline: ${emailData.headline}`,
+              `Current copy: ${emailData.subtext}`,
+              `Call to action: ${emailData.ctaText}`,
+              'Keep claims factual. Do not send the email. Return suggested subject and copy I can review.'
+            ].join('\n') } }))}
+            className="px-2.5 py-1.5 rounded-lg border border-accent/30 bg-accent/10 text-accent text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Ask HAL
+          </button>
           {/* Mobile Blocks Toggle */}
           <button
             onClick={() => setShowMobilePalette(!showMobilePalette)}
