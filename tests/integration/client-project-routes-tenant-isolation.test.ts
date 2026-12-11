@@ -541,15 +541,49 @@ describe('client project HTTP route tenant isolation', () => {
     expect(project).toBeTruthy();
     expect(project.status).toBe('onboarding');
 
-    const attempts = await Promise.all([
-      request(app).put(`/api/projects/${project.id}`)
-        .set('Authorization', `Bearer ${tokenA}`)
-        .send({ monthlyRetainerUsd: 1350 }),
-      request(app).put(`/api/projects/${project.id}`)
-        .set('Authorization', `Bearer ${tokenA}`)
-        .send({ monthlyRetainerUsd: 1600 })
-    ]);
+    // Hold the target row until both HTTP handlers have read the same version
+    // and are waiting to perform their conditional UPDATE. This makes the race
+    // deterministic instead of depending on scheduler timing in CI.
+    const blocker = await pool.connect();
+    let attemptsPromise: Promise<any[]> | undefined;
+    let waitingUpdates = 0;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        'SELECT id FROM client_projects WHERE id = $1 AND contractor_id = $2 FOR UPDATE',
+        [project.id, tenantA]
+      );
 
+      attemptsPromise = Promise.all([
+        request(app).put(`/api/projects/${project.id}`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ monthlyRetainerUsd: 1350 }),
+        request(app).put(`/api/projects/${project.id}`)
+          .set('Authorization', `Bearer ${tokenA}`)
+          .send({ monthlyRetainerUsd: 1600 })
+      ]);
+
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const result = await pool.query(
+          `SELECT COUNT(*)::int AS waiting
+           FROM pg_stat_activity
+           WHERE datname = current_database()
+             AND wait_event_type = 'Lock'
+             AND query ~* 'update.*client_projects'`
+        );
+        waitingUpdates = Number(result.rows[0]?.waiting ?? 0);
+        if (waitingUpdates >= 2) break;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => {});
+      blocker.release();
+    }
+
+    const attempts = await (attemptsPromise ?? Promise.resolve([]));
+    expect(waitingUpdates, 'both requests should contend on the same project version').toBeGreaterThanOrEqual(2);
     expect(attempts.filter(response => response.status === 200)).toHaveLength(1);
     expect(attempts.filter(response => response.status === 409)).toHaveLength(1);
 
