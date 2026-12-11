@@ -3854,6 +3854,17 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
       niche: leads.niche,
     }).from(leads).where(eq(leads.contractorId, contractorId));
     const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const normalizeWebsiteUrl = (value: unknown): string | null => {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const raw = value.trim();
+        const parsed = new URL(raw.includes('://') ? raw : 'https://' + raw);
+        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password || isIP(parsed.hostname)) return null;
+        return parsed.toString();
+      } catch {
+        return null;
+      }
+    };
     const seen = new Set(existingRows.map((row) =>
       [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')
     ));
@@ -4031,7 +4042,7 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           urgencyScore: null,
           predictedLtv: null,
           notes,
-          websiteUrl: isPlaces ? (item.websiteUrl || null) : null,
+          websiteUrl: normalizeWebsiteUrl(item.websiteUrl),
           performanceScore: null,
           sslStatus: null,
           reviewCount: isPlaces ? (item.reviewCount ?? null) : null,
