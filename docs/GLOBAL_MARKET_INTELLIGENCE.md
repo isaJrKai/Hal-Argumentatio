@@ -8,7 +8,7 @@ To discover prospects, select a city and search for a trade or business type (fo
 
 ## Website inspection
 
-The map can inspect a discovered candidate's public website before CRM import. The authenticated `POST /api/audit/website` endpoint retains the existing DNS and TLS checks and adds a bounded homepage HTML inspection.
+The map can inspect a discovered candidate's public website before CRM import. The authenticated `POST /api/audit/website` endpoint retains the existing DNS and TLS checks and adds a bounded homepage HTML inspection plus up to four same-origin HTML pages from the root sitemap.
 
 Measured signals:
 - Page title and meta description
@@ -25,7 +25,7 @@ Measured signals:
 - Lighthouse lab metrics where returned (LCP, CLS, INP, FCP, total blocking time and Speed Index)
 - Lighthouse improvement opportunities
 
-The report is a technical homepage inspection, not a search ranking prediction or a Google ranking score. PageSpeed/Lighthouse scores and lab metrics are requested for mobile and desktop; the report explicitly marks partial or unavailable results when Google does not return them. Lighthouse lab metrics are not the same as real-user field measurements. The PageSpeed API can be called without a key for occasional use; set the server-side `GOOGLE_PAGESPEED_API_KEY` for frequent automated audits and higher quota reliability. The audit does not crawl the full site or measure search rankings, traffic, conversion, lost leads, or revenue.
+The report is a bounded technical site inspection, not a search ranking prediction or a Google ranking score. PageSpeed/Lighthouse is run on the homepage; sitemap pages receive the bounded HTML technical checks. PageSpeed/Lighthouse scores and lab metrics are requested for mobile and desktop; the report explicitly marks partial or unavailable results when Google does not return them. Lighthouse lab metrics are not the same as real-user field measurements. The PageSpeed API can be called without a key for occasional use; set the server-side `GOOGLE_PAGESPEED_API_KEY` for frequent automated audits and higher quota reliability. The audit does not crawl the full site or measure search rankings, traffic, conversion, lost leads, or revenue.
 
 ## Safety and evidence
 
