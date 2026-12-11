@@ -36,8 +36,9 @@ function decodeHtml(value: string): string {
   return value.replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&nbsp;/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function attr(tag: string, name: string): string | null {
-  const match = tag.match(new RegExp('\\b' + name + '\\s*=\\s*["\\']([^"\\']*)["\\']', 'i'));
-  return match?.[1]?.trim() || null;
+  const escaped = name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');
+  const match = tag.match(new RegExp(`\\\\b${escaped}\\\\s*=\\\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  return (match?.[1] ?? match?.[2])?.trim() || null;
 }
 
 export function analyzeWebsiteHtml(html: string, baseUrl: string) {
