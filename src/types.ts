@@ -279,6 +279,7 @@ export interface TechAuditReport {
   mobileSpeedScore: number | null;
   desktopSpeedScore: number | null;
   seoHealthScore: number | null;
+  seoScoreSource?: 'lighthouse_mobile' | 'homepage_checklist' | 'unavailable';
   technicalSeoStatus?: 'measured_homepage' | 'unavailable' | 'not_reachable';
   technicalSeoAudit?: WebsitePageAudit | null;
   pageSpeedAudit?: PageSpeedAuditSummary | null;
