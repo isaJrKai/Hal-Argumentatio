@@ -2742,18 +2742,30 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Lead not found' });
     }
 
+    const existingGroundingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+      ? lead.groundingEvidence as Record<string, any>
+      : {};
+    const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(lead);
     const rawPhone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || lead.phone) : lead.phone;
     const verification = await verifyLeadGrounding({
       businessName: lead.businessName,
       websiteUrl: lead.websiteUrl || undefined,
       phone: rawPhone || undefined,
-      isSynthetic: Boolean(lead.isSynthetic)
+      isSynthetic: Boolean(lead.isSynthetic),
+      businessIdentityConfirmed
     });
+    const mergedGroundingEvidence = {
+      ...existingGroundingEvidence,
+      ...verification.evidence,
+      network: verification.evidence,
+      businessIdentityConfirmed,
+      identityConfirmation: businessIdentityConfirmed ? existingGroundingEvidence.identityConfirmation : null
+    };
 
     const [updatedLead] = await pgDb.update(leads).set({
       verificationStatus: verification.status,
       dnsVerified: verification.evidence.dnsResolved,
-      groundingEvidence: verification.evidence,
+      groundingEvidence: mergedGroundingEvidence,
       updatedAt: new Date()
     }).where(and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))).returning();
 
@@ -2761,7 +2773,12 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       contractorId, eventType: 'lead.grounding_verified', entityType: 'lead', entityId: lead.id,
       actorType: 'system', actorId: 'network_verification', sourceModule: 'lead_verification',
       correlationId: lead.id, summary: `Updated grounding status for ${lead.businessName} to ${verification.status}.`,
-      payload: { verificationStatus: verification.status, dnsResolved: verification.evidence.dnsResolved, phoneValid: verification.evidence.phoneValid }
+      payload: {
+        verificationStatus: verification.status,
+        dnsResolved: verification.evidence.dnsResolved,
+        phoneValid: verification.evidence.phoneValid,
+        businessIdentityConfirmed
+      }
     });
 
     await pgDb.insert(leadEvents).values({
@@ -2777,10 +2794,148 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       leadId: updatedLead.id,
       verificationStatus: verification.status,
       dnsVerified: verification.evidence.dnsResolved,
-      evidence: verification.evidence
+      evidence: mergedGroundingEvidence,
+      businessIdentityConfirmed
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const leadId = req.params.id;
+  const { confirmed, sourceUrl, notes } = req.body || {};
+
+  if (confirmed !== true || typeof sourceUrl !== 'string' || sourceUrl.trim().length > 2048 ||
+      typeof notes !== 'string' || notes.trim().length < 10 || notes.trim().length > 1000) {
+    return res.status(400).json({
+      success: false,
+      error: 'Explicit confirmation, a public source URL, and 10–1000 characters describing the identity check are required.'
+    });
+  }
+
+  let parsedSource: URL;
+  try {
+    parsedSource = new URL(sourceUrl.trim());
+  } catch {
+    return res.status(400).json({ success: false, error: 'Enter a valid absolute public HTTP(S) source URL.' });
+  }
+  const sourceHost = parsedSource.hostname.toLowerCase();
+  const ipv4Literal = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(sourceHost);
+  if (!['http:', 'https:'].includes(parsedSource.protocol) || parsedSource.username || parsedSource.password ||
+      parsedSource.port || !sourceHost || sourceHost === 'localhost' || sourceHost.endsWith('.localhost') ||
+      sourceHost.endsWith('.local') || ipv4Literal || sourceHost.startsWith('[')) {
+    return res.status(400).json({
+      success: false,
+      error: 'The identity source must be a public HTTP(S) URL on a standard port.'
+    });
+  }
+
+  try {
+    const [lead] = await pgDb.select().from(leads).where(and(
+      eq(leads.id, leadId),
+      eq(leads.contractorId, contractorId)
+    )).limit(1);
+    if (!lead) return res.status(404).json({ success: false, error: 'Lead not found.' });
+    if (lead.isSynthetic) {
+      return res.status(409).json({ success: false, code: 'SYNTHETIC_LEAD', error: 'Synthetic leads cannot be identity-confirmed.' });
+    }
+
+    const existingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+      ? lead.groundingEvidence as Record<string, any>
+      : {};
+    const networkEvidence = existingEvidence.network && typeof existingEvidence.network === 'object'
+      ? existingEvidence.network as Record<string, any>
+      : existingEvidence;
+    const networkVerifiedAt = Date.parse(String(networkEvidence.verifiedAt || ''));
+    const evidenceAge = Date.now() - networkVerifiedAt;
+    const evidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+      evidenceAge >= -5 * 60_000 && evidenceAge <= 30 * 24 * 60 * 60_000;
+
+    if (lead.dnsVerified !== true || networkEvidence.dnsResolved !== true ||
+        networkEvidence.httpReachable !== true || networkEvidence.phoneValid !== true || !evidenceCurrent) {
+      return res.status(409).json({
+        success: false,
+        code: 'NETWORK_GROUNDING_REQUIRED',
+        error: 'Run a fresh live grounding probe first. DNS, HTTP reachability, phone-format checks and evidence no older than 30 days are required.'
+      });
+    }
+
+    const now = new Date();
+    const identityHash = getLeadIdentityFingerprint(lead);
+    const identityConfirmation = {
+      method: 'human_review',
+      confirmed: true,
+      sourceUrl: parsedSource.toString(),
+      notes: notes.trim(),
+      confirmedBy: contractorId,
+      confirmedAt: now.toISOString(),
+      identityHash
+    };
+
+    const updatedLead = await pgDb.transaction(async (tx) => {
+      const [updated] = await tx.update(leads).set({
+        verificationStatus: 'VERIFIED',
+        dnsVerified: true,
+        groundingEvidence: {
+          ...existingEvidence,
+          ...networkEvidence,
+          network: networkEvidence,
+          businessIdentityConfirmed: true,
+          identityConfirmation
+        }
+        // Keep updatedAt unchanged: the network probe remains current, and
+        // GET /api/leads uses its event timestamp to validate that probe.
+      }).where(and(
+        eq(leads.id, leadId),
+        eq(leads.contractorId, contractorId),
+        eq(leads.updatedAt, lead.updatedAt)
+      )).returning();
+
+      if (!updated) throw new Error('Lead changed while identity confirmation was being recorded.');
+
+      await tx.insert(leadEvents).values({
+        id: crypto.randomUUID(),
+        leadId,
+        eventType: 'BusinessIdentityConfirmed',
+        newStage: lead.status,
+        notes: `Human confirmed business identity using ${parsedSource.hostname}; current network and phone checks passed.`
+      });
+
+      await recordWorkEvent(tx, {
+        contractorId,
+        eventType: 'lead.identity_confirmed',
+        entityType: 'lead',
+        entityId: leadId,
+        actorType: 'human',
+        actorId: contractorId,
+        sourceModule: 'lead_verification',
+        correlationId: leadId,
+        summary: `Human-confirmed business identity for ${lead.businessName}.`,
+        payload: { sourceUrl: parsedSource.toString(), confirmedAt: now.toISOString(), identityHash }
+      });
+
+      return updated;
+    });
+
+    return res.json({
+      success: true,
+      leadId: updatedLead.id,
+      verificationStatus: updatedLead.verificationStatus,
+      businessIdentityConfirmed: true,
+      identityConfirmation
+    });
+  } catch (err: any) {
+    if (String(err?.message || '').includes('Lead changed while identity confirmation')) {
+      return res.status(409).json({
+        success: false,
+        code: 'LEAD_CHANGED',
+        error: 'The lead changed during confirmation. Refresh it, run grounding again and retry.'
+      });
+    }
+    console.error('[Lead Identity Confirmation] Failed:', err);
+    return res.status(503).json({ success: false, error: 'Business identity confirmation could not be saved. Please retry.' });
   }
 });
 
@@ -2791,18 +2946,30 @@ app.post('/api/leads/verify-all', authenticate, async (req, res) => {
     const results = [];
 
     for (const lead of allLeads) {
+      const existingGroundingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+        ? lead.groundingEvidence as Record<string, any>
+        : {};
+      const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(lead);
       const rawPhone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || lead.phone) : lead.phone;
       const verification = await verifyLeadGrounding({
         businessName: lead.businessName,
         websiteUrl: lead.websiteUrl || undefined,
         phone: rawPhone || undefined,
-        isSynthetic: Boolean(lead.isSynthetic)
+        isSynthetic: Boolean(lead.isSynthetic),
+        businessIdentityConfirmed
       });
+      const mergedGroundingEvidence = {
+        ...existingGroundingEvidence,
+        ...verification.evidence,
+        network: verification.evidence,
+        businessIdentityConfirmed,
+        identityConfirmation: businessIdentityConfirmed ? existingGroundingEvidence.identityConfirmation : null
+      };
 
       await pgDb.update(leads).set({
         verificationStatus: verification.status,
         dnsVerified: verification.evidence.dnsResolved,
-        groundingEvidence: verification.evidence,
+        groundingEvidence: mergedGroundingEvidence,
         updatedAt: new Date()
       }).where(and(eq(leads.id, lead.id), eq(leads.contractorId, contractorId)));
 
@@ -2811,7 +2978,8 @@ app.post('/api/leads/verify-all', authenticate, async (req, res) => {
         businessName: lead.businessName,
         status: verification.status,
         dnsResolved: verification.evidence.dnsResolved,
-        phoneValid: verification.evidence.phoneValid
+        phoneValid: verification.evidence.phoneValid,
+        businessIdentityConfirmed
       });
     }
 
