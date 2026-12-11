@@ -8,6 +8,7 @@ import { workflowExecutionSafetyMigration } from './20261209_004_workflow_execut
 import { safeCapabilityRegistryMigration } from './20261210_005_seed_safe_capabilities';
 import { siteBuilderContentModelMigration } from './20261210_006_site_builder_content_model';
 import { toolExecutionEvidenceMigration } from './20261210_007_tool_execution_evidence';
+import { territorySearchCapabilityMigration } from './20261211_008_territory_search_capability';
 
 export interface MigrationResult {
   applied: Array<{ id: string; checksum: string }>;
@@ -22,6 +23,7 @@ export const DATABASE_MIGRATIONS: readonly SqlMigration[] = [
   safeCapabilityRegistryMigration,
   siteBuilderContentModelMigration,
   toolExecutionEvidenceMigration,
+  territorySearchCapabilityMigration,
 ];
 
 const MIGRATION_JOURNAL_SQL = `
