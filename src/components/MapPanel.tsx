@@ -879,7 +879,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                     disabled={!candidate.websiteUrl || auditingCandidateId === candidateKey}
                     className="shrink-0 rounded-sm border border-brand/50 px-3 py-1.5 text-[10px] font-mono font-bold text-brand disabled:opacity-40"
                   >
-                    {auditingCandidateId === candidate.businessName ? 'AUDITING…' : audit ? 'RECHECK SITE' : 'AUDIT WEBSITE'}
+                    {auditingCandidateId === candidateKey ? 'AUDITING…' : audit ? 'RECHECK SITE' : 'AUDIT WEBSITE'}
                   </button>
                 </div>
               );
