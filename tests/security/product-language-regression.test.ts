@@ -76,6 +76,8 @@ describe('HAL product language and truthful controls', () => {
     expect(guide).toContain('Typography scale');
     expect(guide).toContain('Inline icons');
     expect(guide).toContain('14px');
+    expect(guide).toContain('16px on all viewports');
+    expect(guide).toContain('48px minimum');
     expect(guide).toContain('one primary assistant conversation');
     expect(guide).toContain('CANONICAL REFERENCE');
     expect(guide).not.toContain('Master Spec Completion');
