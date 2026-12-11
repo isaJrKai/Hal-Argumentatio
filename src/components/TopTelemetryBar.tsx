@@ -94,7 +94,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         <div
           data-tour="global-search"
           role="button"
-          aria-label="Search prospects, deals or tools"
+          aria-label="Search"
           title="Search prospects, deals or tools"
           tabIndex={0}
           
@@ -109,7 +109,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         >
           <div className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
-            <span className="hidden sm:inline text-xs font-sans truncate">Search prospects, deals or tools</span><span className="hal-global-search-label sm:hidden text-xs font-sans truncate">Search</span>
+            <span className="text-xs font-sans truncate">Search</span>
           </div>
           <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
             ⌘K
