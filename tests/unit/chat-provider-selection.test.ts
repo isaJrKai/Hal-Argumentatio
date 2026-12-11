@@ -33,12 +33,13 @@ describe('chat provider selection', () => {
     })).toBe('nemotron');
   });
 
-  it('uses Gemini when Nemotron is unavailable and Gemini is configured', () => {
+  it('falls back to Gemini when Nemotron and Anthropic are unavailable', () => {
     expect(resolveChatProvider({
       ...available,
       requestedProvider: 'nemotron',
       nemotronConfigured: false,
-    })).toBe('anthropic');
+      anthropicConfigured: false,
+    })).toBe('gemini');
   });
 
   it('selects dual only when both deployment providers are available', () => {
