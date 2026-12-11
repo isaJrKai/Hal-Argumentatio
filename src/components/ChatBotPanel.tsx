@@ -168,7 +168,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
     const tempId = 'pending-' + Date.now();
     setMessages(prev => [...prev, { id: tempId, role: 'user', text: message, createdAt: new Date().toISOString() }]);
     try {
-      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, activeAi: 'dual', conversationId }) });
+      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, conversationId }) });
       const rows = await api(`/api/intelligence/chat/history?conversationId=${encodeURIComponent(conversationId)}`);
       // A slow response from a chat the user has since left must not replace
       // the currently visible conversation's messages.
