@@ -37,7 +37,7 @@ test('HAL typography and icon proportions stay consistent across breakpoints', a
         eyebrowSize: styleOf('.hal-workspace-eyebrow', 'font-size'),
         navLabelSize: styleOf('.hal-nav-item-label', 'font-size'),
         navIconWidth: styleOf(navIconSelector, 'width'),
-        actionIconWidth: styleOf('.hal-global-search-control svg.lucide', 'width'),
+        actionIconWidth: styleOf('.hal-global-search-control svg', 'width'),
         mobileNavTargetHeight: navTarget?.height ?? null,
         headingFits: Boolean(heading && heading.right <= window.innerWidth + 1),
         pageWidth: document.documentElement.scrollWidth,
