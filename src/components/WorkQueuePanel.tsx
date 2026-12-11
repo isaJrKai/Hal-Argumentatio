@@ -1,7 +1,7 @@
 import { apiFetch } from '../lib/apiClient';
 import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Bot, CheckCircle2, ListTodo, Loader2, Play, Plus, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
+import { Bot, CheckCircle2, ListTodo, Loader2, Play, Plus, RefreshCw, ShieldCheck, Sparkles, XCircle } from 'lucide-react';
 import { readApiResponse } from '../lib/apiResponse';
 
 type WorkerCapability = { id: string; label: string; mode: string; canClaimTasks: boolean; supportedTaskTypes: string[]; description: string; configured?: boolean; };
