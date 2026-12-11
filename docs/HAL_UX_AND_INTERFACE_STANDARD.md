@@ -19,11 +19,12 @@ HAL should feel capable without exposing its internal complexity. A screen exist
 
 ## Visual and responsive rules
 
-- Body copy: 16px baseline; secondary copy should generally remain at least 14px.
-- Form labels, badges and supporting metadata: generally 12–13px; never use tiny text for essential instructions or actions.
-- Primary workspace headings: 22–28px desktop, scaled responsively without clipping.
-- Navigation icons: approximately 20–22px; primary labels: 14–16px.
-- Buttons and touch targets: at least 44px high; mobile navigation labels remain readable.
+- Body copy: 15px on desktop and 16px on phones; secondary copy remains at least 14px.
+- Form labels, badges and supporting metadata: 12px, with essential instructions never reduced below 14px.
+- Primary workspace headings: 22px desktop and 20px on phones; section headings should be visibly subordinate.
+- Navigation labels: 14px. Navigation glyphs: 18px; ordinary action icons: 16px; inline icons: 14px. Reserve 20px icons for genuinely prominent workspace actions.
+- Keep icon glyph size separate from hit-area size. Primary actions and form controls remain at least 44px high; desktop secondary navigation may be 40–42px; mobile navigation targets remain at least 44px.
+- Mobile bottom-navigation glyphs: 18px with 12px labels. Do not enlarge icons simply to fill their controls.
 - Preserve comfortable line height, wrapping and spacing at 320px, 375px, 768px, 1024px and wide desktop widths.
 - Tables may be information-dense, but values, headers and row actions must remain readable and scroll safely.
 - Icons must have a clear meaning and accessible label; do not put every icon in a decorative circle or tile.

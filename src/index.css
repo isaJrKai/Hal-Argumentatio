@@ -1308,33 +1308,69 @@ aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child {
 }
 
 
-/* Readable premium type scale — applied after legacy utility overrides. */
+/* HAL proportioned type and icon system.
+ * Typography is compact on desktop, comfortably readable on phones.
+ * Icon glyph size is independent from the control's hit area.
+ */
 :root {
-  --hal-body-size: 16px;
+  --hal-body-size: 15px;
+  --hal-mobile-body-size: 16px;
   --hal-secondary-size: 14px;
-  --hal-label-size: 13px;
-  --hal-control-size: 15px;
+  --hal-label-size: 12px;
+  --hal-control-size: 14px;
+  --hal-icon-inline-size: 14px;
+  --hal-icon-action-size: 16px;
+  --hal-icon-navigation-size: 18px;
+  --hal-icon-feature-size: 20px;
 }
+
 html { font-size: 16px; }
 body {
   font-size: var(--hal-body-size) !important;
   line-height: 1.55;
 }
 p, li, dd, dt, th, td { line-height: 1.5; }
-.text-xs, .text-\[10px\], .text-\[11px\] {
+
+/* A measured type ramp replaces oversized headings and micro-labels. */
+.text-xs,
+[class~="text-[8px]"],
+[class~="text-[9px]"],
+[class~="text-[10px]"],
+[class~="text-[11px]"] {
   font-size: var(--hal-label-size) !important;
-  line-height: 1.45 !important;
+  line-height: 1.4 !important;
 }
-.text-sm { font-size: var(--hal-secondary-size) !important; }
+.text-sm {
+  font-size: var(--hal-secondary-size) !important;
+  line-height: 1.45;
+}
+.text-base {
+  font-size: var(--hal-body-size) !important;
+  line-height: 1.5;
+}
+.text-lg { font-size: 17px !important; line-height: 1.4; }
+.text-xl { font-size: 20px !important; line-height: 1.3; }
+.text-2xl { font-size: 23px !important; line-height: 1.25; }
+.text-3xl { font-size: 28px !important; line-height: 1.2; }
+.text-4xl { font-size: 34px !important; line-height: 1.15; }
+.text-5xl { font-size: 40px !important; line-height: 1.1; }
+
 label, .label, .metric-label, .badge {
   font-size: var(--hal-label-size) !important;
-  line-height: 1.35;
+  line-height: 1.4;
+  letter-spacing: 0.025em;
 }
-.metric-label { letter-spacing: .035em; }
-.data-cell { font-size: 14px !important; }
+.metric-label { letter-spacing: 0.04em; }
+.data-cell { font-size: 13px !important; }
+.metric-value {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+/* Controls stay clear and compact; form text remains comfortably readable. */
 button, [role="button"] {
   font-size: var(--hal-control-size);
-  min-height: 44px;
+  min-height: 40px;
 }
 input, select, textarea, .input {
   font-size: 16px !important;
@@ -1343,63 +1379,137 @@ input, select, textarea, .input {
 .btn-primary, .btn-ghost, .btn-danger {
   font-size: 14px !important;
   min-height: 44px;
-  padding-inline: 16px;
+  padding-inline: 14px;
 }
-.hal-workspace-heading h1 { font-size: 23px !important; }
-.hal-workspace-eyebrow { font-size: 13px !important; }
+
+/* Workspace chrome: restrained heading sizes and consistent navigation rhythm. */
+.hal-workspace-heading h1 {
+  font-size: 22px !important;
+  line-height: 1.2;
+}
+.hal-workspace-eyebrow { font-size: 12px !important; }
 .hal-workspace-shortcuts button {
-  font-size: 14px !important;
-  min-height: 44px;
-  padding-inline: 12px;
+  font-size: 13px !important;
+  min-height: 40px;
+  padding-inline: 10px;
 }
-.hal-nav-group-label { font-size: 13px !important; }
+.hal-nav-group-label { font-size: 12px !important; }
 .hal-nav-item {
-  min-height: 48px !important;
-  font-size: 15px !important;
-  gap: 2px;
+  min-height: 42px !important;
+  font-size: 14px !important;
 }
-aside.w-60 .hal-nav-item-icon {
-  width: 21px !important;
-  height: 21px !important;
-  flex: 0 0 21px;
+aside.w-60 .hal-nav-item-icon,
+.hal-mobile-nav-drawer .hal-nav-item-icon {
+  width: var(--hal-icon-navigation-size) !important;
+  height: var(--hal-icon-navigation-size) !important;
+  flex: 0 0 var(--hal-icon-navigation-size);
 }
-aside.w-60 > div:first-child > div:first-child > div > button svg {
-  width: 21px !important;
-  height: 21px !important;
+aside.w-60 .hal-nav-item > span:first-child,
+.hal-mobile-nav-drawer .hal-nav-item > span:first-child {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  margin-right: 10px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+aside.w-60 .hal-nav-item > span:first-child svg,
+.hal-mobile-nav-drawer .hal-nav-item > span:first-child svg {
+  width: var(--hal-icon-navigation-size) !important;
+  height: var(--hal-icon-navigation-size) !important;
+  stroke-width: 1.8;
+}
+aside.w-60 .hal-nav-item[aria-current="page"] {
+  background: var(--bg-subtle) !important;
+  border-color: transparent !important;
+}
+aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child {
+  color: var(--accent) !important;
 }
 aside.w-60 > div:first-child > div:first-child > div > button {
-  min-height: 48px;
-  height: 48px;
-  font-size: 15px !important;
+  min-height: 44px;
+  height: 44px;
+  font-size: 14px !important;
 }
-aside.w-60 > div:first-child > div:first-child > div > div:first-child {
-  font-size: 12px;
-}
-aside.w-60 > div:last-child button { min-height: 44px; font-size: 14px !important; }
-.hal-mobile-bottom-nav button {
-  min-height: 56px;
+aside.w-60 > div:last-child button {
+  min-height: 40px;
   font-size: 13px !important;
-  gap: 4px;
 }
-.hal-mobile-bottom-nav button svg {
-  width: 23px !important;
-  height: 23px !important;
+
+/* Lucide controls use a consistent 16px action glyph, not oversized 20–24px icons. */
+:where(button, a, [role="button"]) :is(svg.lucide) {
+  width: var(--hal-icon-action-size) !important;
+  height: var(--hal-icon-action-size) !important;
+  flex-shrink: 0;
 }
+.hal-nav-item :is(svg.lucide) {
+  width: var(--hal-icon-navigation-size) !important;
+  height: var(--hal-icon-navigation-size) !important;
+}
+.hal-global-search-control svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+.hal-mobile-bottom-nav button :is(svg.lucide) {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+/* Header actions keep a usable target while their icons stay visually quiet. */
 .hal-global-search-control { min-height: 44px; font-size: 14px; }
-.hal-global-search-control svg { width: 19px !important; height: 19px !important; }
-.hal-global-search-label { font-size: 14px !important; }
+.hal-global-search-label { font-size: 13px !important; }
+button[aria-label="Ask HAL"],
+button[aria-label^="Notifications"],
+button[aria-label="Open navigation menu"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Mobile keeps 16px reading text and 44px controls; only the visual chrome tightens. */
 @media (min-width: 768px) and (max-width: 1023px) {
-  aside.w-60 .hal-nav-item-icon { width: 23px !important; height: 23px !important; }
-  aside.w-60 .hal-nav-item { min-height: 52px !important; }
+  aside.w-60 .hal-nav-item { min-height: 44px !important; }
+  aside.w-60 .hal-nav-item > span:first-child {
+    margin-right: 0 !important;
+  }
+  aside.w-60 .hal-nav-item-icon {
+    width: 18px !important;
+    height: 18px !important;
+  }
 }
 @media (max-width: 767px) {
-  body { font-size: 16px !important; }
+  body { font-size: var(--hal-mobile-body-size) !important; }
+  .text-base { font-size: var(--hal-mobile-body-size) !important; }
+  .text-lg { font-size: 18px !important; }
+  .text-xl { font-size: 20px !important; }
+  .text-2xl { font-size: 22px !important; }
+  .text-3xl { font-size: 27px !important; }
   .hal-workspace-heading h1 { font-size: 20px !important; }
-  .hal-workspace-shortcuts button { font-size: 13px !important; }
-  .hal-mobile-bottom-nav button { font-size: 12.5px !important; }
-  .hal-mobile-bottom-nav button svg { width: 22px !important; height: 22px !important; }
+  .hal-workspace-shortcuts button {
+    font-size: 13px !important;
+    min-height: 44px;
+  }
+  .hal-nav-item,
+  .hal-mobile-nav-drawer .hal-nav-item {
+    min-height: 44px !important;
+    font-size: 14px !important;
+  }
+  .hal-mobile-bottom-nav button {
+    min-height: 48px;
+    font-size: 12px !important;
+    gap: 3px;
+  }
+  .hal-mobile-bottom-nav button span {
+    line-height: 1.15;
+  }
   .hal-mobile-workspace :is(h1,h2,h3,h4) { line-height: 1.25; }
-  .hal-mobile-workspace :is(p,li,dd,dt,label,th,td) { font-size: max(14px, 1em); }
+  .hal-mobile-workspace :is(p,li,dd,dt,th,td) { font-size: max(14px, 1em); }
+  .metric-value { font-size: 22px; }
+}
+@media (max-width: 380px) {
+  .hal-mobile-bottom-nav button { font-size: 12px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
