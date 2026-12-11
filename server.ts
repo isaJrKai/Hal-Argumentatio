@@ -5683,11 +5683,18 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       const priorEvidence = linkedLead.groundingEvidence && typeof linkedLead.groundingEvidence === 'object'
         ? linkedLead.groundingEvidence as Record<string, unknown>
         : {};
+      const priorAuditHistory = Array.isArray(priorEvidence.websiteTechnicalAuditHistory)
+        ? priorEvidence.websiteTechnicalAuditHistory.filter(item => item && typeof item === 'object')
+        : [];
       await pgDb.update(leads).set({
         sslStatus: report.sslStatus,
         ...(technicalAudit ? {
           seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
-          groundingEvidence: { ...priorEvidence, websiteTechnicalAudit: technicalAudit }
+          groundingEvidence: {
+            ...priorEvidence,
+            websiteTechnicalAudit: technicalAudit,
+            websiteTechnicalAuditHistory: [...priorAuditHistory.slice(-4), technicalAudit]
+          }
         } : {}),
         updatedAt: new Date()
       }).where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
