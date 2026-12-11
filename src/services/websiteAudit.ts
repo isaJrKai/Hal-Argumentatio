@@ -275,7 +275,7 @@ async function crawlSitemapPages(sitemapUrl: URL, originUrl: URL, homepageUrl: s
       const pageMetrics = analyzeWebsiteHtml(response.body, response.url);
       const issues = [...pageMetrics.issues];
       if (response.statusCode >= 400) issues.unshift(`Page returned HTTP ${response.statusCode}`);
-      return { url: response.url, statusCode: response.statusCode, technicalSeoScore: pageMetrics.technicalSeoScore, issues };
+      return { url: response.url, statusCode: response.statusCode, technicalSeoScore: response.statusCode >= 400 ? Math.max(0, pageMetrics.technicalSeoScore - 20) : pageMetrics.technicalSeoScore, issues };
     }));
     return results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
   } catch {
@@ -332,6 +332,6 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
     url: initial.toString(), finalUrl: page.url, statusCode: page.statusCode,
     ...metrics, technicalSeoScore: Math.max(0, Math.round(averageTechnicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))), issues, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed, pagesCrawled: pageAudits.length, pageAudits,
     measuredAt: new Date().toISOString(),
-    limitations: ['This is a bounded crawl of the homepage plus up to five same-origin HTML pages listed in the root sitemap; it is not a full-site crawl.', 'PageSpeed and Lighthouse scores are lab measurements, not guaranteed real-user field performance; INP may be unavailable depending on the Lighthouse version.', 'Lighthouse accessibility checks are automated signals, not a complete accessibility conformance certification.', 'Search rankings, traffic, conversion, lead-loss and revenue impact were not measured.', 'Only the origin-root robots.txt and sitemap.xml were checked; nested sitemap indexes are not crawled.']
+    limitations: ['This is a bounded crawl of the homepage plus up to four same-origin HTML pages listed in the root sitemap; it is not a full-site crawl.', 'PageSpeed and Lighthouse scores are lab measurements, not guaranteed real-user field performance; INP may be unavailable depending on the Lighthouse version.', 'Lighthouse accessibility checks are automated signals, not a complete accessibility conformance certification.', 'Search rankings, traffic, conversion, lead-loss and revenue impact were not measured.', 'Only the origin-root robots.txt and sitemap.xml were checked; nested sitemap indexes are not crawled.']
   };
 }
