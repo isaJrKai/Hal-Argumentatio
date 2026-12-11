@@ -2,6 +2,9 @@ import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
+
+const territoryCandidateKey = (candidate: TerritorySearchCandidate) =>
+  `${candidate.businessName.trim().toLowerCase()}|${candidate.city.trim().toLowerCase()}|${(candidate.websiteUrl || '').trim().toLowerCase()}`;
 import { 
   saveLeadsToIndexedDB, 
   getLeadsFromIndexedDB, 
@@ -292,7 +295,8 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       setTerritorySearchStatus(`${candidate.businessName} has no sourced website URL to audit.`);
       return;
     }
-    setAuditingCandidateId(candidate.businessName);
+    const candidateKey = territoryCandidateKey(candidate);
+    setAuditingCandidateId(candidateKey);
     try {
       const response = await apiFetch('/api/audit/website', {
         method: 'POST',
@@ -306,7 +310,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       });
       const data = await response.json();
       if (!response.ok || data.success === false) throw new Error(data.error || 'Website audit failed.');
-      setWebsiteAuditByCandidate(current => ({ ...current, [candidate.businessName]: data }));
+      setWebsiteAuditByCandidate(current => ({ ...current, [candidateKey]: data }));
       const seo = data.seoHealthScore == null ? 'not measured' : `${data.seoHealthScore}/100`;
       setTerritorySearchStatus(`Inspected ${candidate.businessName}: technical SEO ${seo}; PageSpeed status ${data.pageSpeedStatus || 'unknown'}.`);
     } catch (error: any) {
@@ -339,7 +343,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           groundingEvidence: {
             ...(candidate.groundingEvidence || {}),
             source: 'hal_territory_search',
-            ...(websiteAuditByCandidate[candidate.businessName]?.technicalSeoAudit ? { websiteTechnicalAudit: websiteAuditByCandidate[candidate.businessName].technicalSeoAudit } : {}),
+            ...(websiteAuditByCandidate[territoryCandidateKey(candidate)]?.technicalSeoAudit ? { websiteTechnicalAudit: websiteAuditByCandidate[territoryCandidateKey(candidate)].technicalSeoAudit } : {}),
             latitude: candidate.latitude,
             longitude: candidate.longitude,
             locationSource: candidate.locationSource,
@@ -845,12 +849,13 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           </summary>
           <div className="mt-3 divide-y divide-border-dim/50">
             {territoryResults.map(candidate => {
-              const audit = websiteAuditByCandidate[candidate.businessName];
+              const candidateKey = territoryCandidateKey(candidate);
+              const audit = websiteAuditByCandidate[candidateKey];
               const technical = audit?.technicalSeoAudit;
               const mobilePageSpeed = audit?.pageSpeedAudit?.mobile;
               const desktopPageSpeed = audit?.pageSpeedAudit?.desktop;
               return (
-                <div key={candidate.businessName} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div key={candidateKey} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-text-primary truncate">{candidate.businessName}</p>
                     <p className="text-[10px] text-text-secondary">{candidate.city} · {candidate.serviceType} · {candidate.websiteUrl || 'No website found'}</p>
@@ -871,7 +876,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                   <button
                     type="button"
                     onClick={() => void handleAuditCandidateWebsite(candidate)}
-                    disabled={!candidate.websiteUrl || auditingCandidateId === candidate.businessName}
+                    disabled={!candidate.websiteUrl || auditingCandidateId === candidateKey}
                     className="shrink-0 rounded-sm border border-brand/50 px-3 py-1.5 text-[10px] font-mono font-bold text-brand disabled:opacity-40"
                   >
                     {auditingCandidateId === candidate.businessName ? 'AUDITING…' : audit ? 'RECHECK SITE' : 'AUDIT WEBSITE'}
