@@ -65,6 +65,7 @@ function finiteNumber(value: unknown): number | null {
 export async function searchTerritoryBusinesses(
   input: { city: string; niche: string; limit?: number },
   guardedFetch: GuardedFetch,
+  tenantGoogleMapsCredential?: string,
 ): Promise<TerritorySearchResult> {
   const city = input.city.trim();
   const niche = input.niche.trim();
@@ -72,7 +73,11 @@ export async function searchTerritoryBusinesses(
   if (city.length > 160 || niche.length > 120) throw new Error('Search terms exceed the allowed length.');
 
   const requestedLimit = Math.min(50, Math.max(1, Math.floor(Number(input.limit) || 20)));
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
+  // Prefer the authenticated workspace's encrypted credential. Deployment
+  // environment keys remain a shared fallback for managed installations.
+  const apiKey = tenantGoogleMapsCredential?.trim()
+    || process.env.GOOGLE_MAPS_API_KEY?.trim()
+    || process.env.GOOGLE_PLACES_API_KEY?.trim();
   if (!apiKey) throw new Error('Google Places is not configured. Set GOOGLE_MAPS_API_KEY or GOOGLE_PLACES_API_KEY.');
 
   const evidence: GuardedFetchResult['evidenceRecords'] = [];
