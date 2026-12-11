@@ -29,6 +29,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [grounding, setGrounding] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
 
@@ -69,7 +70,11 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
     if (!authToken) return;
     refreshWorkspace().then(rows => {
       if (rows.length) setActiveConversationId(current => current || rows.find(c => !c.archivedAt)?.id || rows[0].id);
-    }).catch(error => showToast({ title: 'Chat workspace unavailable', message: error.message, type: 'error' }));
+      setWorkspaceReady(true);
+    }).catch(error => {
+      setWorkspaceReady(true);
+      showToast({ title: 'Chat workspace unavailable', message: error.message, type: 'error' });
+    });
   }, [authToken, refreshWorkspace, showToast]);
 
   const loadConversation = useCallback(async (id: string) => {
@@ -206,12 +211,12 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
 
   const consumedAssistantRequestRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!assistantRequest?.id || !assistantRequest.prompt.trim() || !authToken) return;
+    if (!assistantRequest?.id || !assistantRequest.prompt.trim() || !authToken || !workspaceReady) return;
     if (consumedAssistantRequestRef.current === assistantRequest.id) return;
     consumedAssistantRequestRef.current = assistantRequest.id;
     void sendMessage(assistantRequest.prompt);
     onAssistantRequestConsumed?.();
-  }, [assistantRequest?.id, authToken]);
+  }, [assistantRequest?.id, authToken, workspaceReady]);
 
   const projectName = projects.find(p => p.id === activeProjectId)?.name || 'All chats';
 
