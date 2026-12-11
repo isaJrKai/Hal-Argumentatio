@@ -1,6 +1,7 @@
 import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
+import { CITIES_CONFIG } from '../config/cities';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
 import { 
   saveLeadsToIndexedDB, 
@@ -71,6 +72,8 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
   const [territoryResults, setTerritoryResults] = useState<TerritorySearchCandidate[]>([]);
   const [territorySearchStatus, setTerritorySearchStatus] = useState<string | null>(null);
   const [isSearchingTerritory, setIsSearchingTerritory] = useState(false);
+  const [auditingCandidateId, setAuditingCandidateId] = useState<string | null>(null);
+  const [websiteAuditByCandidate, setWebsiteAuditByCandidate] = useState<Record<string, any>>({});
 
 
   // IndexedDB Caching & Offline Fallback state
@@ -281,6 +284,39 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     }
   }, [token, cityFilter]);
 
+  const handleAuditCandidateWebsite = useCallback(async (candidate: TerritorySearchCandidate) => {
+    if (!token) {
+      setTerritorySearchStatus('Sign in to audit prospect websites.');
+      return;
+    }
+    if (!candidate.websiteUrl) {
+      setTerritorySearchStatus(`${candidate.businessName} has no sourced website URL to audit.`);
+      return;
+    }
+    setAuditingCandidateId(candidate.businessName);
+    try {
+      const response = await apiFetch('/api/audit/website', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          url: candidate.websiteUrl,
+          businessName: candidate.businessName,
+          city: candidate.city,
+          niche: candidate.serviceType
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || data.success === false) throw new Error(data.error || 'Website audit failed.');
+      setWebsiteAuditByCandidate(current => ({ ...current, [candidate.businessName]: data }));
+      const seo = data.seoHealthScore == null ? 'not measured' : `${data.seoHealthScore}/100`;
+      setTerritorySearchStatus(`Inspected ${candidate.businessName}: technical SEO ${seo}; PageSpeed status ${data.pageSpeedStatus || 'unknown'}.`);
+    } catch (error: any) {
+      setTerritorySearchStatus(error?.message || 'Website audit failed.');
+    } finally {
+      setAuditingCandidateId(null);
+    }
+  }, [token]);
+
   const handleImportTerritoryResult = useCallback(async (candidate: TerritorySearchCandidate) => {
     if (!token) throw new Error('Sign in before importing prospects.');
     const response = await apiFetch('/api/leads/ingest', {
@@ -304,6 +340,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           groundingEvidence: {
             ...(candidate.groundingEvidence || {}),
             source: 'hal_territory_search',
+            ...(websiteAuditByCandidate[candidate.businessName]?.technicalSeoAudit ? { websiteTechnicalAudit: websiteAuditByCandidate[candidate.businessName].technicalSeoAudit } : {}),
             latitude: candidate.latitude,
             longitude: candidate.longitude,
             locationSource: candidate.locationSource,
@@ -343,7 +380,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       setTerritorySearchStatus(`${candidate.businessName} already exists in CRM or was skipped as a duplicate.`);
     }
     logEvent('MAP_TERRITORY_PROSPECT_IMPORTED', `Imported ${candidate.businessName} from territory search.`);
-  }, [token]);
+  }, [token, websiteAuditByCandidate]);
 
   // Add a point while drawing polygon
   const handleAddZonePoint = (point: { lat: number; lng: number }) => {
@@ -705,7 +742,19 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               className="w-full bg-bg-subtle border border-border-dim hover:border-text-secondary/30 rounded-sm p-2 text-xs text-text-primary focus:outline-none focus:border-brand transition-colors cursor-pointer"
             >
               <option value="all">All cities</option>
-              {Object.keys(cityCounts).map(city => (
+              {CITIES_CONFIG.filter((city, index, items) => items.findIndex(item => item.name === city.name) === index).map(city => (
+                <option key={city.id} value={city.name.toLowerCase()}>
+                  {city.name} · {city.country}
+                </option>
+              ))}
+              {Object.keys(cityCounts)
+                .filter(city => !CITIES_CONFIG.some(configured => configured.name.toLowerCase() === city.toLowerCase()))
+                .sort((a, b) => a.localeCompare(b))
+                .map(city => (
+                  <option key={city.toLowerCase()} value={city.toLowerCase()}>
+                    {city} · CRM
+                  </option>
+                ))}
                 <option key={city} value={city.toLowerCase()}>
                   {(city || 'TERRITORY').toUpperCase()} ({cityCounts[city]} leads)
                 </option>
@@ -786,6 +835,44 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           </div>
         </div>
       </div>
+
+      {territoryResults.length > 0 && (
+        <details className="bg-bg-raised border border-border-dim rounded-sm p-3">
+          <summary className="cursor-pointer text-xs font-mono font-bold text-text-primary">
+            DISCOVERED BUSINESSES · {territoryResults.length} candidates · inspect websites before importing
+          </summary>
+          <div className="mt-3 divide-y divide-border-dim/50">
+            {territoryResults.map(candidate => {
+              const audit = websiteAuditByCandidate[candidate.businessName];
+              const technical = audit?.technicalSeoAudit;
+              return (
+                <div key={candidate.businessName} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-text-primary truncate">{candidate.businessName}</p>
+                    <p className="text-[10px] text-text-secondary">{candidate.city} · {candidate.serviceType} · {candidate.websiteUrl || 'No website found'}</p>
+                    {audit && (
+                      <p className="mt-1 text-[10px] text-text-secondary">
+                        {audit.dnsResolved ? 'DNS verified' : 'DNS not verified'} · {audit.sslStatus} TLS · Technical SEO {audit.seoHealthScore == null ? 'not measured' : `${audit.seoHealthScore}/100`}
+                      </p>
+                    )}
+                    {technical?.issues?.length > 0 && <p className="text-[10px] text-amber-400 mt-1">{technical.issues.slice(0, 3).join(' · ')}</p>}
+                    {audit && <p className="text-[9px] text-text-dim mt-1">PageSpeed: {audit.pageSpeedStatus || 'not configured'} · {technical ? 'Homepage inspection only' : 'Connectivity-only result'}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleAuditCandidateWebsite(candidate)}
+                    disabled={!candidate.websiteUrl || auditingCandidateId === candidate.businessName}
+                    className="shrink-0 rounded-sm border border-brand/50 px-3 py-1.5 text-[10px] font-mono font-bold text-brand disabled:opacity-40"
+                  >
+                    {auditingCandidateId === candidate.businessName ? 'AUDITING…' : audit ? 'RECHECK SITE' : 'AUDIT WEBSITE'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[9px] text-text-dim">Technical SEO checks cover the homepage only. PageSpeed, Core Web Vitals, full-site crawling, rankings, traffic and conversion are not measured.</p>
+        </details>
+      )}
 
       {/* PRIMARY GRID - LIST + MAP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 min-w-0">
