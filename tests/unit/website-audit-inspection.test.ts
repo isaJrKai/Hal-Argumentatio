@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWebsiteHtml } from '../../src/services/websiteAudit';
+import { analyzeWebsiteHtml, auditPublicWebsite } from '../../src/services/websiteAudit';
 
 describe('website technical SEO inspection', () => {
   it('measures common homepage metadata and mobile signals', () => {
@@ -22,6 +22,10 @@ describe('website technical SEO inspection', () => {
     expect(result.externalLinkCount).toBe(1);
     expect(result.technicalSeoScore).toBe(100);
     expect(result.issues).toEqual([]);
+  });
+
+  it('rejects IP-literal targets before making an outbound request', async () => {
+    await expect(auditPublicWebsite('http://127.0.0.1')).rejects.toThrow(/public HTTP\/HTTPS domain names/i);
   });
 
   it('reports missing and harmful indexability signals without inventing traffic metrics', () => {
