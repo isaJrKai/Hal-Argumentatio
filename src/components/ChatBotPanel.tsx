@@ -171,7 +171,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
         const title = (options.title || 'New chat').trim().slice(0, 80) || 'New chat';
         const created = await api('/api/intelligence/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: options.newConversation ? null : activeProjectId, title }) });
         conversationId = created.id;
-        setActiveProjectId(null);
+        if (options.newConversation) setActiveProjectId(null);
         setActiveConversationId(conversationId);
         activeConversationIdRef.current = conversationId;
         setMessages([]);
