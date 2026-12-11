@@ -9,7 +9,7 @@ interface ChatMessage {
 }
 interface ChatProject { id: string; name: string; description?: string | null; archivedAt?: string | null; }
 interface ChatConversation { id: string; projectId?: string | null; title: string; archivedAt?: string | null; updatedAt: string; }
-interface Props { token: string | null; }
+interface Props { token: string | null; assistantRequest?: { id: string; prompt: string } | null; onAssistantRequestConsumed?: () => void; }
 
 const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\x60[^\x60]+\x60)/g).map((part, index) => {
   if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -18,7 +18,7 @@ const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*
   return part;
 });
 
-export const ChatBotPanel: React.FC<Props> = ({ token }) => {
+export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssistantRequestConsumed }) => {
   const { regionalProfile, activeNiche } = useBusinessContext();
   const { showToast } = useToast();
   const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
@@ -203,6 +203,15 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
       showToast({ title: 'Could not delete message', message: error.message, type: 'error' });
     }
   };
+
+  const consumedAssistantRequestRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!assistantRequest?.id || !assistantRequest.prompt.trim() || !authToken) return;
+    if (consumedAssistantRequestRef.current === assistantRequest.id) return;
+    consumedAssistantRequestRef.current = assistantRequest.id;
+    void sendMessage(assistantRequest.prompt);
+    onAssistantRequestConsumed?.();
+  }, [assistantRequest?.id, authToken]);
 
   const projectName = projects.find(p => p.id === activeProjectId)?.name || 'All chats';
 
