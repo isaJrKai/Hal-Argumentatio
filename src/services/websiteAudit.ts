@@ -51,6 +51,8 @@ export interface WebsitePageAudit {
   https: boolean;
   technicalSeoScore: number;
   pageSpeed: PageSpeedAuditSummary;
+  pagesCrawled: number;
+  pageAudits: Array<{ url: string; statusCode: number; technicalSeoScore: number | null; issues: string[] }>;
   issues: string[];
   measuredAt: string;
   limitations: string[];
@@ -238,6 +240,49 @@ async function safeGet(rawUrl: string): Promise<FetchResult> {
   throw new Error('Website redirect limit exceeded.');
 }
 
+export function extractSitemapUrls(xml: string, originUrl: string, limit = 5): string[] {
+  const origin = new URL(originUrl).origin;
+  const urls: string[] = [];
+  for (const match of xml.matchAll(/<loc>\\s*([^<]+?)\\s*<\\/loc>/gi)) {
+    const raw = match[1].replace(/&amp;/gi, '&').trim();
+    try {
+      const parsed = new URL(raw, originUrl);
+      if (parsed.origin !== origin || !['http:', 'https:'].includes(parsed.protocol)) continue;
+      parsed.hash = '';
+      if (!urls.includes(parsed.toString())) urls.push(parsed.toString());
+      if (urls.length >= Math.max(1, Math.min(5, limit))) break;
+    } catch { /* Ignore malformed sitemap locations. */ }
+  }
+  return urls;
+}
+
+async function crawlSitemapPages(sitemapUrl: URL, originUrl: URL, homepageUrl: string) {
+  try {
+    const sitemapResponse = await safeGet(sitemapUrl.toString());
+    if (sitemapResponse.statusCode < 200 || sitemapResponse.statusCode >= 300) return [];
+    const contentType = String(sitemapResponse.headers['content-type'] || '').toLowerCase();
+    if (!contentType.includes('xml') && !sitemapResponse.body.includes('<urlset')) return [];
+    const urls = extractSitemapUrls(sitemapResponse.body, originUrl.toString(), 5)
+      .filter(url => new URL(url).toString() !== homepageUrl);
+    const results = await Promise.allSettled(urls.map(async url => {
+      const response = await safeGet(url);
+      const final = new URL(response.url);
+      if (final.origin !== originUrl.origin) return null;
+      const type = String(response.headers['content-type'] || '').toLowerCase();
+      if (!type.includes('text/html') && !type.includes('application/xhtml')) {
+        return { url: response.url, statusCode: response.statusCode, technicalSeoScore: null, issues: ['Sitemap URL did not return HTML.'] };
+      }
+      const pageMetrics = analyzeWebsiteHtml(response.body, response.url);
+      const issues = [...pageMetrics.issues];
+      if (response.statusCode >= 400) issues.unshift(`Page returned HTTP ${response.statusCode}`);
+      return { url: response.url, statusCode: response.statusCode, technicalSeoScore: pageMetrics.technicalSeoScore, issues };
+    }));
+    return results.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : []);
+  } catch {
+    return [];
+  }
+}
+
 async function checkTextFile(url: URL): Promise<'present' | 'missing' | 'unavailable'> {
   try {
     const result = await safeGet(url.toString());
@@ -265,15 +310,28 @@ export async function auditPublicWebsite(rawUrl: string): Promise<WebsitePageAud
     checkTextFile(new URL('/robots.txt', finalUrl)),
     checkTextFile(new URL('/sitemap.xml', finalUrl))
   ]);
-  const issues = [...metrics.issues];
+  const sitemapPages = sitemap === 'present'
+    ? await crawlSitemapPages(new URL('/sitemap.xml', finalUrl), finalUrl, page.url)
+    : [];
+  const pageAudits = [
+    { url: page.url, statusCode: page.statusCode, technicalSeoScore: metrics.technicalSeoScore, issues: [...metrics.issues] },
+    ...sitemapPages
+  ];
+  const measuredScores = pageAudits.map(item => item.technicalSeoScore).filter((score): score is number => score != null);
+  const averageTechnicalSeoScore = measuredScores.length
+    ? Math.round(measuredScores.reduce((sum, score) => sum + score, 0) / measuredScores.length)
+    : metrics.technicalSeoScore;
+  const issues = [
+    ...metrics.issues,
+    ...sitemapPages.flatMap(item => item.issues.map(issue => `${new URL(item.url).pathname}: ${issue}`))
+  ];
   const pageSpeed = await runPageSpeed(finalUrl.toString());
   if (robotsTxt === 'missing') issues.push('robots.txt was not found');
   if (sitemap === 'missing') issues.push('sitemap.xml was not found');
   return {
     url: initial.toString(), finalUrl: page.url, statusCode: page.statusCode,
-    ...metrics, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed,
-    technicalSeoScore: Math.max(0, Math.round(metrics.technicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))),
-    issues, measuredAt: new Date().toISOString(),
+    ...metrics, technicalSeoScore: Math.max(0, Math.round(averageTechnicalSeoScore - (robotsTxt === 'missing' ? 3 : 0) - (sitemap === 'missing' ? 3 : 0))), issues, robotsTxt, sitemap, https: finalUrl.protocol === 'https:', pageSpeed, pagesCrawled: pageAudits.length, pageAudits,
+    measuredAt: new Date().toISOString(),
     limitations: ['This is a bounded homepage technical-SEO inspection, not a full-site crawl.', 'PageSpeed, Core Web Vitals, search rankings, traffic, conversion, accessibility conformance and revenue impact were not measured.', 'robots.txt and sitemap.xml were checked at the origin root only.']
   };
 }
