@@ -10,7 +10,7 @@ interface ChatMessage {
 }
 interface ChatProject { id: string; name: string; description?: string | null; archivedAt?: string | null; }
 interface ChatConversation { id: string; projectId?: string | null; title: string; archivedAt?: string | null; updatedAt: string; }
-interface Props { token: string | null; assistantRequest?: { id: string; prompt: string } | null; onAssistantRequestConsumed?: () => void; }
+interface Props { token: string | null; assistantRequest?: { id: string; prompt: string } | null; onAssistantRequestConsumed?: () => void; mode?: 'page' | 'overlay'; }
 
 const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\x60[^\x60]+\x60)/g).map((part, index) => {
   if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -19,7 +19,7 @@ const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*
   return part;
 });
 
-export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssistantRequestConsumed }) => {
+export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssistantRequestConsumed, mode = 'page' }) => {
   const { regionalProfile, activeNiche } = useBusinessContext();
   const { showToast } = useToast();
   const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
@@ -32,7 +32,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
   const [loading, setLoading] = useState(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [grounding, setGrounding] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  const [sidebarOpen, setSidebarOpen] = useState(() => mode === 'page' && typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 768px)');
@@ -179,7 +179,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssis
     const tempId = 'pending-' + Date.now();
     setMessages(prev => [...prev, { id: tempId, role: 'user', text: message, createdAt: new Date().toISOString() }]);
     try {
-      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, conversationId }) });
+      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, ...(localStorage.getItem('hal_active_ai') && localStorage.getItem('hal_active_ai') !== 'auto' ? { activeAi: localStorage.getItem('hal_active_ai') } : {}), conversationId }) });
       const rows = await api(`/api/intelligence/chat/history?conversationId=${encodeURIComponent(conversationId)}`);
       // A slow response from a chat the user has since left must not replace
       // the currently visible conversation's messages.
