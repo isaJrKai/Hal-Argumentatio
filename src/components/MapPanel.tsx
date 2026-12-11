@@ -848,6 +848,8 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
             {territoryResults.map(candidate => {
               const audit = websiteAuditByCandidate[candidate.businessName];
               const technical = audit?.technicalSeoAudit;
+              const mobilePageSpeed = audit?.pageSpeedAudit?.mobile;
+              const desktopPageSpeed = audit?.pageSpeedAudit?.desktop;
               return (
                 <div key={candidate.businessName} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -859,7 +861,13 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                       </p>
                     )}
                     {technical?.issues?.length > 0 && <p className="text-[10px] text-amber-400 mt-1">{technical.issues.slice(0, 3).join(' · ')}</p>}
-                    {audit && <p className="text-[9px] text-text-dim mt-1">PageSpeed: {audit.pageSpeedStatus || 'not configured'} · {technical ? 'Homepage inspection only' : 'Connectivity-only result'}</p>}
+                    {audit && (
+                      <div className="text-[9px] text-text-dim mt-1 space-y-0.5">
+                        <p>PageSpeed: {audit.pageSpeedStatus || 'unavailable'} · mobile performance {mobilePageSpeed?.performanceScore == null ? '—' : `${mobilePageSpeed.performanceScore}/100`} · accessibility {mobilePageSpeed?.accessibilityScore == null ? '—' : `${mobilePageSpeed.accessibilityScore}/100`} · desktop {desktopPageSpeed?.performanceScore == null ? '—' : `${desktopPageSpeed.performanceScore}/100`}</p>
+                        {mobilePageSpeed?.metrics && <p>Mobile lab: LCP {mobilePageSpeed.metrics.largestContentfulPaintMs == null ? '—' : `${(mobilePageSpeed.metrics.largestContentfulPaintMs / 1000).toFixed(1)}s`} · CLS {mobilePageSpeed.metrics.cumulativeLayoutShift == null ? '—' : mobilePageSpeed.metrics.cumulativeLayoutShift.toFixed(2)} · TBT {mobilePageSpeed.metrics.totalBlockingTimeMs == null ? '—' : `${Math.round(mobilePageSpeed.metrics.totalBlockingTimeMs)}ms`}</p>}
+                        {mobilePageSpeed?.opportunities?.length > 0 && <p className="text-amber-400">{mobilePageSpeed.opportunities.slice(0, 2).join(' · ')}</p>}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
