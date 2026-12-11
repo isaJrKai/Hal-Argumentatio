@@ -1,0 +1,58 @@
+export type ChatProvider = 'anthropic' | 'gemini' | 'nemotron' | 'dual';
+
+export interface ChatProviderAvailability {
+  requestedProvider?: string;
+  enableGrounding: boolean;
+  geminiConfigured: boolean;
+  nemotronConfigured: boolean;
+  anthropicConfigured: boolean;
+}
+
+/**
+ * Resolve a chat provider from server-verified credential availability.
+ * Grounded search is deliberately restricted to Gemini.
+ */
+export function resolveChatProvider(availability: ChatProviderAvailability): ChatProvider {
+  const {
+    requestedProvider,
+    enableGrounding,
+    geminiConfigured,
+    nemotronConfigured,
+    anthropicConfigured,
+  } = availability;
+  const requested = requestedProvider?.trim().toLowerCase();
+
+  if (enableGrounding) {
+    if (geminiConfigured) return 'gemini';
+    throw new Error('Search grounding requires a configured Gemini API key. Configure Gemini in Settings or turn off Search and retry.');
+  }
+
+  if (requested === 'anthropic' && anthropicConfigured) return 'anthropic';
+  if (requested === 'gemini' && geminiConfigured) return 'gemini';
+  if (requested === 'nemotron' && nemotronConfigured) return 'nemotron';
+  if (requested === 'dual' && geminiConfigured && nemotronConfigured) return 'dual';
+
+  const requestedProviderUnavailable =
+    (requested === 'anthropic' && !anthropicConfigured) ||
+    (requested === 'gemini' && !geminiConfigured) ||
+    (requested === 'nemotron' && !nemotronConfigured);
+
+  if (requestedProviderUnavailable && anthropicConfigured) return 'anthropic';
+
+  if (requested === 'dual') {
+    if (geminiConfigured) return 'gemini';
+    if (nemotronConfigured) return 'nemotron';
+  }
+
+  if (!requested) {
+    if (geminiConfigured) return 'gemini';
+    if (nemotronConfigured) return 'nemotron';
+    if (anthropicConfigured) return 'anthropic';
+  }
+
+  if (geminiConfigured) return 'gemini';
+  if (nemotronConfigured) return 'nemotron';
+  if (anthropicConfigured) return 'anthropic';
+
+  throw new Error('No AI provider is configured. Add a Gemini, NVIDIA Nemotron, or Anthropic key in Settings before starting a chat.');
+}
