@@ -24,6 +24,7 @@ const leadB = `lead_b_${suffix}`;
 const leadConcurrentA = `lead_concurrent_${suffix}`;
 const leadFullFlowA = `lead_full_flow_${suffix}`;
 const leadAcceptanceA = `lead_acceptance_${suffix}`;
+const leadIdentityA = `lead_identity_${suffix}`;
 
 let dbAvailable = false;
 let tokenA = '';
@@ -57,13 +58,15 @@ describe('client project HTTP route tenant isolation', () => {
                  ($11, $12, $13, $14, $15, 'qualified'),
                  ($16, $17, $18, $19, $20, 'closed_won'),
                  ($21, $22, $23, $24, $25, 'proposal'),
-                 ($26, $27, $28, $29, $30, 'closed_won')`,
+                 ($26, $27, $28, $29, $30, 'closed_won'),
+                 ($31, $32, $33, $34, $35, 'qualified')`,
         [leadA, tenantA, 'Tenant A Roofing', 'Kampala', 'roofing',
           leadRevenueA, tenantA, 'Tenant A HVAC', 'Kampala', 'hvac',
           leadB, tenantB, 'Tenant B Electrical', 'London', 'electrical',
           leadConcurrentA, tenantA, 'Tenant A Concurrent Conversion', 'Kampala', 'roofing',
           leadFullFlowA, tenantA, 'Tenant A End-to-End Plumbing', 'Kampala', 'plumbing',
-          leadAcceptanceA, tenantA, 'Tenant A Acceptance Test', 'Kampala', 'consulting']
+          leadAcceptanceA, tenantA, 'Tenant A Acceptance Test', 'Kampala', 'consulting',
+          leadIdentityA, tenantA, 'Tenant A Identity Review', 'Kampala', 'roofing']
       );
 
       tokenA = await login(emailA);
@@ -84,7 +87,7 @@ describe('client project HTTP route tenant isolation', () => {
       await pool.query('DELETE FROM proposals WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM revenue_records WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM client_projects WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM lead_events WHERE lead_id = ANY($1::text[])', [[leadA, leadRevenueA, leadB, leadConcurrentA, leadFullFlowA, leadAcceptanceA]]);
+      await pool.query('DELETE FROM lead_events WHERE lead_id = ANY($1::text[])', [[leadA, leadRevenueA, leadB, leadConcurrentA, leadFullFlowA, leadAcceptanceA, leadIdentityA]]);
       await pool.query('DELETE FROM leads WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM audit_logs WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM contractors WHERE id = ANY($1::text[])', [[tenantA, tenantB]]);
@@ -778,6 +781,154 @@ describe('client project HTTP route tenant isolation', () => {
       [leadA, tenantA]
     )).rows;
     expect(unchanged).toMatchObject({ business_name: 'Tenant A Roofing', status: 'closed_won' });
+  });
+
+  it('requires tenant-scoped human identity confirmation bound to the current lead fields', async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+
+    const networkEvidence = {
+      hostname: 'tenant-a-identity.example.test',
+      dnsResolved: true,
+      httpReachable: true,
+      httpStatus: 200,
+      sslSecured: true,
+      phoneValid: true,
+      isDummyPhone: false,
+      verifiedAt: new Date().toISOString(),
+      reasons: []
+    };
+    await pool.query(
+      `UPDATE leads
+       SET website_url = $2,
+           dns_verified = true,
+           verification_status = 'UNVERIFIED_STAGING',
+           grounding_evidence = $3::jsonb,
+           updated_at = NOW() - INTERVAL '1 second'
+       WHERE id = $1 AND contractor_id = $4`,
+      [leadIdentityA, 'https://tenant-a-identity.example.test', JSON.stringify(networkEvidence), tenantA]
+    );
+    await pool.query(
+      `INSERT INTO lead_events (id, lead_id, event_type, new_stage, notes)
+       VALUES ($1, $2, 'GroundingVerified', 'qualified', 'Test-only live grounding evidence')`,
+      [randomUUID(), leadIdentityA]
+    );
+
+    const payload = {
+      confirmed: true,
+      sourceUrl: 'https://directory.example.test/business/tenant-a-identity',
+      notes: 'Public directory entry matches the registered business name and its listed contact information.'
+    };
+
+    const invalidSource = await request(app)
+      .post(`/api/leads/${leadIdentityA}/confirm-identity`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ ...payload, sourceUrl: 'http://127.0.0.1/private' });
+    expect(invalidSource.status).toBe(400);
+
+    const foreignConfirmation = await request(app)
+      .post(`/api/leads/${leadIdentityA}/confirm-identity`)
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send(payload);
+    expect(foreignConfirmation.status).toBe(404);
+
+    const confirmed = await request(app)
+      .post(`/api/leads/${leadIdentityA}/confirm-identity`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send(payload);
+    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
+    expect(confirmed.body).toMatchObject({
+      success: true,
+      leadId: leadIdentityA,
+      verificationStatus: 'VERIFIED',
+      businessIdentityConfirmed: true,
+      identityConfirmation: {
+        method: 'human_review',
+        confirmed: true,
+        sourceUrl: payload.sourceUrl,
+        confirmedBy: tenantA
+      }
+    });
+    expect(confirmed.body.identityConfirmation.identityHash).toMatch(/^[a-f0-9]{64}$/);
+
+    const ownerList = await request(app)
+      .get('/api/leads')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(ownerList.status).toBe(200);
+    expect(ownerList.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: leadIdentityA,
+        verificationStatus: 'VERIFIED',
+        businessIdentityConfirmed: true
+      })
+    ]));
+
+    // Human confirmation must stop authorizing outreach after its supporting
+    // network evidence has aged beyond the 30-day validity window.
+    const expiredNetworkEvidenceAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
+    await pool.query(
+      `UPDATE leads
+       SET grounding_evidence = jsonb_set(
+         grounding_evidence,
+         '{network,verifiedAt}',
+         to_jsonb($3::text),
+         true
+       )
+       WHERE id = $1 AND contractor_id = $2`,
+      [leadIdentityA, tenantA, expiredNetworkEvidenceAt]
+    );
+
+    const expiredOwnerList = await request(app)
+      .get('/api/leads')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(expiredOwnerList.status).toBe(200);
+    expect(expiredOwnerList.body).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: leadIdentityA,
+        verificationStatus: 'UNVERIFIED_STAGING',
+        businessIdentityConfirmed: false
+      })
+    ]));
+
+    const foreignList = await request(app)
+      .get('/api/leads')
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(foreignList.status).toBe(200);
+    expect(foreignList.body).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: leadIdentityA })
+    ]));
+
+    const events = await pool.query(
+      `SELECT event_type, notes FROM lead_events
+       WHERE lead_id = $1 AND event_type = 'BusinessIdentityConfirmed'`,
+      [leadIdentityA]
+    );
+    expect(events.rows).toHaveLength(1);
+    expect(events.rows[0].notes).toContain('directory.example.test');
+
+    const changed = await request(app)
+      .put(`/api/leads/${leadIdentityA}`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ businessName: 'Tenant A Identity Review Updated' });
+    expect(changed.status).toBe(200);
+
+    const [afterChange] = (await pool.query(
+      `SELECT business_name, verification_status, dns_verified, grounding_evidence
+       FROM leads WHERE id = $1 AND contractor_id = $2`,
+      [leadIdentityA, tenantA]
+    )).rows;
+    expect(afterChange.business_name).toBe('Tenant A Identity Review Updated');
+    expect(afterChange.verification_status).toBe('UNVERIFIED_STAGING');
+    expect(afterChange.dns_verified).toBe(false);
+    expect(afterChange.grounding_evidence.businessIdentityConfirmed).toBe(false);
+    expect(afterChange.grounding_evidence.identityConfirmation).toBeNull();
+    expect(afterChange.grounding_evidence.network).toBeNull();
+
+    const staleConfirmation = await request(app)
+      .post(`/api/leads/${leadIdentityA}/confirm-identity`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send(payload);
+    expect(staleConfirmation.status).toBe(409);
+    expect(staleConfirmation.body.code).toBe('NETWORK_GROUNDING_REQUIRED');
   });
 
   it('closes a qualified tenant-owned deal atomically and keeps revenue tenant-scoped', async (ctx) => {

@@ -42,6 +42,7 @@ export interface GroundingVerificationResult {
     sslSecured: boolean;
     phoneValid: boolean;
     isDummyPhone: boolean;
+    businessIdentityConfirmed: boolean;
     reasons: string[];
     verifiedAt: string;
   };
@@ -390,33 +391,48 @@ export async function verifyLeadGrounding(lead: {
   websiteUrl?: string;
   phone?: string;
   isSynthetic?: boolean;
+  businessIdentityConfirmed?: boolean;
 }): Promise<GroundingVerificationResult> {
   const reasons: string[] = [];
 
-  // Flag if explicitly marked synthetic
   if (lead.isSynthetic) {
     reasons.push('Lead is explicitly marked as synthetic/simulated');
   }
 
-  // 1. Validate Phone
   const phoneValidation = validatePhoneNumber(lead.phone || '');
   if (!phoneValidation.isValid) {
     reasons.push(`Phone validation failed: ${phoneValidation.rejectionReason}`);
   }
 
-  // 2. Validate Domain
   const domainValidation = await validateDomainAndDns(lead.websiteUrl || '');
   if (!domainValidation.dnsResolved) {
-    reasons.push(`Domain validation failed: ${domainValidation.rejectionReason}`);
+    reasons.push(`Domain validation failed: ${domainValidation.rejectionReason || 'No verified public DNS result'}`);
+  }
+  if (!domainValidation.httpReachable) {
+    reasons.push('The submitted website did not return a confirmed reachable HTTP response.');
   }
 
-  const isGroundTruth = phoneValidation.isValid && domainValidation.dnsResolved && !lead.isSynthetic;
+  // DNS and phone-format checks establish reachability/format, not ownership.
+  // Only a separate, audited human identity confirmation may establish that
+  // these contact details belong to the named business.
+  const businessIdentityConfirmed = lead.businessIdentityConfirmed === true;
+  if (!businessIdentityConfirmed) {
+    reasons.push('Business identity has not been human-confirmed against a public source.');
+  }
 
-  let status: GroundingVerificationResult['status'] = 'VERIFIED';
-  if (lead.isSynthetic || phoneValidation.isDummyFictional || !domainValidation.dnsResolved) {
+  const isGroundTruth = Boolean(
+    !lead.isSynthetic &&
+    phoneValidation.isValid &&
+    domainValidation.dnsResolved &&
+    domainValidation.httpReachable &&
+    businessIdentityConfirmed
+  );
+
+  let status: GroundingVerificationResult['status'] = 'UNVERIFIED_STAGING';
+  if (lead.isSynthetic || phoneValidation.isDummyFictional) {
     status = 'FABRICATED_REJECTED';
-  } else if (!phoneValidation.isValid || !domainValidation.httpReachable) {
-    status = 'UNVERIFIED_STAGING';
+  } else if (isGroundTruth) {
+    status = 'VERIFIED';
   }
 
   return {
@@ -430,6 +446,7 @@ export async function verifyLeadGrounding(lead: {
       sslSecured: domainValidation.sslSecured,
       phoneValid: phoneValidation.isValid,
       isDummyPhone: phoneValidation.isDummyFictional,
+      businessIdentityConfirmed,
       reasons,
       verifiedAt: new Date().toISOString()
     }
@@ -459,6 +476,7 @@ export function enforceFailClosedOutreachGate(lead: {
   sourceType?: string;
   verificationStatus?: string;
   dnsVerified?: boolean;
+  businessIdentityConfirmed?: boolean;
   websiteUrl?: string;
   phone?: string;
   phoneEncrypted?: string;
@@ -487,7 +505,14 @@ export function enforceFailClosedOutreachGate(lead: {
     );
   }
 
-  // 3. Invariant: DNS verification check
+  // 3. Invariant: human-confirmed business identity.
+  // Network reachability alone never proves that a number or website belongs
+  // to the named business.
+  if (lead.businessIdentityConfirmed !== true) {
+    violations.push('Business identity has not been explicitly confirmed by an authorized human reviewer');
+  }
+
+  // 4. Invariant: DNS verification check
   if (lead.websiteUrl && lead.dnsVerified === false) {
     violations.push('Lead domain failed live DNS ground-truth resolution');
   }
@@ -547,6 +572,7 @@ export async function verifyAndGateLeadOutreach(lead: {
   sourceType?: string;
   verificationStatus?: string;
   dnsVerified?: boolean;
+  businessIdentityConfirmed?: boolean;
   channel?: 'phone' | 'email' | 'sms' | 'whatsapp';
 }): Promise<void> {
   // If not yet verified or missing DNS status, run real-time network grounding
@@ -555,7 +581,8 @@ export async function verifyAndGateLeadOutreach(lead: {
       businessName: lead.businessName,
       websiteUrl: lead.websiteUrl,
       phone: lead.phone,
-      isSynthetic: lead.isSynthetic
+      isSynthetic: lead.isSynthetic,
+      businessIdentityConfirmed: lead.businessIdentityConfirmed === true
     });
     lead.verificationStatus = grounding.status;
     lead.dnsVerified = grounding.evidence.dnsResolved;

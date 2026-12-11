@@ -36,6 +36,47 @@ describe('Public data exposure security', () => {
     expect(htmlRoute).toContain('hasOwnedLandingPageConfig(artifact)');
   });
 
+
+  it('requires audited human identity confirmation before outreach or lead-grounded publishing', () => {
+    const confirmStart = source.indexOf("app.post('/api/leads/:id/confirm-identity'");
+    const confirmEnd = source.indexOf("app.post('/api/leads/verify-all'", confirmStart);
+    expect(confirmStart).toBeGreaterThanOrEqual(0);
+    expect(confirmEnd).toBeGreaterThan(confirmStart);
+    const confirmRoute = source.slice(confirmStart, confirmEnd);
+
+    expect(confirmRoute).toContain('eq(leads.contractorId, contractorId)');
+    expect(confirmRoute).toContain('networkEvidence.httpReachable !== true');
+    expect(confirmRoute).toContain('networkEvidence.phoneValid !== true');
+    expect(confirmRoute).toContain('identityHash');
+    expect(confirmRoute).toContain('eventType: \'BusinessIdentityConfirmed\'');
+    expect(confirmRoute).toContain('recordWorkEvent(tx');
+
+    const saveStart = source.indexOf("app.post('/api/landing-pages/save'");
+    const publishStart = source.indexOf("app.post('/api/landing-pages/:id/publish'");
+    const publishEnd = source.indexOf("app.get('/api/public/form/dispatch'", publishStart);
+    expect(saveStart).toBeGreaterThanOrEqual(0);
+    expect(publishStart).toBeGreaterThan(saveStart);
+    expect(publishEnd).toBeGreaterThan(publishStart);
+    const saveRoute = source.slice(saveStart, publishStart);
+    const publishRoute = source.slice(publishStart, publishEnd);
+    expect(saveRoute).toContain('hasHumanConfirmedLeadIdentity(sourceLead)');
+    expect(publishRoute).toContain('hasHumanConfirmedLeadIdentity(sourceLead)');
+
+    const batchStart = source.indexOf('enforceFailClosedOutreachGate({');
+    const batchEnd = source.indexOf('});', batchStart);
+    const batchGate = source.slice(batchStart, batchEnd);
+    expect(batchGate).toContain('hasHumanConfirmedLeadIdentity(lead)');
+    expect(source).toContain('hasHumanConfirmedLeadIdentity(storedLead)');
+  });
+
+  it('invalidates identity proof when business identity or contact fields change', () => {
+    expect(source).toContain('identityFieldsChanged');
+    expect(source).toContain("safeUpdates.verificationStatus = 'UNVERIFIED_STAGING'");
+    expect(source).toContain('safeUpdates.dnsVerified = false');
+    expect(source).toContain('identityConfirmation: null');
+    expect(source).toContain('identityVerificationReset: identityFieldsChanged');
+  });
+
   it('never publishes arbitrary client-supplied HTML or unowned page configuration', () => {
     const saveStart = source.indexOf("app.post('/api/landing-pages/save'");
     const saveEnd = source.indexOf("app.get('/api/public/form/dispatch'", saveStart);

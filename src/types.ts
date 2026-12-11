@@ -20,6 +20,7 @@ export interface Lead {
   sourceType?: 'live_harvest' | 'google_places' | 'ai_discovery_unverified' | 'synthetic_fallback' | 'manual' | 'google_ads' | 'spreadsheet_import' | 'openstreetmap_poi' | 'unknown';
   verificationStatus?: 'VERIFIED' | 'UNVERIFIED_STAGING' | 'FABRICATED_REJECTED';
   dnsVerified?: boolean;
+  businessIdentityConfirmed?: boolean;
   groundingEvidence?: {
     hostname?: string;
     dnsResolved?: boolean;
@@ -27,6 +28,27 @@ export interface Lead {
     sslSecured?: boolean;
     phoneValid?: boolean;
     isDummyPhone?: boolean;
+    businessIdentityConfirmed?: boolean;
+    identityConfirmation?: {
+      method?: 'human_review';
+      confirmed?: boolean;
+      sourceUrl?: string;
+      notes?: string;
+      confirmedBy?: string;
+      confirmedAt?: string;
+      identityHash?: string;
+    } | null;
+    network?: {
+      hostname?: string;
+      dnsResolved?: boolean;
+      httpReachable?: boolean;
+      httpStatus?: number;
+      sslSecured?: boolean;
+      phoneValid?: boolean;
+      isDummyPhone?: boolean;
+      reasons?: string[];
+      verifiedAt?: string;
+    } | null;
     reasons?: string[];
     verifiedAt?: string;
     source?: string;
