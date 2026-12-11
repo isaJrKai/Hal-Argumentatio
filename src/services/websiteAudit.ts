@@ -259,7 +259,7 @@ export function extractSitemapUrls(xml: string, originUrl: string, limit = 5): s
 export function parseRobotsDisallowRules(body: string): string[] {
   const rules: string[] = [];
   for (const block of body.split(/\r?\n\s*\r?\n/)) {
-    const lines = block.split(/\r?\n/).map(line => line.trim());
+    const lines = block.split(/\r?\n/).map(line => line.split('#')[0].trim()).filter(Boolean);
     const agents = lines.filter(line => /^user-agent:/i.test(line)).map(line => line.split(':').slice(1).join(':').trim().toLowerCase());
     if (!agents.includes('*') && !agents.includes('hal-website-audit')) continue;
     for (const line of lines) {
@@ -274,7 +274,7 @@ export function parseRobotsDisallowRules(body: string): string[] {
 function isAllowedByRobots(path: string, rules: string[]): boolean {
   return !rules.some(rule => {
     const conservativePrefix = rule.split('*')[0].replace(/\$$/, '');
-    return conservativePrefix.length > 0 && path.startsWith(conservativePrefix);
+    return conservativePrefix.length === 0 || path.startsWith(conservativePrefix);
   });
 }
 
