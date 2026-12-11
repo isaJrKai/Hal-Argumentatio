@@ -26,13 +26,14 @@ describe('website technical SEO inspection', () => {
 
   it('reads robots exclusions for the audit crawler without applying unrelated bot groups', () => {
     const rules = parseRobotsDisallowRules(`User-agent: *
-Disallow: /private
+Disallow: /private # private account paths
 Disallow: /staging*
+Disallow: *
 
 User-agent: Googlebot
 Disallow: /images
 `);
-    expect(rules).toEqual(['/private', '/staging*']);
+    expect(rules).toEqual(['/private', '/staging*', '*']);
   });
 
   it('limits sitemap discovery to unique same-origin URLs', () => {
