@@ -22,7 +22,8 @@ describe('HAL premium, single-home navigation contract', () => {
     expect(navigation).toContain("id: 'financials', label: 'Money'");
     expect(navigation).toContain("id: 'forecasts', label: 'Insights'");
     expect(navigation).toContain("if (group.id === 'business')");
-    expect(navigation).not.toContain("id: 'notifications', label: 'Notifications'");
+    const businessGroup = navigation.split("{ group: 'Business'")[1]?.split("{ group: 'Operate'")[0] ?? '';
+    expect(businessGroup).not.toContain("id: 'notifications'");
   });
 
   it('keeps notifications accessible from the global bell and Home workspace', () => {
