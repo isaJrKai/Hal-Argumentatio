@@ -24,7 +24,8 @@ HAL should feel capable without exposing its internal complexity. A screen exist
 - Form labels, badges and supporting metadata: 12px, with essential instructions never reduced below 14px.
 - Primary workspace headings: 22px desktop and 20px on phones; section headings should be visibly subordinate.
 - Navigation labels: 14px. Navigation glyphs: 18px; ordinary action icons: 16px; inline icons: 14px. Reserve 20px icons for genuinely prominent workspace actions.
-- Keep icon glyph size separate from hit-area size. Primary actions and form controls remain at least 44px high; desktop secondary navigation may be 40–42px; mobile navigation targets remain at least 44px.
+- Keep icon glyph size separate from hit-area size. Primary actions and form controls remain at least 44px high; desktop secondary navigation may be 40–42px; mobile navigation targets remain at least 48px.
+- Input, select and textarea text remains 16px at every viewport to preserve readable entry and avoid mobile browser zoom. Default control text is 14px unless the workflow requires a larger size.
 - Mobile bottom-navigation glyphs: 18px with 12px labels. Do not enlarge icons simply to fill their controls.
 - Preserve comfortable line height, wrapping and spacing at 320px, 375px, 768px, 1024px and wide desktop widths.
 - Tables may be information-dense, but values, headers and row actions must remain readable and scroll safely.
