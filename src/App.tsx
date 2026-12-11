@@ -1015,6 +1015,12 @@ export default function App() {
   const primaryNavigationGroups = getPrimaryNavigationGroups(contractor?.role === 'admin');
 
   const unreadNotificationsCount = notifications.filter(notification => !notification.read).length;
+  const dueFollowUpsCount = leads.filter(lead => {
+    if (lead.status !== 'contacted') return false;
+    const updatedAt = new Date(lead.updatedAt).getTime();
+    return Number.isFinite(updatedAt) && Date.now() - updatedAt >= 2 * 24 * 60 * 60 * 1000;
+  }).length;
+  const notificationsAttentionCount = unreadNotificationsCount + dueFollowUpsCount;
   const contractorFirstName = contractor?.name ? contractor.name.split(' ')[0] : 'Operator';
 
   const isDark = theme === 'dark';
@@ -1208,7 +1214,7 @@ export default function App() {
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         contractorName={contractor?.name}
         companyLogo={companyLogo}
-        unreadNotificationsCount={unreadNotificationsCount}
+        unreadNotificationsCount={notificationsAttentionCount}
         onOpenAssistant={() => setIsAssistantOpen(true)}
         onToggleTheme={toggleTheme}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
@@ -1249,7 +1255,7 @@ export default function App() {
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
                         {item.id === 'notifications' && unreadNotificationsCount > 0 && (
                           <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
-                            {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+                            {notificationsAttentionCount > 99 ? '99+' : notificationsAttentionCount}
                           </span>
                         )}
                       </button>
