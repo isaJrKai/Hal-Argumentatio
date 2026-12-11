@@ -1449,7 +1449,7 @@ aside.w-60 > div:last-child button {
   width: var(--hal-icon-navigation-size) !important;
   height: var(--hal-icon-navigation-size) !important;
 }
-.hal-global-search-control :is(svg.lucide) {
+.hal-global-search-control svg {
   width: 17px !important;
   height: 17px !important;
 }
