@@ -122,7 +122,12 @@ export default function LeadWebsiteAuditPanel({ lead, token, onRefresh }: LeadWe
     setError(null);
     const evidence = lead.groundingEvidence as (Lead['groundingEvidence'] & { websiteTechnicalAudit?: SavedPageAudit }) | undefined;
     setSavedAudit(evidence?.websiteTechnicalAudit || null);
-  }, [lead.id, lead.groundingEvidence]);
+  }, [lead.id]);
+
+  useEffect(() => {
+    const evidence = lead.groundingEvidence as (Lead['groundingEvidence'] & { websiteTechnicalAudit?: SavedPageAudit }) | undefined;
+    if (evidence?.websiteTechnicalAudit) setSavedAudit(evidence.websiteTechnicalAudit);
+  }, [lead.id, lead.groundingEvidence?.websiteTechnicalAudit]);
 
   const runAudit = async () => {
     if (!lead.websiteUrl || loading) return;
@@ -162,7 +167,7 @@ export default function LeadWebsiteAuditPanel({ lead, token, onRefresh }: LeadWe
   const generatedAt = report?.generatedAt || activeSavedAudit?.measuredAt || null;
 
   return (
-    <section className="border-t border-border-dark/60 pt-4 space-y-3" data-testid="lead-website-audit">
+    <div className="space-y-3" data-testid="lead-website-audit">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[10px] font-mono uppercase tracking-widest text-text-dim font-bold">Website & SEO audit</h3>
@@ -279,6 +284,6 @@ export default function LeadWebsiteAuditPanel({ lead, token, onRefresh }: LeadWe
           </div>
         )}
       </div>
-    </section>
+    </div>
   );
 }
