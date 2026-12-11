@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Activity, Users, Compass, Map, TrendingUp, Send, Check, Globe, FileCheck, Mail, Sparkles, Calculator, Briefcase, FileCheck2, Building2, FileText, DollarSign, LineChart, ListTodo, Bot, RefreshCw, Network, Share2, BookOpen, Settings, Shield, Play } from 'lucide-react';
+import { Activity, Users, Compass, Map, TrendingUp, Send, Check, Globe, FileCheck, Mail, Sparkles, Calculator, Briefcase, FileCheck2, Building2, FileText, DollarSign, Wallet, Bell, LineChart, ListTodo, RefreshCw, Network, Share2, BookOpen, Settings, Shield, Play } from 'lucide-react';
 
 export type NavigationItem = { id: string; label: string; icon: LucideIcon };
 export type NavigationGroup = { group: string; id: string; items: NavigationItem[] };
@@ -27,20 +27,22 @@ const WORKSPACE_GROUPS: NavigationGroup[] = [
     { id: 'contracts', label: 'Contracts', icon: FileCheck2 },
   ]},
   { group: 'Deliver', id: 'deliver', items: [{ id: 'delivery', label: 'Client work', icon: Briefcase }] },
+  { group: 'Business', id: 'business', items: [
+    { id: 'financials', label: 'Money', icon: Wallet },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'revenue-intelligence', label: 'Revenue intelligence', icon: LineChart },
+    { id: 'forecasts', label: 'Insights', icon: TrendingUp },
+  ]},
   { group: 'Operate', id: 'operate', items: [
     { id: 'work-queue', label: 'Tasks', icon: ListTodo },
     { id: 'work-history', label: 'Work history', icon: Activity },
     { id: 'scheduler', label: 'Schedules', icon: Play },
     { id: 'connectors', label: 'Connections', icon: Share2 },
-    { id: 'financials', label: 'Money', icon: DollarSign },
-    { id: 'forecasts', label: 'Insights', icon: LineChart },
     { id: 'staff', label: 'Team', icon: Users },
     { id: 'credentials', label: 'Settings', icon: Settings },
     { id: 'missions', label: 'Missions', icon: Briefcase },
-    { id: 'chat', label: 'HAL assistant', icon: Bot },
     { id: 'loop-engine', label: 'Operating loop', icon: RefreshCw },
     { id: 'neural', label: 'Decision engine', icon: Network },
-    { id: 'revenue-intelligence', label: 'Revenue intelligence', icon: LineChart },
     { id: 'drive', label: 'Company vault', icon: FileText },
     { id: 'skills', label: 'Verified tools', icon: Sparkles },
     { id: 'about', label: 'Operating guide', icon: BookOpen },
@@ -63,17 +65,18 @@ const WORKSPACE_ENTRY_TABS: Record<string, string> = {
   engage: 'communications',
   build: 'landing-studio',
   deliver: 'delivery',
+  business: 'financials',
   operate: 'work-queue',
 };
 
 export function getPrimaryNavigationGroups(isAdmin = false): NavigationGroup[] {
   return getNavigationGroups(isAdmin).map(group => {
+    // Business is intentionally expanded in the primary rail so Money and
+    // Notifications are always one click away; other workspaces stay compact.
+    if (group.id === 'business') return { ...group, items: group.items.map(item => ({ ...item })) };
     const entryId = WORKSPACE_ENTRY_TABS[group.id] ?? group.items[0]?.id;
     const entry = group.items.find(item => item.id === entryId) ?? group.items[0];
-    return {
-      ...group,
-      items: entry ? [{ ...entry, label: group.group }] : [],
-    };
+    return { ...group, items: entry ? [{ ...entry, label: group.group }] : [] };
   });
 }
 
