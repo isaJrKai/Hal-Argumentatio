@@ -742,24 +742,27 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               className="w-full bg-bg-subtle border border-border-dim hover:border-text-secondary/30 rounded-sm p-2 text-xs text-text-primary focus:outline-none focus:border-brand transition-colors cursor-pointer"
             >
               <option value="all">All cities</option>
-              {CITIES_CONFIG.filter((city, index, items) => items.findIndex(item => item.name === city.name) === index).map(city => (
-                <option key={city.id} value={city.name.toLowerCase()}>
-                  {city.name} · {city.country}
-                </option>
-              ))}
+              {['North America', 'Africa', 'Europe', 'China', 'Middle East', 'Other markets'].map(region => {
+                const regionCities = CITIES_CONFIG.filter((city, index, items) => {
+                  const unique = items.findIndex(item => item.name === city.name) === index;
+                  const cityRegion = city.marketRegion || (city.country === 'USA' || city.country === 'Canada' ? 'North America' : 'Other markets');
+                  return unique && cityRegion === region;
+                });
+                return regionCities.length ? (
+                  <optgroup key={region} label={region}>
+                    {regionCities.map(city => (
+                      <option key={city.id} value={city.name.toLowerCase()}>{city.name} · {city.country}</option>
+                    ))}
+                  </optgroup>
+                ) : null;
+              })}
               {Object.keys(cityCounts)
                 .filter(city => !CITIES_CONFIG.some(configured => configured.name.toLowerCase() === city.toLowerCase()))
                 .sort((a, b) => a.localeCompare(b))
                 .map(city => (
-                  <option key={city.toLowerCase()} value={city.toLowerCase()}>
-                    {city} · CRM
-                  </option>
+                  <option key={city.toLowerCase()} value={city.toLowerCase()}>{city} · CRM</option>
                 ))}
-                <option key={city} value={city.toLowerCase()}>
-                  {(city || 'TERRITORY').toUpperCase()} ({cityCounts[city]} leads)
-                </option>
-              ))}
-            </select>
+              </select>
           </div>
 
           {/* Status Selector */}
