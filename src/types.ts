@@ -1,4 +1,4 @@
-import type { WebsitePageAudit } from './services/websiteAudit';
+import type { PageSpeedAuditSummary, WebsitePageAudit } from './services/websiteAudit';
 
 export interface Lead {
   id: string;
@@ -281,6 +281,8 @@ export interface TechAuditReport {
   seoHealthScore: number | null;
   technicalSeoStatus?: 'measured_homepage' | 'unavailable' | 'not_reachable';
   technicalSeoAudit?: WebsitePageAudit | null;
+  pageSpeedAudit?: PageSpeedAuditSummary | null;
+  measurementLimitations?: string[];
   mobileViewportOptimized: boolean | null;
   hasGoogleMapsEmbed: boolean | null;
   estimatedLostLeadsMonthly: number | null;
@@ -289,7 +291,7 @@ export interface TechAuditReport {
   httpReachable: boolean;
   httpStatus: number | null;
   measurementStatus: 'measured' | 'partial' | 'unreachable';
-  pageSpeedStatus: 'not_configured' | 'measured';
+  pageSpeedStatus: 'not_configured' | 'measured' | 'partial' | 'unavailable';
   identifiedVulnerabilities: string[];
   recommendedFixes: string[];
   generatedAt: string;
