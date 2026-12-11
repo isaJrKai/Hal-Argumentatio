@@ -204,7 +204,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
                   'Analysis and recommendations only. Do not create, assign, execute, approve, cancel or complete any task.',
                   'Task status counts: ' + JSON.stringify(statusCounts),
                   'Recorded task summaries (maximum 25, descriptions and personal details omitted): ' + JSON.stringify(taskSummary),
-                ].join('\\n'),
+                ].join('\n'),
               });
             }}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 disabled:opacity-40 text-xs font-semibold"
