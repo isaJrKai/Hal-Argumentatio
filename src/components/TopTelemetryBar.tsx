@@ -90,8 +90,8 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9 font-sans text-left"
         >
           <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
-            <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
-            <span className="hidden sm:inline text-xs font-sans truncate">Search</span>
+            <Search className="w-5 h-5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
+            <span className="hidden sm:inline text-sm font-sans truncate">Search</span>
           </span>
           <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
             ⌘K
@@ -107,7 +107,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
               aria-label="Workspace city"
               value={activeCity}
               onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
-              className="max-w-[132px] px-2.5 py-2 rounded-md text-xs font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
+              className="max-w-[160px] px-3 py-2 rounded-md text-sm font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
             >
               {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
                 <option key={city} value={city}>{city}</option>
@@ -124,7 +124,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
               className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/85 text-accent-contrast text-xs font-mono font-bold transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 group shrink-0"
               title="Download & Install HAL Desktop or Mobile App (Disappears once downloaded)"
             >
-              <Download className="w-3.5 h-3.5 text-accent-contrast group-hover:translate-y-0.5 transition-transform" />
+              <Download className="w-5 h-5 text-accent-contrast group-hover:translate-y-0.5 transition-transform" />
               <span className="hidden sm:inline">DOWNLOAD APP</span>
               <span className="sm:hidden">DOWNLOAD</span>
             </button>
@@ -138,7 +138,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             title="Ask HAL (Ctrl/⌘ + J)"
             aria-label="Ask HAL"
           >
-            <Sparkles className="w-4 h-4 text-accent" />
+            <Sparkles className="w-5 h-5 text-accent" />
             <span className="hidden sm:inline text-xs font-medium">Ask HAL</span>
           </button>
 
@@ -150,7 +150,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             title="Notifications and follow-ups"
             aria-label={`Notifications, ${unreadNotificationsCount} items need attention`}
           >
-            <Bell className="w-4 h-4" />
+            <Bell className="w-5 h-5" />
             {unreadNotificationsCount > 0 && (
               <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-0.5 bg-negative text-white rounded-full text-[8px] font-mono font-bold flex items-center justify-center shadow-xs">
                 {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
@@ -182,7 +182,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
               className="p-1.5 rounded-lg text-text-tertiary hover:text-negative hover:bg-bg-subtle transition-all cursor-pointer"
               title="Sign Out"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-5 h-5" />
             </button>
           )}
         </div>
