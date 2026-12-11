@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Bell, CheckCheck, CircleAlert, Clock3, ArrowUpRight, Inbox, Wallet } from 'lucide-react';
-import type { Notification } from '../types';
+import type { Lead, Notification } from '../types';
 
 interface NotificationsPanelProps {
   notifications: Notification[];
+  leads: Lead[];
   onMarkRead: (id: string) => void;
+  onOpenFollowUp: (leadId: string) => void;
   onMarkAllRead: () => void;
   onNavigate: (tab: string) => void;
 }
@@ -23,7 +25,7 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-export default function NotificationsPanel({ notifications, onMarkRead, onMarkAllRead, onNavigate }: NotificationsPanelProps) {
+export default function NotificationsPanel({ notifications, leads, onMarkRead, onMarkAllRead, onNavigate, onOpenFollowUp }: NotificationsPanelProps) {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const ordered = useMemo(
     () => [...notifications].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
@@ -31,6 +33,17 @@ export default function NotificationsPanel({ notifications, onMarkRead, onMarkAl
   );
   const visible = filter === 'unread' ? ordered.filter(item => !item.read) : ordered;
   const unreadCount = ordered.filter(item => !item.read).length;
+  // Reuse the Outreach queue's existing rule: a contacted prospect is due for
+  // a second touch after two days without an update. These are derived from
+  // authoritative lead records and clear when the lead is updated.
+  const now = Date.now();
+  const followUps = leads
+    .filter(lead => {
+      if (lead.status !== 'contacted') return false;
+      const updatedAt = new Date(lead.updatedAt).getTime();
+      return Number.isFinite(updatedAt) && now - updatedAt >= 2 * 24 * 60 * 60 * 1000;
+    })
+    .sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
 
   const openNotification = (item: Notification) => {
     if (!item.read) onMarkRead(item.id);
@@ -53,6 +66,38 @@ export default function NotificationsPanel({ notifications, onMarkRead, onMarkAl
         </div>
       </header>
 
+      {followUps.length > 0 && (
+        <section className="space-y-3" aria-labelledby="follow-up-title">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] uppercase tracking-[0.16em] font-semibold text-warning">Needs attention</p>
+              <h2 id="follow-up-title" className="text-base font-semibold mt-0.5">Prospect follow-ups</h2>
+            </div>
+            <span className="rounded-full px-2.5 py-1 bg-warning/10 border border-warning/25 text-warning text-xs font-semibold tabular-nums">{followUps.length} due</span>
+          </div>
+          <div className="rounded-xl border border-warning/20 bg-bg-raised divide-y divide-border-dim overflow-hidden">
+            {followUps.map(lead => {
+              const daysSinceUpdate = Math.floor((now - new Date(lead.updatedAt).getTime()) / (24 * 60 * 60 * 1000));
+              return (
+                <article key={lead.id} className="p-4 flex items-center gap-3">
+                  <div className="h-10 w-10 shrink-0 rounded-xl bg-warning/10 border border-warning/20 text-warning flex items-center justify-center">
+                    <Clock3 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold truncate">{lead.businessName}</h3>
+                    <p className="mt-0.5 text-xs text-text-secondary">{lead.city} · Contacted {daysSinceUpdate} days ago</p>
+                    <p className="mt-1 text-[11px] text-text-tertiary">Second touch review · No message has been sent</p>
+                  </div>
+                  <button type="button" onClick={() => onOpenFollowUp(lead.id)} className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-border-dim px-3 py-2 text-xs font-semibold text-text-primary hover:bg-bg-subtle">
+                    Open outreach <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <div className="flex items-center gap-2" role="tablist" aria-label="Notification filter">
         <button type="button" role="tab" aria-selected={filter === 'all'} onClick={() => setFilter('all')} className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${filter === 'all' ? 'bg-accent-dim border-accent/30 text-text-primary' : 'border-border-dim text-text-secondary hover:bg-bg-subtle'}`}>
           All activity <span className="ml-1 tabular-nums">{ordered.length}</span>
@@ -68,7 +113,7 @@ export default function NotificationsPanel({ notifications, onMarkRead, onMarkAl
           return (
             <article key={item.id} className={`flex items-start gap-3 p-4 sm:p-5 transition-colors ${item.read ? 'bg-bg-raised' : 'bg-accent-dim/15'}`}>
               <div className={`h-10 w-10 rounded-xl border border-border-dim flex items-center justify-center shrink-0 ${item.read ? 'bg-bg-subtle text-text-secondary' : 'bg-accent-dim text-accent'}`}>
-                <Icon className="w-4.5 h-4.5" aria-hidden="true" />
+                <Icon className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -90,13 +135,13 @@ export default function NotificationsPanel({ notifications, onMarkRead, onMarkAl
             </article>
           );
         })}
-        {!visible.length && (
+        {!visible.length && followUps.length === 0 && (
           <div className="py-16 px-6 text-center">
             <div className="mx-auto h-12 w-12 rounded-2xl bg-bg-subtle border border-border-dim flex items-center justify-center text-text-tertiary">
               <Inbox className="w-5 h-5" />
             </div>
             <h2 className="mt-4 text-sm font-semibold">{filter === 'unread' ? 'You are all caught up' : 'No notifications yet'}</h2>
-            <p className="mt-1 text-xs text-text-secondary">New follow-ups, approvals and important business updates will appear here.</p>
+            <p className="mt-1 text-xs text-text-secondary">New approvals, money alerts and important business updates will appear here. Prospect follow-ups are listed above when due.</p>
           </div>
         )}
       </div>
