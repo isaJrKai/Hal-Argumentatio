@@ -1057,7 +1057,7 @@ export default function SettingsPanel({
         <p className="text-xs text-inherit opacity-80 leading-relaxed font-sans">
           Add credentials only for integrations that your workspace is authorized to use. Saved secrets are encrypted server-side. A saved key is not proof of provider connectivity or an enabled feature.
         </p>
-        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini and Anthropic are supported by HAL chat when a valid server or tenant credential is available. Claude is selected in the Intelligence chat provider switcher. OpenAI credentials can be stored but are not yet connected to inference. A saved key is not proof of provider connectivity.</p>
+        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini and Claude are available to HAL's central assistant when a valid server or tenant credential is available. Provider choice is configured above; no model picker is shown inside everyday workspaces. OpenAI credentials can be stored but are not yet connected to inference.</p>
 
         <div className={`mt-4 p-4 rounded-xl border ${innerBg} ${borderCol} space-y-2`}>
           <label htmlFor="hal-assistant-provider" className="block text-xs font-semibold text-text-primary">HAL assistant model preference</label>
@@ -1086,7 +1086,7 @@ export default function SettingsPanel({
             This is a preference, not a credential. HAL verifies that the selected provider is configured and falls back to another available provider when needed. Choose Automatic to let HAL route each conversation.
           </p>
           <p className="text-[11px] leading-relaxed text-text-tertiary">
-            Claude becomes selectable once an Anthropic key is saved below. OpenAI keys can currently be stored, but OpenAI chat inference is not yet connected.
+            Claude can be selected here, but it is usable only when an Anthropic key is configured below. OpenAI keys can currently be stored, but OpenAI chat inference is not yet connected.
           </p>
         </div>
 
