@@ -4038,7 +4038,7 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           googleRating: isPlaces ? (item.googleRating ?? null) : null,
           reviewScore: isPlaces ? (item.googleRating ?? null) : null,
           seoScore: Number.isFinite(Number((item.groundingEvidence as any)?.websiteTechnicalAudit?.technicalSeoScore))
-            ? Math.max(0, Math.min(100, Math.round(Number((item.groundingEvidence as any).websiteTechnicalAudit.technicalSeoScore))))
+            ? Math.max(0, Math.min(100, Math.round(Number((item.groundingEvidence as any).websiteTechnicalAudit.pageSpeed?.mobile?.seoScore ?? (item.groundingEvidence as any).websiteTechnicalAudit.technicalSeoScore))))
             : null,
           sentimentScore: null,
           verificationStatus,
@@ -5674,7 +5674,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       await pgDb.update(leads).set({
         sslStatus: report.sslStatus,
         ...(technicalAudit ? {
-          seoScore: technicalAudit.technicalSeoScore,
+          seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
           groundingEvidence: { ...priorEvidence, websiteTechnicalAudit: technicalAudit }
         } : {}),
         updatedAt: new Date()
