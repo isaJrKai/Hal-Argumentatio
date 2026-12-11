@@ -1216,7 +1216,7 @@ export default function SettingsPanel({
                   {connectorSaving.googleMaps ? 'Saving…' : 'Save credential'}
                 </button>
               </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: VITE_GOOGLE_MAPS_API_KEY</span>
+              <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Saved encrypted in this workspace and used server-side for Google Places prospect discovery. The key is never sent back to the browser.</p>
             </div>
 
             {/* Google Ads */}

@@ -103,11 +103,10 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ 
-          city: targetCity, 
+        body: JSON.stringify({
+          city: targetCity,
           niche: harvestNiche,
-          limit: harvestLimit,
-          activeAi: localStorage.getItem('hal_active_ai') || 'gemini'
+          limit: harvestLimit
         })
       });
       const data = await res.json();
@@ -954,7 +953,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                     className="w-full bg-brand text-black hover:bg-brand-dim disabled:opacity-40 py-2 rounded-sm font-mono text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Compass className="w-3.5 h-3.5 stroke-[2.5]" />
-                    {harvesting ? 'Scanning Web & Maps...' : 'EXECUTE SCAN'}
+                    {harvesting ? 'Searching Google Places...' : 'EXECUTE SCAN'}
                   </button>
                 </div>
               </div>
@@ -983,8 +982,8 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 <div className="bg-card-inner border border-border-dark/60 p-4 rounded-sm flex items-center gap-3">
                   <div className="w-4 h-4 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0"></div>
                   <div className="space-y-0.5">
-                    <p className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">HAL crawling maps, local web pages, and public profiles...</p>
-                    <p className="text-[10px] font-mono text-text-dim">Analyzing SSL endpoints, technical speed scores, and conducting customer sentiment vector audits...</p>
+                    <p className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">Searching Google Places for public business listings...</p>
+                    <p className="text-[10px] font-mono text-text-dim">Listings remain unverified until reviewed. Missing information is never guessed.</p>
                   </div>
                 </div>
               )}

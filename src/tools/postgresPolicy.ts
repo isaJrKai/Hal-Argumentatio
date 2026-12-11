@@ -28,7 +28,7 @@ export class PostgresToolPolicy implements ToolPolicy {
       `SELECT risk_level, requires_approval, enabled
        FROM capability_definitions
        WHERE capability_id = $1 AND (contractor_id = $2 OR contractor_id IS NULL)
-       ORDER BY (contractor_id = $2) DESC, version DESC
+       ORDER BY (contractor_id = $2) DESC NULLS LAST, version DESC
        LIMIT 1`,
       [input.capability, input.workspaceId],
     );

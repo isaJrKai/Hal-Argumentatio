@@ -6,6 +6,7 @@ import {
   DATABASE_MIGRATIONS,
 } from '../../src/db/migrations/runner';
 import type { SqlMigration } from '../../src/db/migrations/20261209_001_orchestration_core';
+import { PostgresToolPolicy } from '../../src/tools/postgresPolicy';
 
 const databaseUrl = process.env.HAL_MIGRATION_TEST_DATABASE_URL ||
   (process.env.CI === 'true' ? process.env.DATABASE_URL : undefined);
@@ -96,6 +97,59 @@ suite('PostgreSQL checksummed orchestration migrations', () => {
     const result = await applyDatabaseMigrations(migrationPool);
     expect(result.applied).toEqual([]);
     expect(result.alreadyApplied).toBe(DATABASE_MIGRATIONS.length);
+  });
+
+  it('registers territory discovery as a low-risk global capability and honors tenant overrides', async () => {
+    const registered = await migrationPool.query(
+      `SELECT capability_id, risk_level, requires_approval, handler_name, enabled, frozen
+       FROM capability_definitions
+       WHERE contractor_id IS NULL AND capability_id = $1 AND version = 1`,
+      ['tool.territory_search.run']
+    );
+    expect(registered.rows).toHaveLength(1);
+    expect(registered.rows[0]).toMatchObject({
+      capability_id: 'tool.territory_search.run',
+      risk_level: 'low',
+      requires_approval: false,
+      handler_name: 'territory_search',
+      enabled: true,
+      frozen: true,
+    });
+
+    const policy = new PostgresToolPolicy(migrationPool);
+    const request = {
+      workspaceId: 'tenant-a',
+      actor: { type: 'human' as const, id: 'owner-a', permissions: [] as string[] },
+      capability: 'tool.territory_search.run',
+      risk: 'read' as const,
+      requiresApproval: false,
+    };
+    await expect(policy.authorize(request)).resolves.toMatchObject({
+      decision: 'allow',
+      policy: 'tool.capability.allowed',
+    });
+
+    await migrationPool.query(
+      `INSERT INTO capability_definitions (
+        id, contractor_id, capability_id, version, name, description,
+        risk_level, requires_approval, handler_name, enabled
+      ) VALUES (
+        'tenant-a-territory-search-v2', 'tenant-a', 'tool.territory_search.run', 2,
+        'Territory discovery disabled', 'Workspace-level disable must override the global grant.',
+        'low', false, 'territory_search', false
+      )`
+    );
+    await expect(policy.authorize(request)).resolves.toMatchObject({
+      decision: 'deny',
+      policy: 'tool.capability.not_registered',
+    });
+    await expect(policy.authorize({
+      ...request,
+      workspaceId: 'tenant-b',
+    })).resolves.toMatchObject({
+      decision: 'allow',
+      policy: 'tool.capability.allowed',
+    });
   });
 
   it('refuses edits to a migration after it has been applied', async () => {
