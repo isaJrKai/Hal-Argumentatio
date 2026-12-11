@@ -1,6 +1,7 @@
 import { apiFetch } from '../lib/apiClient';
 import React, { useEffect, useRef, useState } from 'react';
 import { ServiceZone } from '../lib/indexedDbCache';
+import { CITIES_CONFIG } from '../config/cities';
 
 export interface LeadCoord {
   id: string;
@@ -84,6 +85,7 @@ declare global {
 
 const MAPLIBRE_VERSION = '5.6.1';
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const CHINA_MAP_STYLE = String((import.meta as any).env?.VITE_HAL_CHINA_MAP_STYLE_URL || '').trim();
 
 let mapLibreLoader: Promise<any> | null = null;
 function loadMapLibre(): Promise<any> {
@@ -163,6 +165,8 @@ export default function LeadMap({
   isDrawingZone = false, onAddZonePoint, drawingPoints = [], territoryResults = [],
   onImportTerritoryResult, territorySearchStatus
 }: LeadMapProps) {
+  const selectedMarket = CITIES_CONFIG.find(item => item.name.toLowerCase() === String(city || '').toLowerCase());
+  const mapStyle = selectedMarket?.marketRegion === 'China' && CHINA_MAP_STYLE ? CHINA_MAP_STYLE : OPENFREEMAP_STYLE;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
@@ -182,7 +186,7 @@ export default function LeadMap({
       if (disposed || !containerRef.current) return;
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: OPENFREEMAP_STYLE,
+        style: mapStyle,
         center: [center.lng, center.lat],
         zoom: 11,
         attributionControl: true
