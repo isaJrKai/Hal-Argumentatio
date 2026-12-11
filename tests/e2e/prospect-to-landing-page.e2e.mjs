@@ -96,7 +96,7 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     });
     expect(leadRow.rows[0].verification_status).not.toBe('VERIFIED');
 
-    const blockedButton = page.getByRole('button', { name: 'Verify Prospect Before Creating Draft' });
+    const blockedButton = page.getByRole('button', { name: 'Verify & Confirm Identity First' });
     await expect(blockedButton).toBeVisible();
     await expect(blockedButton).toBeDisabled();
 
