@@ -19,16 +19,20 @@ HAL should save operator time by accepting outcomes in one natural-language work
 9. n8n is an optional execution/integration adapter, not HAL's product UI or source of business truth. Evaluate its Sustainable Use License/commercial terms before customer-configurable workflow use. Keep HAL's native orchestration, tenant policy and audit ledger authoritative.
 10. Do not delete existing panels, routes, skills, or data stores until their dependencies, usage, migrations and replacement coverage are proven.
 
-## Existing baseline and known constraints
+## Existing baseline and code audit findings
 
-- Repository: isaJrKai/Hal-Argumentatio.
+- Repository: isaJrKai/Hal-Argumentatio; default branch: main.
 - Existing simplicity specification records 61 top-level TSX panels and an eight-destination primary navigation proposal. The current redesign is incomplete; a navigation pass is not a finished visual redesign.
-- Existing chat component: src/components/ChatBotPanel.tsx. It already supports projects, conversations, message history and optional grounding. Reuse and audit this before introducing a replacement.
+- Existing chat component: src/components/ChatBotPanel.tsx. It already supports projects, conversations, message history, archive/delete controls and optional search grounding. It posts to /api/intelligence/chat and refreshes persisted history from /api/intelligence/chat/history.
+- The current chat request hardcodes activeAi: 'dual'. This leaks an internal routing concept into the UI/backend contract and should be replaced by server-side task/provider routing; do not remove until backend compatibility and existing provider behaviour are mapped.
+- Chat is currently a standalone panel. Contextual AI buttons in email and landing-page workspaces must call the same conversation service with a context envelope, not create independent chat histories.
 - Existing app shell: src/App.tsx. Preserve deep links, role gates, tenant boundaries and existing contextual workflows while reducing visible destinations.
-- Existing SettingsPanel is large and already owns workspace configuration. Provider/key management should be consolidated into a clear provider section, not another AI destination.
+- Existing SettingsPanel already fetches provider credential readiness from /api/connectors/credentials and saves a selected service key through the same API. The UI clears the input after saving and reports that connectivity has not yet been tested. Reuse this security path after auditing server-side encryption, tenant scoping, provider validation and secret redaction. Do not create a second key store.
+- Existing SettingsPanel has many connector credentials and workspace/system settings. Simplify their presentation by grouping providers by user purpose and showing only configured status and actionable missing requirements; never echo secret values.
 - The current README documents that some legacy domains still use process-local JSON state. Durable background autonomy must not depend on process-local state.
 - Existing automation communications constraints remain: no outbound customer messaging during this upgrade without explicit approval; WhatsApp outbound must not be represented as live where it is not configured and verified.
 - Existing PR #123 is the communications-hardening / first simplicity slice. Do not duplicate its work or silently merge unrelated changes into it.
+- The previous frontend redesign proposal reduces the visible navigation to eight destinations and hides specialist panels under More tools. This should be reconsidered as a product outcome map, not blindly retained as eight permanent top-level workspaces.
 
 ## Workstreams
 
@@ -54,6 +58,13 @@ HAL should save operator time by accepting outcomes in one natural-language work
 - Use n8n selectively for integrations or workflow patterns only after licensing and deployment/security review.
 - Make PostgreSQL-backed job state authoritative; add recoverable workers, leases, idempotency, bounded retries, dead-letter/manual-review handling and reconciliation.
 - Keep external effects behind policy gates and approval inbox.
+
+## n8n technical and licensing assessment
+
+- n8n queue mode uses a main instance for triggers/webhooks, Redis for queued execution IDs, a shared database for workflow/execution data, and worker processes for execution. This is a useful scaling pattern, not a reason to replace HAL's existing orchestration wholesale.
+- n8n's official licensing FAQ (updated 6 Oct 2026) states that internal teams may build/run workflows for clients on their own instance under the Sustainable Use License if clients cannot access or change workflow logic. If HAL exposes customer-configurable automation through its own UI, API, MCP or AI agent, a commercial license is required. Hosting n8n as a service or white-labelling it also requires a commercial license.
+- Therefore: do not embed customer-editable n8n workflow building until licensing is confirmed in writing. A limited internally-operated adapter may be viable, subject to the exact use case and legal review.
+- Official references: https://support.n8n.io/article/can-i-use-your-license-for-my-use-case and https://docs.n8n.io/hosting/scaling/queue-mode/.
 
 ## Delivery sequence and acceptance gates
 
