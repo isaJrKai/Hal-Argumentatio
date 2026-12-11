@@ -1039,7 +1039,6 @@ export default function App() {
     {
       group: 'OPERATING INTELLIGENCE',
       items: [
-        { id: 'chat', label: 'HAL Copilot', icon: Bot },
         { id: 'loop-engine', label: 'Operating Loop', icon: RefreshCw },
         { id: 'hermes-lab', label: 'Hermes Studio', icon: Sparkles },
         { id: 'neural', label: 'Decision Engine', icon: Network },
