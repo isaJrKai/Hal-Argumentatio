@@ -4009,7 +4009,7 @@ app.post('/api/audit/website/technical', authenticate, async (req, res) => {
       ? (await pgDb.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))).limit(1))[0]
       : null;
     if (leadId && !linkedLead) return res.status(404).json({ success: false, error: 'Lead not found or inaccessible.' });
-    if (linkedLead?.websiteUrl && new URL(/^https?:\\/\\//i.test(url) ? url : 'https://' + url).hostname !== new URL(/^https?:\\/\\//i.test(linkedLead.websiteUrl) ? linkedLead.websiteUrl : 'https://' + linkedLead.websiteUrl).hostname) {
+    if (linkedLead?.websiteUrl && new URL(url.includes('://') ? url : 'https://' + url).hostname !== new URL(linkedLead.websiteUrl.includes('://') ? linkedLead.websiteUrl : 'https://' + linkedLead.websiteUrl).hostname) {
       return res.status(400).json({ success: false, error: 'Audit URL must match the linked lead website domain.' });
     }
     const report = await auditPublicWebsite(url);
