@@ -16,11 +16,13 @@ import {
   Percent, 
   Clock, 
   RefreshCw,
-  Award
+  Award,
+  Sparkles
 } from 'lucide-react';
 import { FinancialSnapshot } from '../types';
 import { useBusinessContext } from '../context/BusinessContext';
 import { safeFetchJson } from '../lib/apiHelper';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 
 interface FinancialsPanelProps {
   token: string;
@@ -99,13 +101,43 @@ export default function FinancialsPanel({ token }: FinancialsPanelProps) {
           </p>
         </div>
 
-        <button
-          onClick={fetchFinancials}
-          className="px-3 py-1.5 bg-bg-raised border border-border-dim hover:border-brand text-text-primary rounded-sm font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer self-start md:self-auto"
-        >
-          <RefreshCw className="w-3 h-3 text-brand" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={() => openHalAssistantWithContext({
+              title: 'Financial position review',
+              source: 'money',
+              prompt: [
+                'Review this financial snapshot for the business owner. Explain what the recorded metrics show, what cannot be concluded, and which verified figures or records would improve the analysis.',
+                'Do not create invoices, record receipts, void invoices, initiate payments, change budgets or post accounting entries. This is an analysis-only request.',
+                'Currency for the provided revenue metrics is USD.',
+                `Current MRR: ${data.currentMrrUsd}`,
+                `ARR: ${data.arrUsd}`,
+                `Active clients: ${data.activeClientCount}`,
+                `Average contract length months: ${data.averageContractLengthMonths ?? 'not available'}`,
+                `Average client LTV USD: ${data.averageLtvUsd ?? 'not available'}`,
+                `Blended CAC USD: ${data.blendedCacUsd ?? 'not available'}`,
+                `LTV:CAC ratio: ${data.ltvToCacRatio ?? 'not available'}`,
+                `Churn rate percent: ${data.churnRatePercent ?? 'not available'}`,
+                `Cash runway months: ${data.cashRunwayMonths ?? 'not available'}`,
+                `6-month projected MRR: ${data.projectedMrr6Months ?? 'not available'}`,
+                `12-month projected MRR: ${data.projectedMrr12Months ?? 'not available'}`,
+                'Retainer tiers: ' + JSON.stringify(data.tierDistribution.slice(0, 12)),
+                'Recent MRR history: ' + JSON.stringify(data.mrrHistory.slice(-12)),
+              ].join('\\n'),
+            })}
+            className="px-3 py-1.5 bg-accent/10 border border-accent/40 hover:bg-accent/15 text-accent rounded-sm font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors"
+          >
+            <Sparkles className="w-3 h-3" /> Ask HAL
+          </button>
+          <button
+            onClick={fetchFinancials}
+            className="px-3 py-1.5 bg-bg-raised border border-border-dim hover:border-brand text-text-primary rounded-sm font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3 text-brand" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* CORE CAPITALIZATION KPI HERO (4 TILES) */}
