@@ -1,6 +1,8 @@
 import { apiFetch } from '../lib/apiClient';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { readApiResponse } from '../lib/apiResponse';
+import { Sparkles } from 'lucide-react';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 
 interface InvoiceRecord {
   id: string;
@@ -143,7 +145,39 @@ export default function InvoiceLedgerPanel({ token, projectId, leadId, businessN
           <h3 className="text-sm font-bold text-text-primary">Invoices & receipts</h3>
           <p className="text-[11px] text-text-secondary">{businessName} · Manual accounting ledger · Receipts do not imply provider settlement</p>
         </div>
-        <div className="text-xs font-mono text-text-secondary">Outstanding: <strong className="text-text-primary">{Object.entries(outstandingByCurrency).length ? Object.entries(outstandingByCurrency).map(([currency, amount]) => money(amount, currency)).join(' · ') : money(0)}</strong></div>
+        <div className="flex items-center gap-3">
+          <div className="text-xs font-mono text-text-secondary">Outstanding: <strong className="text-text-primary">{Object.entries(outstandingByCurrency).length ? Object.entries(outstandingByCurrency).map(([currency, amount]) => money(amount, currency)).join(' · ') : money(0)}</strong></div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              const statusCounts = invoices.reduce<Record<string, number>>((counts, invoice) => {
+                counts[invoice.status] = (counts[invoice.status] || 0) + 1;
+                return counts;
+              }, {});
+              openHalAssistantWithContext({
+                title: 'Invoice ledger review',
+                source: 'invoice-ledger',
+                prompt: [
+                  'Review this project invoice ledger summary. Explain the recorded balances, overdue-risk questions to verify, and sensible follow-up checks.',
+                  'Analysis only: do not issue or void invoices, record receipts, send payment reminders, initiate payment or modify any ledger entry.',
+                  `Business: ${businessName}`,
+                  `Project ID: ${projectId}`,
+                  `Invoice count: ${invoices.length}`,
+                  'Status counts: ' + JSON.stringify(statusCounts),
+                  'Outstanding by currency (minor units): ' + JSON.stringify(outstandingByCurrency),
+                  'Invoice balances by currency (minor units): ' + JSON.stringify(Object.entries(invoices.reduce<Record<string, number>>((totals, invoice) => {
+                    if (invoice.status !== 'void') totals[invoice.currency] = (totals[invoice.currency] || 0) + invoice.balanceDueMinor;
+                    return totals;
+                  }, {}))),
+                ].join('\n'),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:bg-accent/15 disabled:opacity-40"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Ask HAL
+          </button>
+        </div>
       </div>
 
       {error && <div role="alert" className="rounded border border-warning/30 bg-warning/5 p-2 text-xs text-text-primary">{error}</div>}

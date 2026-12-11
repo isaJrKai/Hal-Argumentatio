@@ -1,4 +1,5 @@
 import { apiFetch } from '../lib/apiClient';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
@@ -585,6 +586,43 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const verificationCounts = filteredLeads.reduce<Record<string, number>>((counts, lead) => {
+                const key = lead.verificationStatus || 'not recorded';
+                counts[key] = (counts[key] || 0) + 1;
+                return counts;
+              }, {});
+              const coverage = filteredLeads.slice(0, 30).map(lead => ({
+                business: lead.businessName,
+                city: lead.city,
+                trade: lead.serviceType,
+                status: lead.status,
+                verification: lead.verificationStatus || 'not recorded',
+                dnsVerified: Boolean(lead.dnsVerified),
+                websiteRecorded: Boolean(lead.websiteUrl),
+                synthetic: Boolean(lead.isSynthetic || lead.sourceType === 'synthetic_fallback'),
+              }));
+              openHalAssistantWithContext({
+                title: 'Territory and prospect review',
+                source: 'territory-map',
+                prompt: [
+                  'Review this filtered prospect and territory summary. Identify geographic gaps, verification quality issues and next research priorities. Distinguish counted records from unverified or synthetic entries.',
+                  'Analysis only. Do not discover, import, queue, contact or modify prospects from this hand-off.',
+                  `City filter: ${cityFilter}`,
+                  `Status filter: ${statusFilter}`,
+                  `Filtered prospects: ${filteredLeads.length}`,
+                  `Mapped prospects: ${mappedLeadsForMap.length}`,
+                  `Verification counts: ${JSON.stringify(verificationCounts)}`,
+                  'Sample of filtered records (maximum 30): ' + JSON.stringify(coverage),
+                ].join('\n'),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent/15"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Ask HAL
+          </button>
           {!isOnline && (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
               <WifiOff className="w-4 h-4" />

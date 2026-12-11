@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import OutreachQueue from './OutreachQueue';
 import { useToast } from '../context/ToastContext';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import { UnifiedCommunicationsHub } from './UnifiedCommunicationsHub';
 
 interface CampaignsPanelProps {
@@ -442,7 +443,37 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
               Review recorded campaign spend and performance snapshots when available. Metrics remain blank until actual campaign events are recorded.
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono shrink-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                const snapshot = campaigns.slice(0, 30).map(campaign => ({
+                  name: campaign.name,
+                  platform: campaign.platform,
+                  status: campaign.status,
+                  budget: campaign.budget,
+                  spent: campaign.spent ?? null,
+                }));
+                openHalAssistantWithContext({
+                  title: 'Campaign portfolio review',
+                  source: 'campaigns',
+                  prompt: [
+                    'Review the recorded campaign portfolio. Identify what is known, what is missing and what should be investigated next.',
+                    'Do not invent campaign outcomes or infer conversions from spend alone. Do not launch, pause, edit or dispatch any campaign.',
+                    'Campaigns recorded: ' + campaigns.length,
+                    'Active campaigns: ' + campaigns.filter(c => c.status === 'active').length,
+                    'Recorded total budget USD: ' + campaigns.reduce((sum, campaign) => sum + (Number(campaign.budget) || 0), 0),
+                    'Recorded total spend USD: ' + campaigns.reduce((sum, campaign) => sum + (Number(campaign.spent) || 0), 0),
+                    'Available campaign records (maximum 30): ' + JSON.stringify(snapshot),
+                  ].join('\n'),
+                });
+              }}
+              className="px-3 py-1.5 border border-accent/40 bg-accent/10 hover:bg-accent/15 text-accent rounded text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Review campaign records with HAL. No campaign settings will change."
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Ask HAL</span>
+            </button>
             <button
               onClick={() => handleDiagnoseCampaignsWithHermes()}
               disabled={isDiagnosing}

@@ -2,6 +2,7 @@ import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import { 
   RibbonTab, 
   DocumentPageSettings, 
@@ -414,9 +415,9 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
   return (
     <div className={`flex flex-col h-full bg-bg-base text-text-primary ${isFullScreen ? 'fixed inset-0 z-50' : 'relative'}`}>
       {/* Top Application Bar with Template Selector & Actions */}
-      <div className="h-12 bg-bg-raised border-b border-border-dim px-4 flex items-center justify-between select-none">
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2">
+      <div className="min-h-12 h-auto bg-bg-raised border-b border-border-dim px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-y-2 select-none">
+        <div className="flex items-center space-x-3 min-w-0 flex-wrap">
+          <div className="flex items-center space-x-2 min-w-0">
             <FileText className="w-5 h-5 text-accent" />
             <span className="font-bold text-sm tracking-tight text-text-primary">Document Design Studio</span>
             <span className="text-[11px] px-2 py-0.5 rounded bg-accent/15 text-accent font-mono border border-accent/30">
@@ -442,7 +443,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
         </div>
 
         {/* Global Right Action Controls */}
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1 sm:space-x-2 flex-wrap ml-auto">
           <button
             onClick={handleCopyHtml}
             className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-bg-subtle rounded text-xs flex items-center space-x-1"
@@ -450,6 +451,33 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
           >
             <Copy className="w-3.5 h-3.5" />
             <span className="text-xs">Copy HTML</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const plainText = redactAssistantContactDetails(content.replace(/<[^>]*>/g, ' '))
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 6000);
+              openHalAssistantWithContext({
+                title: 'Document review',
+                source: 'document-studio',
+                prompt: [
+                  'Review this document draft for clarity, structure, consistency, completeness and risks. Identify unsupported facts and ambiguous clauses. Suggest edits; do not silently rewrite or save them.',
+                  'Review-only: do not issue, approve, publish, send, share, sign or create a client acceptance link.',
+                  `Template: ${selectedTemplateId}`,
+                  `Workspace city: ${activeCity}`,
+                  `Trade focus: ${activeNiche}`,
+                  `Document text (contact details redacted, bounded): ${plainText || 'No document text available'}`,
+                ].join('\n'),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-semibold"
+            title="Review this draft with HAL. It will not be issued or signed."
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Ask HAL</span>
           </button>
 
           <button

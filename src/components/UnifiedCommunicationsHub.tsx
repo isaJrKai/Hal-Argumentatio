@@ -28,6 +28,7 @@ import {
 import { Lead } from '../types';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 
 interface UnifiedCommunicationsHubProps {
   leads: Lead[];
@@ -544,6 +545,32 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               </div>
             </div>
           )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => openHalAssistantWithContext({
+                title: 'Outreach draft review',
+                source: 'outreach',
+                prompt: [
+                  'Review the current outreach draft for clarity, relevance, accuracy and tone. Suggest improvements and return a revised draft if useful.',
+                  'Draft-only request: do not send, schedule, simulate or dispatch anything. Do not create a contact record or change CRM status.',
+                  'Do not infer private recipient data. The recipient address and phone number are intentionally excluded.',
+                  `Channel: ${activeChannel}`,
+                  `Business: ${selectedLead?.businessName || 'not selected'}`,
+                  `City: ${selectedLead?.city || 'not recorded'}`,
+                  `Trade: ${selectedLead?.serviceType || 'not recorded'}`,
+                  `CRM status: ${selectedLead?.status || 'not recorded'}`,
+                  `Subject: ${redactAssistantContactDetails(subject).slice(0, 240) || 'not set'}`,
+                  `Draft body: ${redactAssistantContactDetails(message).slice(0, 4200) || 'empty'}`,
+                  `Operator guidance: ${redactAssistantContactDetails(customInstructions).slice(0, 800) || 'none'}`,
+                ].join('\n'),
+              })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/15"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Ask HAL to review draft
+            </button>
+          </div>
 
           {/* Subject Line (For Email / Calendar) */}
           {(activeChannel === 'email' || activeChannel === 'calendar') && (

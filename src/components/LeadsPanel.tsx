@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import LeadMap, { OsmTradeCandidate } from './LeadMap';
 import WhiteLabelReportModal from './WhiteLabelReportModal';
 import { useBusinessContext } from '../context/BusinessContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import { getCityCoordinates, CITIES_CONFIG } from '../config/cities';
 import { 
   Plus, 
@@ -1619,6 +1620,31 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                   {selectedLead.notes || 'No profile notes captured.'}
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => openHalAssistantWithContext({
+                  title: 'Prospect review',
+                  source: 'prospects',
+                  prompt: [
+                    'Review this prospect record and recommend the next sensible research or qualification step.',
+                    'Use only the supplied record. Clearly distinguish verified facts from unverified staging data and estimates.',
+                    'Analysis and recommendations only: do not contact the prospect, create a landing page, change the CRM record or create a task unless I explicitly ask later.',
+                    `Business: ${selectedLead.businessName}`,
+                    `City: ${selectedLead.city}`,
+                    `Trade: ${selectedLead.serviceType}`,
+                    `CRM status: ${selectedLead.status}`,
+                    `Verification: ${selectedLead.verificationStatus || 'not recorded'}`,
+                    `DNS verified: ${selectedLead.dnsVerified ? 'yes' : 'no'}`,
+                    `Website: ${selectedLead.websiteUrl || 'not recorded'}`,
+                    `Notes: ${redactAssistantContactDetails(selectedLead.notes || 'none recorded').slice(0, 2000)}`,
+                  ].join('\n'),
+                })}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
+                title="Review this prospect with HAL. No outreach or CRM changes will be made."
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Ask HAL about this prospect
+              </button>
 
               {onPrepareOutreach && (
                 <button
