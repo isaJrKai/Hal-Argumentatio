@@ -146,8 +146,8 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             type="button"
             onClick={() => setActiveTab('notifications')}
             className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-subtle border border-transparent hover:border-border-dim transition-all cursor-pointer"
-            title="Notifications"
-            aria-label={`Notifications, ${unreadNotificationsCount} unread`}
+            title="Notifications and follow-ups"
+            aria-label={`Notifications, ${unreadNotificationsCount} items need attention`}
           >
             <Bell className="w-4 h-4" />
             {unreadNotificationsCount > 0 && (
