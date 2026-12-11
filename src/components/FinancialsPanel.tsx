@@ -124,7 +124,7 @@ export default function FinancialsPanel({ token }: FinancialsPanelProps) {
                 `12-month projected MRR: ${data.projectedMrr12Months ?? 'not available'}`,
                 'Retainer tiers: ' + JSON.stringify(data.tierDistribution.slice(0, 12)),
                 'Recent MRR history: ' + JSON.stringify(data.mrrHistory.slice(-12)),
-              ].join('\\n'),
+              ].join('\n'),
             })}
             className="px-3 py-1.5 bg-accent/10 border border-accent/40 hover:bg-accent/15 text-accent rounded-sm font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors"
           >
