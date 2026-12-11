@@ -1,7 +1,6 @@
 import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
-import { CITIES_CONFIG } from '../config/cities';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
 import { 
   saveLeadsToIndexedDB, 
