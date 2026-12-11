@@ -5090,18 +5090,18 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
   const { message, enableGrounding, activeAi, conversationId } = req.body;
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'A message is required.' });
   if (typeof conversationId !== 'string' || !conversationId) return res.status(400).json({ error: 'A conversation must be selected.' });
+  const chatStartedAt = Date.now();
+  let preparationMs = 0;
+  let providerMs = 0;
+  let persistenceMs = 0;
+  let providerUsed: string | null = null;
+  let modelUsed: string | null = null;
+  let historyMessageCount = 0;
+  let contextCharacterCount = 0;
+  let toolCallCount = 0;
   try {
     const [conversation] = await pgDb.select().from(chatConversations).where(and(eq(chatConversations.id, conversationId), eq(chatConversations.contractorId, contractorId))).limit(1);
     if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
-    const chatStartedAt = Date.now();
-    let preparationMs = 0;
-    let providerMs = 0;
-    let persistenceMs = 0;
-    let providerUsed: string | null = null;
-    let modelUsed: string | null = null;
-    let historyMessageCount = 0;
-    let contextCharacterCount = 0;
-    let toolCallCount = 0;
     res.on('finish', () => {
       console.info('[HAL performance] chat_request', JSON.stringify({
         status: res.statusCode,
