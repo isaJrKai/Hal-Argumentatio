@@ -616,7 +616,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                   `Mapped prospects: ${mappedLeadsForMap.length}`,
                   `Verification counts: ${JSON.stringify(verificationCounts)}`,
                   'Sample of filtered records (maximum 30): ' + JSON.stringify(coverage),
-                ].join('\\n'),
+                ].join('\n'),
               });
             }}
             className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent/15"
