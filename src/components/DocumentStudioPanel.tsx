@@ -458,9 +458,9 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
             onClick={() => {
               const plainText = content
                 .replace(/<[^>]*>/g, ' ')
-                .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email redacted]')
-                .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, '[phone redacted]')
-                .replace(/\\s+/g, ' ')
+                .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email redacted]')
+                .replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone redacted]')
+                .replace(/\s+/g, ' ')
                 .trim()
                 .slice(0, 6000);
               openHalAssistantWithContext({
@@ -473,7 +473,7 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
                   `Workspace city: ${activeCity}`,
                   `Trade focus: ${activeNiche}`,
                   `Document text (contact details redacted, bounded): ${plainText || 'No document text available'}`,
-                ].join('\\n'),
+                ].join('\n'),
               });
             }}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-semibold"
