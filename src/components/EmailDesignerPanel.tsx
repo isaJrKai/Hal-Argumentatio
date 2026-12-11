@@ -337,7 +337,7 @@ export const EmailDesignerPanel: React.FC = () => {
               `Current copy: ${emailData.subtext}`,
               `Call to action: ${emailData.ctaText}`,
               'Keep claims factual. Do not send the email. Return suggested subject and copy I can review.'
-            ].join('\\n') } }))}
+            ].join('\n') } }))}
             className="px-2.5 py-1.5 rounded-lg border border-accent/30 bg-accent/10 text-accent text-xs font-semibold flex items-center gap-1.5"
           >
             <Sparkles className="w-3.5 h-3.5" /> Ask HAL
