@@ -27,7 +27,8 @@ import {
   Sparkles,
   Globe,
   BookOpen,
-  Sliders
+  Sliders,
+  ChevronDown
 } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { IndustryProfile } from '../config/industryTaxonomy';
@@ -939,9 +940,21 @@ export default function SettingsPanel({
 
       {/* DIRECT INTEGRATION GATEWAY: POSTGRESQL & JWT SECURITY */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0">
-        <details className={`border rounded-lg ${cardBg}`}>
-          <summary className="cursor-pointer list-none p-5 font-mono text-xs font-bold uppercase tracking-wider">Advanced · PostgreSQL connection diagnostics</summary>
-          <div className="px-5 pb-5">
+        <details className={`group border rounded-lg overflow-hidden ${cardBg}`}>
+          <summary
+            aria-controls="postgres-connection-diagnostics"
+            className="flex min-h-12 w-full cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-bg-subtle/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5"
+          >
+            <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+              <span className="font-mono text-xs font-bold uppercase tracking-wider text-text-primary">Advanced</span>
+              <span className="min-w-0 break-words text-xs font-sans font-normal normal-case tracking-normal text-text-secondary">PostgreSQL connection diagnostics</span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-text-secondary transition-transform duration-200 group-open:rotate-180"
+            />
+          </summary>
+          <div id="postgres-connection-diagnostics" className="border-t border-border-dim px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
         {/* PostgreSQL Database Section */}
         <div className={`border rounded-lg p-5 space-y-6 ${cardBg}`}>
           <div className="flex flex-wrap items-center gap-2 border-b pb-3 border-inherit">
