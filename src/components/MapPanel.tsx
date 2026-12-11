@@ -4,7 +4,7 @@ import { Lead } from '../types';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
 
 const territoryCandidateKey = (candidate: TerritorySearchCandidate) =>
-  `${candidate.businessName.trim().toLowerCase()}|${candidate.city.trim().toLowerCase()}|${(candidate.websiteUrl || '').trim().toLowerCase()}`;
+  `${candidate.businessName.trim().toLowerCase()}|${candidate.city.trim().toLowerCase()}|${(candidate.websiteUrl || '').trim().toLowerCase()}|${candidate.latitude ?? ''},${candidate.longitude ?? ''}`;
 import { 
   saveLeadsToIndexedDB, 
   getLeadsFromIndexedDB, 
