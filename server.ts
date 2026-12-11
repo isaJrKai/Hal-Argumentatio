@@ -2423,6 +2423,36 @@ app.post('/api/public/landing-leads', async (req, res) => {
 
 // ─── LEADS ENDPOINTS (Secure Isolation) ──────────────────────────────────────
 
+function getLeadIdentityFingerprint(lead: any): string {
+  const phone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || '') : (lead.phone || '');
+  const email = lead.emailEncrypted ? (decrypt(lead.emailEncrypted) || '') : (lead.email || '');
+  const normalizedIdentity = {
+    businessName: String(lead.businessName || '').trim().normalize('NFKC'),
+    ownerName: String(lead.ownerName || '').trim().normalize('NFKC'),
+    city: String(lead.city || '').trim().normalize('NFKC'),
+    niche: String(lead.niche || '').trim().normalize('NFKC'),
+    websiteUrl: String(lead.websiteUrl || '').trim().toLowerCase(),
+    phone: String(phone || '').trim(),
+    email: String(email || '').trim().toLowerCase()
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(normalizedIdentity)).digest('hex');
+}
+
+function hasHumanConfirmedLeadIdentity(lead: any): boolean {
+  const evidence = lead?.groundingEvidence && typeof lead.groundingEvidence === 'object'
+    ? lead.groundingEvidence as Record<string, any>
+    : {};
+  const confirmation = evidence.identityConfirmation && typeof evidence.identityConfirmation === 'object'
+    ? evidence.identityConfirmation as Record<string, any>
+    : {};
+  const actual = getLeadIdentityFingerprint(lead);
+  const expected = typeof confirmation.identityHash === 'string' ? confirmation.identityHash : '';
+  if (evidence.businessIdentityConfirmed !== true || !/^[a-f0-9]{64}$/i.test(expected)) return false;
+  const expectedBytes = Buffer.from(expected, 'hex');
+  const actualBytes = Buffer.from(actual, 'hex');
+  return expectedBytes.length === actualBytes.length && crypto.timingSafeEqual(expectedBytes, actualBytes);
+}
+
 app.get('/api/leads', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const role = (req as any).contractorRole;
@@ -2446,12 +2476,15 @@ app.get('/api/leads', authenticate, async (req, res) => {
       // Legacy rows may have been marked VERIFIED by an old default, not a real probe.
       // A current grounding audit event must exist after the latest lead edit.
       const hasCurrentGroundingEvidence = Boolean(lastProbeAt && lastProbeAt >= l.updatedAt);
-      const safeVerificationStatus = l.verificationStatus === 'VERIFIED' && !hasCurrentGroundingEvidence
+      const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(l);
+      const safeVerificationStatus = l.verificationStatus === 'VERIFIED' &&
+        (!hasCurrentGroundingEvidence || !businessIdentityConfirmed)
         ? 'UNVERIFIED_STAGING'
         : l.verificationStatus;
       return {
         ...l,
         sourceType: l.externalSource || l.externalCrmId ? (l.externalSource || l.sourceType || 'unknown') : 'unknown',
+        businessIdentityConfirmed,
         verificationStatus: safeVerificationStatus,
         dnsVerified: hasCurrentGroundingEvidence ? l.dnsVerified : false,
         // These columns historically had schema defaults without source evidence.
