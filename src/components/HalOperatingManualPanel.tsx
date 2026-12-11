@@ -11,7 +11,6 @@ import {
   Activity, 
   CheckCircle2, 
   AlertCircle, 
-  Terminal, 
   ArrowRight, 
   Search, 
   Lock, 
@@ -29,7 +28,6 @@ import {
   Grid,
   BellRing,
   Maximize2,
-  Loader2,
   Download
 } from 'lucide-react';
 import { Button } from './ui/Button';
@@ -69,20 +67,16 @@ export default function HalOperatingManualPanel({ initialDocId }: HalOperatingMa
   const [tableSort, setTableSort] = useState<'asc' | 'desc'>('asc');
   const [activeDSCategory, setActiveDSCategory] = useState<'primitives' | 'semantics' | 'interaction'>('primitives');
 
-  // Verify Alignment state
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [verificationProgress, setVerificationProgress] = useState(0);
-  const [verificationPassed, setVerificationPassed] = useState(false);
-
-  // List of all 23 documents in the Master Plan
+  // The manual is a documentation index; its status does not indicate delivery.
+  // List of all 24 documented sections
   const documents: DocumentSpec[] = useMemo(() => [
     // Phase 1 — Foundation
     { id: '01', number: '01', title: 'Vision', description: 'A workspace for contractor prospect management, outreach, sales activity and reporting.', status: 'canonical', phase: 'foundation', icon: Sparkles },
     { id: '02', number: '02', title: 'Philosophy', description: 'The absolute core convictions. The rules determining every engineering and product decision.', status: 'canonical', phase: 'foundation', icon: BookOpen },
-    { id: '03', number: '03', title: 'Design Language', description: 'Visual code of HAL: high density, space optimization, zero bloat, and absolute layout clarity.', status: 'canonical', phase: 'foundation', icon: Palette },
-    { id: '04', number: '04', title: 'Design System', description: 'Unified visual primitives, cryptographic UI states, and interactive live components.', status: 'canonical', phase: 'foundation', icon: Layers },
+    { id: '03', number: '03', title: 'Design Language', description: 'Practical rules for hierarchy, readable density, typography, icon proportions, color and responsive layouts.', status: 'canonical', phase: 'foundation', icon: Palette },
+    { id: '04', number: '04', title: 'Design System', description: 'Shared typography, icon, spacing, color, control and state patterns. Component examples are previews, not live system checks.', status: 'canonical', phase: 'foundation', icon: Layers },
     { id: '05', number: '05', title: 'Architecture', description: 'Modular services, unified state contexts, and decoupled client-server structures.', status: 'canonical', phase: 'foundation', icon: Grid },
-    { id: '06', number: '06', title: 'UX Principles', description: 'Micro-feedback, spring animations, clear outcomes, and instructive empty states.', status: 'canonical', phase: 'foundation', icon: Compass },
+    { id: '06', number: '06', title: 'UX Principles', description: 'Task-focused navigation, progressive disclosure, accessible controls, readable states and honest feedback.', status: 'canonical', phase: 'foundation', icon: Compass },
 
     // Phase 2 — Intelligence
     { id: '07', number: '07', title: 'Memory', description: 'Encrypted business records and sensitive contact details, with access controls and audit history.', status: 'canonical', phase: 'intelligence', icon: Database },
@@ -96,14 +90,14 @@ export default function HalOperatingManualPanel({ initialDocId }: HalOperatingMa
     // Phase 3 — Engineering
     { id: '14', number: '14', title: 'Database', description: 'Relational Cloud SQL setups, Drizzle schemas, encrypted PII vaults, and tamper-evident audit logging.', status: 'canonical', phase: 'engineering', icon: Database },
     { id: '15', number: '15', title: 'APIs', description: 'Express + Vite proxies, server-side secure endpoints, HMAC-SHA256 signed outbox, and route controllers.', status: 'canonical', phase: 'engineering', icon: Code },
-    { id: '16', number: '16', title: 'Components', description: 'Pragmatic, beautiful, and accessible UI components styled with pure Tailwind.', status: 'canonical', phase: 'engineering', icon: Layers },
+    { id: '16', number: '16', title: 'Components', description: 'Reusable and accessible controls with predictable variants, consistent proportions and clear interaction states.', status: 'canonical', phase: 'engineering', icon: Layers },
     { id: '17', number: '17', title: 'Security', description: 'Sensitive contact data is encrypted in storage and access is controlled by account permissions. Review deployment settings and security tests before relying on it.', status: 'canonical', phase: 'engineering', icon: Shield },
-    { id: '18', number: '18', title: 'Testing', description: 'Type checking validations, static analysis lint checks, and verified production build pipelines.', status: 'canonical', phase: 'engineering', icon: Activity },
+    { id: '18', number: '18', title: 'Testing', description: 'Type checks, automated tests, production builds, security checks and responsive browser validation. Each release must retain its own evidence.', status: 'canonical', phase: 'engineering', icon: Activity },
     { id: '19', number: '19', title: 'DevOps', description: 'Vite/esbuild bundling, container routing to port 3000, and fast cold-starts.', status: 'canonical', phase: 'engineering', icon: GitPullRequest },
 
     // Phase 4 — Product
     { id: '20', number: '20', title: 'Roadmap', description: 'Roadmap phases are tracked separately; each remains unverified until its runtime behavior has supporting evidence.', status: 'canonical', phase: 'product', icon: LineChart },
-    { id: '21', number: '21', title: 'UI Library', description: 'Standardized layout files, typography primitives, and Document Ribbon studio suite.', status: 'canonical', phase: 'product', icon: Layers },
+    { id: '21', number: '21', title: 'UI Library', description: 'Shared layout, typography, icon and interaction primitives for consistent desktop, tablet and mobile interfaces.', status: 'canonical', phase: 'product', icon: Layers },
     { id: '22', number: '22', title: 'Workspaces', description: 'Contractor dashboard orchestration, campaign builders, and leads flow.', status: 'canonical', phase: 'product', icon: Briefcase },
     { id: '23', number: '23', title: 'Future Vision', description: 'Planned research into forecasting, workflow automation and additional integrations. These are not all available product features.', status: 'canonical', phase: 'product', icon: Sparkles },
     { id: '24', number: '24', title: 'Hermes Engine', description: 'Assistant tools for drafting assets, reviewing diagnostics and organizing work. Provider-backed actions require configuration and testing.', status: 'canonical', phase: 'intelligence', icon: Sparkles }
@@ -134,15 +128,8 @@ export default function HalOperatingManualPanel({ initialDocId }: HalOperatingMa
     return groups;
   }, [filteredDocs]);
 
-  // Calculate spec completion statistics
-  const stats = useMemo(() => {
-    const total = documents.length;
-    const canonical = documents.filter(d => d.status === 'canonical').length;
-    const draft = documents.filter(d => d.status === 'draft').length;
-    const planned = documents.filter(d => d.status === 'planned').length;
-    const percent = Math.round((canonical / total) * 100);
-    return { total, canonical, draft, planned, percent };
-  }, [documents]);
+  // Count documented sections only. This is not a feature-completion metric.
+  const stats = useMemo(() => ({ total: documents.length }), [documents]);
 
   const activeDoc = useMemo(() => {
     return documents.find(d => d.id === selectedDocId) || documents[1];
@@ -191,46 +178,41 @@ export default function HalOperatingManualPanel({ initialDocId }: HalOperatingMa
     });
   };
 
-  // Play a visual preview only; this does not audit the running system.
-  const startSystemVerification = () => {
-    setIsVerifying(true);
-    setVerificationProgress(10);
-    setVerificationPassed(false);
-
-    const steps = [
-      { p: 25, label: 'Preview step 1 of 4 (no system check performed).' },
-      { p: 50, label: 'Preview step 2 of 4 (no code scan performed).' },
-      { p: 75, label: 'Preview step 3 of 4 (no UI audit performed).' },
-      { p: 90, label: 'Preview step 4 of 4 (no layout audit performed).' },
-      { p: 100, label: 'Preview finished; no verification checks ran.' }
-    ];
-
-    steps.forEach((step, idx) => {
-      setTimeout(() => {
-        setVerificationProgress(step.p);
-        if (step.p === 100) {
-          setIsVerifying(false);
-          setVerificationPassed(true);
-          toast({
-            variant: 'success',
-            title: 'Verification Preview Finished',
-            description: 'The animation completed; no system, codebase, security, or compliance checks were performed.',
-            whatNext: 'Proceed with building product features.'
-          });
-        }
-      }, (idx + 1) * 600);
-    });
-  };
-
   const handleDownloadManual = () => {
     const markdownContent = `# HAL OPERATING MANUAL
 **Product guide and architecture reference**
 *Exported: ${new Date().toLocaleDateString()}*
 
+## Operating rules
+- Keep one primary assistant conversation; expose specialist help inside the workflow where it is useful.
+- Keep the operator in control. Separate facts, observations, inferences, hypotheses, recommendations and completed actions.
+- A saved credential is not a connected provider; a queued message is not delivered; a preview is not execution.
+- Do not claim success until the operation or provider confirms it.
+- Keep each screen focused on a real task and its next useful action.
+
+## Visual and responsive standard
+| Element | Standard |
+| --- | --- |
+| Body text | 15px desktop / 16px phone |
+| Secondary text | 14px minimum |
+| Labels and metadata | 12px |
+| Workspace heading | 22px desktop / 20px phone |
+| Inputs and selects | 16px on all viewports |
+| Inline / action / navigation icons | 14px / 16px / 18px |
+| Featured icons | 20px maximum |
+| Primary and mobile touch targets | 44px minimum |
+| Desktop secondary navigation | 40–42px |
+| Mobile navigation target | 48px minimum |
+| Responsive QA widths | 320, 390, 768, 1024, 1280 and 1440px |
+
+Do not shrink typography to fit. Reflow content, wrap labels, group controls and allow safe table scrolling. Keep icon glyph size separate from the clickable hit area.
+
+**Documentation status:** Canonical means this document is an approved reference. It is not proof that the related feature is implemented, enabled or verified in production.
+
 ---
 
 ${documents.map(d => `## Section ${d.number}: ${d.title}
-**Phase:** ${d.phase.toUpperCase()} | **Status:** ${d.status.toUpperCase()}
+**Phase:** ${d.phase.toUpperCase()} | **Documentation status:** ${d.status.toUpperCase()}
 
 ${d.description}
 `).join('\n---\n\n')}
@@ -294,6 +276,23 @@ ${d.description}
           <p>A practical guide to HAL's product structure, workflows, integrations and roadmap.</p>
           <p class="meta">Generated ${new Date().toLocaleDateString()} · ${documents.length} documented sections</p>
         </header>
+        <section class="manual-section">
+          <h2>Operating rules</h2>
+          <ul>
+            <li>Keep one primary assistant conversation; expose specialist help inside the workflow where it is useful.</li>
+            <li>Keep the operator in control and distinguish facts, observations, inferences, hypotheses, recommendations and completed actions.</li>
+            <li>A saved credential is not a connected provider; a queued message is not delivered; a preview is not execution.</li>
+            <li>Show success only after the operation or provider confirms it.</li>
+            <li>Keep each screen focused on a real task and its next useful action.</li>
+          </ul>
+        </section>
+        <section class="manual-section">
+          <h2>Visual and responsive standard</h2>
+          <p>Body: 15px desktop / 16px phone. Secondary text: 14px minimum. Labels and metadata: 12px. Workspace heading: 22px desktop / 20px phone. Inputs: 16px on all viewports.</p>
+          <p>Icons: 14px inline, 16px action, 18px navigation and 20px maximum for featured use. Primary touch targets: at least 44px. Mobile navigation targets: at least 48px. Desktop secondary navigation: 40–42px.</p>
+          <p>Verify at 320px, 390px, 768px, 1024px, 1280px and 1440px. Reflow instead of shrinking text. Keep icon glyph size separate from the clickable hit area.</p>
+          <p><strong>Documentation status:</strong> Canonical means approved reference content; it does not prove implementation or production verification.</p>
+        </section>
         ${sections}
         <footer>HAL Operating Manual · Verify live system status before relying on planned or unverified capabilities.</footer>
       </body>
@@ -347,20 +346,12 @@ ${d.description}
 
           <div className="flex items-center gap-4 bg-bg-base border border-border-dim p-3 rounded-sm">
             <div className="space-y-0.5">
-              <span className="text-[11px] font-mono text-text-secondary uppercase block">Master Spec Completion</span>
-              <div className="flex items-center gap-2">
-                <div className="w-24 h-1.5 bg-bg-subtle rounded-full overflow-hidden border border-border-dim/55">
-                  <div 
-                    className="h-full bg-accent transition-all duration-500" 
-                    style={{ width: `${stats.percent}%` }}
-                  />
-                </div>
-                <span className="text-xs font-mono font-bold text-accent">{stats.percent}%</span>
-              </div>
+              <span className="text-[11px] font-mono text-text-secondary uppercase block">Document index</span>
+              <span className="text-sm font-semibold text-text-primary">{stats.total} sections</span>
             </div>
             <div className="border-l border-border-dim pl-3 text-right">
-              <span className="text-[11px] font-mono text-text-secondary uppercase block">Status</span>
-              <span className="text-xs font-mono font-bold text-positive-dim text-positive">CANONICAL</span>
+              <span className="text-[11px] font-mono text-text-secondary uppercase block">Meaning</span>
+              <span className="text-xs font-mono font-bold text-text-secondary">REFERENCE ONLY</span>
             </div>
           </div>
         </div>
@@ -410,7 +401,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -441,7 +432,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -472,7 +463,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -503,7 +494,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -513,20 +504,14 @@ ${d.description}
 
           </div>
 
-          {/* METRIC BOX: BIBLE FOOTER CREDITS */}
-          <div className="bg-bg-raised border border-border-dim p-4 rounded-sm space-y-1 font-mono text-[11px] text-text-secondary">
-            <div className="flex justify-between">
-              <span>CANONICAL:</span>
-              <span className="text-text-primary font-bold">{stats.canonical} Docs</span>
+          <div className="bg-bg-raised border border-border-dim p-4 rounded-sm space-y-2">
+            <div className="flex justify-between font-mono text-[11px] text-text-secondary">
+              <span>DOCUMENTED SECTIONS</span>
+              <span className="text-text-primary font-bold">{stats.total}</span>
             </div>
-            <div className="flex justify-between">
-              <span>BLUEPRINT DRAFTS:</span>
-              <span className="text-text-primary font-bold">{stats.draft} Docs</span>
-            </div>
-            <div className="flex justify-between">
-              <span>PLANNED SCHEMA:</span>
-              <span className="text-text-primary font-bold">{stats.planned} Docs</span>
-            </div>
+            <p className="text-xs text-text-secondary leading-relaxed">
+              Canonical describes the status of this reference document. It does not mean the related feature is complete, enabled or verified in production.
+            </p>
           </div>
 
         </div>
@@ -548,7 +533,7 @@ ${d.description}
                 <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary break-words">{activeDoc.title}</h2>
               </div>
               <Badge variant={activeDoc.status}>
-                {activeDoc.status.toUpperCase()} SPECIFICATION
+                {activeDoc.status === 'canonical' ? 'CANONICAL REFERENCE' : `${activeDoc.status.toUpperCase()} SPECIFICATION`}
               </Badge>
             </div>
 
@@ -737,82 +722,69 @@ ${d.description}
                   </div>
                 </div>
 
-                {/* INTERACTIVE ALIGNMENT ENGINE - "Artifacts get used, not just read" */}
-                <div className="pt-6 border-t border-border-dim space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-text-primary uppercase font-mono flex items-center gap-1.5">
-                        <Terminal className="w-4 h-4 text-accent animate-pulse" />
-                        Loading-state example (demo only)
-                      </h3>
-                      <p className="text-xs text-text-secondary">
-                        This is a UI animation only. It does not inspect the running server, network ports, security configuration, or encryption.
-                      </p>
-                    </div>
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      onClick={startSystemVerification}
-                      isLoading={isVerifying}
-                    >
-                      PLAY PREVIEW
-                    </Button>
+
+
+                <section className="space-y-3">
+                  <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-text-secondary">Typography scale</h3>
+                  <div className="overflow-x-auto rounded-sm border border-border-dim">
+                    <table className="w-full text-sm">
+                      <thead className="bg-bg-base text-left text-xs text-text-secondary">
+                        <tr><th className="p-3 font-medium">Role</th><th className="p-3 font-medium">Desktop</th><th className="p-3 font-medium">Phone</th></tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-dim/60 text-text-primary">
+                        <tr><td className="p-3">Body copy</td><td className="p-3">15px</td><td className="p-3">16px</td></tr>
+                        <tr><td className="p-3">Secondary copy</td><td className="p-3">14px minimum</td><td className="p-3">14px minimum</td></tr>
+                        <tr><td className="p-3">Labels and metadata</td><td className="p-3">12px</td><td className="p-3">12px</td></tr>
+                        <tr><td className="p-3">Workspace heading</td><td className="p-3">22px</td><td className="p-3">20px</td></tr>
+                        <tr><td className="p-3">Inputs and selects</td><td className="p-3">16px</td><td className="p-3">16px</td></tr>
+                      </tbody>
+                    </table>
                   </div>
+                  <p className="text-xs leading-relaxed text-text-secondary">
+                    Essential instructions must remain at least 14px. Do not shrink text to force more content into a screen; reflow, group or progressively disclose it.
+                  </p>
+                </section>
 
-                  {isVerifying && (
-                    <div className="bg-bg-base border border-border-dim p-4 rounded font-mono text-xs text-text-secondary space-y-3">
-                      <div className="flex justify-between items-center text-[11px]">
-                        <span>CORE ALIGNMENT PROGRESS:</span>
-                        <span className="text-accent">{verificationProgress}%</span>
-                      </div>
-                      <div className="w-full h-1.5 bg-bg-subtle rounded-full overflow-hidden">
-                        <div 
-                          className="h-full bg-accent transition-all duration-300"
-                          style={{ width: `${verificationProgress}%` }}
-                        />
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-text-tertiary">
-                        <Loader2 className="w-3 h-3 animate-spin text-accent" />
-                        <span>
-                          {verificationProgress < 25 && 'Auditing Network configuration port...'}
-                          {verificationProgress >= 25 && verificationProgress < 50 && 'Scanning codebase for PII cryptology functions...'}
-                          {verificationProgress >= 50 && verificationProgress < 75 && 'Evaluating UI visual weights and gradients...'}
-                          {verificationProgress >= 75 && verificationProgress < 100 && 'Checking for unrequested layout bloat...'}
-                          {verificationProgress === 100 && 'Preview finished; no verification checks ran.'}
-                        </span>
-                      </div>
+                <section className="space-y-3">
+                  <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-text-secondary">Icon and control proportions</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-sm border border-border-dim bg-bg-base p-3 space-y-2">
+                      <div className="flex items-center justify-between text-sm"><span>Inline icons</span><span className="font-mono text-text-secondary">14px</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Action icons</span><span className="font-mono text-text-secondary">16px</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Navigation icons</span><span className="font-mono text-text-secondary">18px</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Featured icons</span><span className="font-mono text-text-secondary">20px maximum</span></div>
                     </div>
-                  )}
-
-                  {verificationPassed && !isVerifying && (
-                    <div className="bg-bg-base border border-border-dim p-4 rounded font-mono text-xs text-text-secondary space-y-3">
-                      <div className="flex items-center gap-2 text-positive">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span className="font-bold">PREVIEW COMPLETE — NOT A SECURITY AUDIT</span>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px] pt-1">
-                        <div className="flex justify-between border-b border-border-dim/40 pb-1.5">
-                          <span className="opacity-60">PORT 3000 INTEGRITY:</span>
-                          <span className="text-positive font-bold">Not checked</span>
-                        </div>
-                        <div className="flex justify-between border-b border-border-dim/40 pb-1.5">
-                          <span className="opacity-60">PII CRYPTOLOGY FIELD:</span>
-                          <span className="text-positive font-bold">Not checked</span>
-                        </div>
-                        <div className="flex justify-between border-b border-border-dim/40 pb-1.5">
-                          <span className="opacity-60">UI GRADIENT DECORATION:</span>
-                          <span className="text-positive font-bold">Not checked</span>
-                        </div>
-                        <div className="flex justify-between border-b border-border-dim/40 pb-1.5">
-                          <span className="opacity-60">UNREQUESTED MENUS BLOAT:</span>
-                          <span className="text-positive font-bold">0% BLOCKED (COMPLIANT)</span>
-                        </div>
-                      </div>
+                    <div className="rounded-sm border border-border-dim bg-bg-base p-3 space-y-2">
+                      <div className="flex items-center justify-between text-sm"><span>Primary touch target</span><span className="font-mono text-text-secondary">44px minimum</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Desktop secondary navigation</span><span className="font-mono text-text-secondary">40–42px</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Mobile navigation target</span><span className="font-mono text-text-secondary">48px minimum</span></div>
+                      <div className="flex items-center justify-between text-sm"><span>Mobile nav label</span><span className="font-mono text-text-secondary">12px</span></div>
                     </div>
-                  )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-text-secondary">
+                    Glyph size and clickable area are separate. Keep icons proportionate to their meaning; do not enlarge them merely to fill a button.
+                  </p>
+                </section>
 
-                </div>
+                <section className="space-y-3">
+                  <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-text-secondary">Layout and interaction rules</h3>
+                  <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-text-secondary">
+                    <li>One clear primary action per view; put secondary actions beside the work they affect.</li>
+                    <li>Use familiar patterns, restrained surfaces and a single meaningful visual emphasis.</li>
+                    <li>Keep color semantic. Do not turn every card, icon or button into an accent treatment.</li>
+                    <li>Use readable line height, consistent spacing and visible focus states.</li>
+                    <li>Never solve a narrow screen by shrinking everything. Reflow columns, wrap labels and allow safe table scrolling.</li>
+                    <li>Keep 320px, 390px, 768px, 1024px, 1280px and 1440px viewports free of collisions, clipping and overlap.</li>
+                    <li>Do not create separate chat destinations for each model or agent. Keep open-ended conversation unified and expose specialist help contextually.</li>
+                  </ul>
+                </section>
 
+                <section className="rounded-sm border border-border-dim bg-bg-base p-4 space-y-2">
+                  <h3 className="text-sm font-mono font-semibold uppercase tracking-wider text-text-secondary">Capability truth</h3>
+                  <p className="text-sm leading-relaxed text-text-secondary">
+                    A saved credential is not a connected provider. A queued message is not a delivered message. A preview is not an execution. A canonical specification is not proof of implementation. Show success only after the operation or provider confirms it.
+                  </p>
+                </section>
               </div>
             )}
 
@@ -823,7 +795,7 @@ ${d.description}
                 {/* Embedded Design System Toggle and Categories */}
                 <div className="flex items-center justify-between border-b border-border-dim pb-3">
                   <span className="text-[11px] font-mono text-text-secondary uppercase">
-                    LIVE SHIELDS & INTERACTIVE COMPONENT PREVIEWS
+                    COMPONENT EXAMPLES · PREVIEW ONLY
                   </span>
                   <div className="flex items-center gap-1 bg-bg-base border border-border-dim p-1 rounded-sm shrink-0">
                     <Button 
@@ -855,7 +827,7 @@ ${d.description}
                     {/* CARD 1: TYPOGRAPHY HIERARCHY */}
                     <Card>
                       <CardHeader 
-                        title="Mathematical Typography Scale" 
+                        title="Measured Typography Scale" 
                         subtitle="HIERARCHY IS INSTANTLY RECOGNIZABLE" 
                         action={<Type className="w-4 h-4 text-accent" />} 
                       />
@@ -888,8 +860,38 @@ ${d.description}
                         </div>
                       </CardContent>
                       <CardFooter>
-                        <span>Font families: DM Sans, Newsreader & IBM Plex Mono</span>
-                        <span className="font-mono text-accent">STANDARDIZATION NOT VERIFIED</span>
+                        <span>Body: 15px desktop / 16px phone · Secondary: 14px · Metadata: 12px</span>
+                        <span className="font-mono text-text-secondary">SEE SECTION 03</span>
+                      </CardFooter>
+                    </Card>
+
+                    <Card>
+                      <CardHeader
+                        title="Icon proportion scale"
+                        subtitle="GLYPH SIZE FOLLOWS FUNCTION"
+                        action={<Compass className="w-4 h-4 text-accent" />}
+                      />
+                      <CardContent className="space-y-3">
+                        <div className="flex items-center justify-between border-b border-border-dim/50 pb-2">
+                          <span className="flex items-center gap-2 text-sm"><Search className="w-3.5 h-3.5" /> Inline</span>
+                          <span className="font-mono text-xs text-text-secondary">14px</span>
+                        </div>
+                        <div className="flex items-center justify-between border-b border-border-dim/50 pb-2">
+                          <span className="flex items-center gap-2 text-sm"><Activity className="w-4 h-4" /> Action</span>
+                          <span className="font-mono text-xs text-text-secondary">16px</span>
+                        </div>
+                        <div className="flex items-center justify-between border-b border-border-dim/50 pb-2">
+                          <span className="flex items-center gap-2 text-sm"><Briefcase className="w-[18px] h-[18px]" /> Navigation</span>
+                          <span className="font-mono text-xs text-text-secondary">18px</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center gap-2 text-sm"><Sparkles className="w-5 h-5" /> Featured</span>
+                          <span className="font-mono text-xs text-text-secondary">20px max</span>
+                        </div>
+                      </CardContent>
+                      <CardFooter>
+                        <span>Touch targets: 44px minimum</span>
+                        <span className="font-mono text-text-secondary">SIZE ≠ HIT AREA</span>
                       </CardFooter>
                     </Card>
 
@@ -1242,7 +1244,7 @@ ${d.description}
             )}
 
             {/* BLUEPRINT / DRAFT SPECIFICATION PLACEHOLDERS */}
-            {activeDoc.id !== '02' && activeDoc.id !== '04' && activeDoc.id !== '20' && activeDoc.id !== '23' && (
+            {activeDoc.id !== '02' && activeDoc.id !== '03' && activeDoc.id !== '04' && activeDoc.id !== '20' && activeDoc.id !== '23' && (
               <div className="space-y-6">
                 
                 {/* BLUEPRINT SUBTITLE BANNER */}
