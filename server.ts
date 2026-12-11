@@ -2851,18 +2851,6 @@ app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
     if (lead.isSynthetic) {
       return res.status(409).json({ success: false, code: 'SYNTHETIC_LEAD', error: 'Synthetic leads cannot be identity-confirmed.' });
     }
-    if (hasHumanConfirmedLeadIdentity(lead)) {
-      const existing = lead.groundingEvidence as Record<string, any>;
-      return res.json({
-        success: true,
-        idempotent: true,
-        leadId: lead.id,
-        verificationStatus: lead.verificationStatus,
-        businessIdentityConfirmed: true,
-        identityConfirmation: existing.identityConfirmation
-      });
-    }
-
     const existingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
       ? lead.groundingEvidence as Record<string, any>
       : {};
@@ -2874,12 +2862,29 @@ app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
     const evidenceCurrent = Number.isFinite(networkVerifiedAt) &&
       evidenceAge >= -5 * 60_000 && evidenceAge <= 30 * 24 * 60 * 60_000;
 
+    const [lastGroundingEvent] = await pgDb.select({ createdAt: leadEvents.createdAt }).from(leadEvents)
+      .where(and(eq(leadEvents.leadId, leadId), eq(leadEvents.eventType, 'GroundingVerified')))
+      .orderBy(desc(leadEvents.createdAt)).limit(1);
+    const groundingEventCurrent = Boolean(lastGroundingEvent && lastGroundingEvent.createdAt >= lead.updatedAt);
     if (lead.dnsVerified !== true || networkEvidence.dnsResolved !== true ||
-        networkEvidence.httpReachable !== true || networkEvidence.phoneValid !== true || !evidenceCurrent) {
+        networkEvidence.httpReachable !== true || networkEvidence.phoneValid !== true ||
+        !evidenceCurrent || !groundingEventCurrent) {
       return res.status(409).json({
         success: false,
         code: 'NETWORK_GROUNDING_REQUIRED',
         error: 'Run a fresh live grounding probe first. DNS, HTTP reachability, phone-format checks and evidence no older than 30 days are required.'
+      });
+    }
+
+    if (hasHumanConfirmedLeadIdentity(lead)) {
+      const existing = lead.groundingEvidence as Record<string, any>;
+      return res.json({
+        success: true,
+        idempotent: true,
+        leadId: lead.id,
+        verificationStatus: lead.verificationStatus,
+        businessIdentityConfirmed: true,
+        identityConfirmation: existing.identityConfirmation
       });
     }
 
