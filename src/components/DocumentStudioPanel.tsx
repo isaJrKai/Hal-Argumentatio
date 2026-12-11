@@ -2,6 +2,7 @@ import { apiFetch } from '../lib/apiClient';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import { 
   RibbonTab, 
   DocumentPageSettings, 
@@ -450,6 +451,36 @@ export const DocumentStudioPanel: React.FC<{ token?: string | null }> = ({ token
           >
             <Copy className="w-3.5 h-3.5" />
             <span className="text-xs">Copy HTML</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const plainText = content
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email redacted]')
+                .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, '[phone redacted]')
+                .replace(/\\s+/g, ' ')
+                .trim()
+                .slice(0, 6000);
+              openHalAssistantWithContext({
+                title: 'Document review',
+                source: 'document-studio',
+                prompt: [
+                  'Review this document draft for clarity, structure, consistency, completeness and risks. Identify unsupported facts and ambiguous clauses. Suggest edits; do not silently rewrite or save them.',
+                  'Review-only: do not issue, approve, publish, send, share, sign or create a client acceptance link.',
+                  `Template: ${selectedTemplateId}`,
+                  `Workspace city: ${activeCity}`,
+                  `Trade focus: ${activeNiche}`,
+                  `Document text (contact details redacted, bounded): ${plainText || 'No document text available'}`,
+                ].join('\\n'),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-semibold"
+            title="Review this draft with HAL. It will not be issued or signed."
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Ask HAL</span>
           </button>
 
           <button
