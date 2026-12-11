@@ -1395,9 +1395,11 @@ export default function App() {
                   {activeTab === 'notifications' && (
                     <NotificationsPanel
                       notifications={notifications}
+                      leads={leads}
                       onMarkRead={markNotificationRead}
                       onMarkAllRead={markAllNotificationsRead}
                       onNavigate={setActiveTab}
+                      onOpenFollowUp={(leadId) => { setEngageLeadId(leadId); setActiveTab('communications'); }}
                     />
                   )}
 
