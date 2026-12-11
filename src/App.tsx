@@ -1172,7 +1172,7 @@ export default function App() {
                             }`}
                           >
                             <span className={`mr-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary'}`}>
-                              <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
+                              <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
                             </span>
                             <span className="hal-nav-item-label text-sm font-sans font-medium truncate flex-1">{item.label}</span>
                             {item.id === 'notifications' && notificationsAttentionCount > 0 && (
@@ -1255,7 +1255,7 @@ export default function App() {
                         }`}
                       >
                         <span className={`mr-2.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary group-hover:text-text-primary'}`}>
-                          <item.icon aria-hidden="true" className="hal-nav-item-icon h-4 w-4" />
+                          <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
                         </span>
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
                         {item.id === 'notifications' && notificationsAttentionCount > 0 && (
