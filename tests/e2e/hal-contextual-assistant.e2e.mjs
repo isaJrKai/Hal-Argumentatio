@@ -76,10 +76,12 @@ test('contextual workspace hand-off starts a fresh HAL conversation', async ({ p
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
   });
 
-  // This test verifies the contextual assistant contract, not mobile navigation.
-  // Wait for the authenticated workspace shell without assuming a device-specific control.
-  await page.goto('/');
-  await expect(page.locator('.hal-workspace-header')).toBeVisible();
+  // Use the same explicit review workspace bootstrap as the responsive E2E suite.
+  // The contextual assistant contract is independent of login/provider availability.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?review=1');
+  await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent('hal:open-assistant', {
       detail: {
