@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWebsiteHtml, auditPublicWebsite } from '../../src/services/websiteAudit';
+import { analyzeWebsiteHtml, auditPublicWebsite, extractPageSpeedSummary } from '../../src/services/websiteAudit';
 
 describe('website technical SEO inspection', () => {
   it('measures common homepage metadata and mobile signals', () => {
@@ -22,6 +22,32 @@ describe('website technical SEO inspection', () => {
     expect(result.externalLinkCount).toBe(1);
     expect(result.technicalSeoScore).toBe(100);
     expect(result.issues).toEqual([]);
+  });
+
+  it('extracts measured Lighthouse category scores, lab metrics and opportunities', () => {
+    const summary = extractPageSpeedSummary({
+      lighthouseResult: {
+        categories: {
+          performance: { score: 0.82 },
+          seo: { score: 0.91 },
+          accessibility: { score: 0.88 },
+          'best-practices': { score: 1 }
+        },
+        audits: {
+          'largest-contentful-paint': { numericValue: 2400 },
+          'cumulative-layout-shift': { numericValue: 0.08 },
+          'interaction-to-next-paint': { numericValue: 180 },
+          'total-blocking-time': { numericValue: 220 },
+          'render-blocking-resources': { title: 'Eliminate render-blocking resources', score: 0.4, details: { type: 'opportunity' } }
+        }
+      }
+    }, 'mobile');
+    expect(summary?.performanceScore).toBe(82);
+    expect(summary?.seoScore).toBe(91);
+    expect(summary?.accessibilityScore).toBe(88);
+    expect(summary?.metrics.largestContentfulPaintMs).toBe(2400);
+    expect(summary?.metrics.cumulativeLayoutShift).toBe(0.08);
+    expect(summary?.opportunities).toContain('Eliminate render-blocking resources');
   });
 
   it('rejects IP-literal targets before making an outbound request', async () => {
