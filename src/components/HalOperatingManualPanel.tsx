@@ -401,7 +401,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -432,7 +432,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -463,7 +463,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
@@ -494,7 +494,7 @@ ${d.description}
                         <span className="text-[11px] font-sans min-w-0 flex-1 break-words whitespace-normal">{doc.title}</span>
                       </div>
                       <Badge variant={doc.status}>
-                        {doc.status}
+                        {doc.status === 'canonical' ? 'reference' : doc.status}
                       </Badge>
                     </button>
                   ))}
