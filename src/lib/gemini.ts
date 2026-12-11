@@ -710,8 +710,9 @@ RESPONSE STANDARD
   const hasGemini = Boolean(providerApiKeys?.gemini || process.env.GEMINI_API_KEY);
   const hasNemotron = Boolean(process.env.NVIDIA_API_KEY);
   const hasAnthropic = Boolean(providerApiKeys?.anthropic);
-  const autoSelectAnthropic = !requestedProvider && !hasGemini && !hasNemotron && hasAnthropic;
-  const shouldUseAnthropic = hasAnthropic && (requestedProvider === 'anthropic' || autoSelectAnthropic);
+  const autoSelectAnthropic = !enableGrounding && !requestedProvider && !hasGemini && !hasNemotron && hasAnthropic;
+  const unavailablePreferenceFallback = requestedProvider === 'gemini' ? !hasGemini : requestedProvider === 'nemotron' ? !hasNemotron : requestedProvider === 'dual' ? !hasGemini && !hasNemotron : false;
+  const shouldUseAnthropic = hasAnthropic && !enableGrounding && (requestedProvider === 'anthropic' || autoSelectAnthropic || unavailablePreferenceFallback);
 
   if (shouldUseAnthropic) {
     try {
