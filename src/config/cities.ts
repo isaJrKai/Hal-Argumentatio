@@ -85,7 +85,7 @@ export const CITIES_CONFIG: CityConfig[] = [
     coords: { lat: 51.0447, lng: -114.0719 },
     defaultZoom: 11,
     timezone: 'America/Edmonton',
-    nicheFocus: ['oilfield fabrication', 'commercial HVAC', 'estate luxury builders', 'solar installation'],
+    nicheFocus: ['oilfield fabrication', 'commercial HVAC', 'estate luxury builders', 'solar installation', 'class 4 hail impact roofing', 'severe cold climate furnace conversion', 'commercial pipeline inspection', 'building envelope waterproofing'],
     defaultPolygonPoints: [
       { lat: 51.1800, lng: -114.2200 },
       { lat: 51.1800, lng: -113.9200 },
@@ -547,22 +547,6 @@ export const CITIES_CONFIG: CityConfig[] = [
       { lat: 51.6200, lng: 0.0500 },
       { lat: 51.3800, lng: 0.0500 },
       { lat: 51.3800, lng: -0.3200 }
-    ]
-  },
-  {
-    id: 'calgary',
-    name: 'Calgary',
-    country: 'Canada',
-    provinceOrState: 'AB',
-    coords: { lat: 51.0447, lng: -114.0719 },
-    defaultZoom: 11,
-    timezone: 'America/Edmonton',
-    nicheFocus: ['class 4 hail impact roofing', 'severe cold climate furnace conversion', 'commercial pipeline inspection', 'building envelope waterproofing'],
-    defaultPolygonPoints: [
-      { lat: 51.1800, lng: -114.2500 },
-      { lat: 51.1800, lng: -113.9000 },
-      { lat: 50.9000, lng: -113.9000 },
-      { lat: 50.9000, lng: -114.2500 }
     ]
   },
   // Africa — regional commercial prospecting markets
