@@ -76,6 +76,9 @@ test('contextual workspace hand-off starts a fresh HAL conversation', async ({ p
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
   });
 
+  // The navigation-menu control exists only at mobile/tablet breakpoints.
+  // Set the viewport explicitly so this hand-off test does not depend on the runner default.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Open navigation menu' })).toBeVisible();
   await page.evaluate(() => {
