@@ -289,7 +289,7 @@ async function readTextFile(url: URL): Promise<{ status: 'present' | 'missing' |
 
 async function crawlSitemapPages(sitemapXml: string, originUrl: URL, homepageUrl: string, disallowRules: string[]) {
   try {
-    if (/<sitemapindex\\b/i.test(sitemapXml) || !/<urlset\\b/i.test(sitemapXml)) return [];
+    if (/<sitemapindex\b/i.test(sitemapXml) || !/<urlset\b/i.test(sitemapXml)) return [];
     const urls = extractSitemapUrls(sitemapXml, originUrl.toString(), 5)
       .filter(url => new URL(url).toString() !== homepageUrl)
       .filter(url => isAllowedByRobots(new URL(url).pathname, disallowRules));
