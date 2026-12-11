@@ -697,11 +697,19 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               className="w-full bg-bg-subtle border border-border-dim hover:border-text-secondary/30 rounded-sm p-2 text-xs text-text-primary focus:outline-none focus:border-brand transition-colors cursor-pointer"
             >
               <option value="all">All cities</option>
-              {Object.keys(cityCounts).map(city => (
-                <option key={city} value={city.toLowerCase()}>
-                  {(city || 'TERRITORY').toUpperCase()} ({cityCounts[city]} leads)
+              {CITIES_CONFIG.map(city => (
+                <option key={city.id} value={city.name.toLowerCase()}>
+                  {city.name} · {city.country}
                 </option>
               ))}
+              {Object.keys(cityCounts)
+                .filter(city => !CITIES_CONFIG.some(configured => configured.name.toLowerCase() === city.toLowerCase()))
+                .sort((a, b) => a.localeCompare(b))
+                .map(city => (
+                  <option key={city.toLowerCase()} value={city.toLowerCase()}>
+                    {city} · CRM
+                  </option>
+                ))}
             </select>
           </div>
 
