@@ -1,4 +1,5 @@
 import { apiFetch } from '../lib/apiClient';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Bot, CheckCircle2, ListTodo, Loader2, Play, Plus, RefreshCw, ShieldCheck, XCircle } from 'lucide-react';
 import { readApiResponse } from '../lib/apiResponse';
@@ -178,7 +179,40 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
           <h1 className="text-2xl font-display font-semibold text-text-primary">Tasks</h1>
           <p className="text-sm text-text-secondary mt-1 max-w-2xl">Assign tasks, track progress and review the execution history. An assignment is not complete until the work is recorded.</p>
         </div>
-        <button onClick={() => void loadTasks()} disabled={loading} className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-border-default bg-bg-raised text-text-secondary hover:text-text-primary disabled:opacity-50 text-xs font-mono"><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              const statusCounts = tasks.reduce<Record<string, number>>((counts, task) => {
+                counts[task.status] = (counts[task.status] || 0) + 1;
+                return counts;
+              }, {});
+              const taskSummary = tasks.slice(0, 25).map(task => ({
+                title: task.title,
+                type: task.taskType,
+                status: task.status,
+                priority: task.priority,
+                assignedWorker: task.assignedWorker,
+                requiresApproval: task.requiresApproval,
+              }));
+              openHalAssistantWithContext({
+                title: 'Work queue review',
+                source: 'work-queue',
+                prompt: [
+                  'Review the current work queue. Identify bottlenecks, overdue priorities if dates are present, and sensible next steps. Do not assume a task is complete unless its status says completed.',
+                  'Analysis and recommendations only. Do not create, assign, execute, approve, cancel or complete any task.',
+                  'Task status counts: ' + JSON.stringify(statusCounts),
+                  'Recorded task summaries (maximum 25, descriptions and personal details omitted): ' + JSON.stringify(taskSummary),
+                ].join('\\n'),
+              });
+            }}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 disabled:opacity-40 text-xs font-semibold"
+          >
+            <Sparkles className="w-3.5 h-3.5" /> Ask HAL
+          </button>
+          <button onClick={() => void loadTasks()} disabled={loading} className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-border-default bg-bg-raised text-text-secondary hover:text-text-primary disabled:opacity-50 text-xs font-mono"><RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
