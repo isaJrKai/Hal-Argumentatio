@@ -25,7 +25,7 @@ Measured signals:
 - Lighthouse lab metrics where returned (LCP, CLS, INP, FCP, total blocking time and Speed Index)
 - Lighthouse improvement opportunities
 
-The report is a technical homepage inspection, not a search ranking prediction or a Google ranking score. PageSpeed/Lighthouse scores and lab metrics are requested for mobile and desktop; the report explicitly marks partial or unavailable results when Google does not return them. Lighthouse lab metrics are not the same as real-user field measurements. The audit does not crawl the full site or measure search rankings, traffic, conversion, lost leads, or revenue.
+The report is a technical homepage inspection, not a search ranking prediction or a Google ranking score. PageSpeed/Lighthouse scores and lab metrics are requested for mobile and desktop; the report explicitly marks partial or unavailable results when Google does not return them. Lighthouse lab metrics are not the same as real-user field measurements. The PageSpeed API can be called without a key for occasional use; set the server-side `GOOGLE_PAGESPEED_API_KEY` for frequent automated audits and higher quota reliability. The audit does not crawl the full site or measure search rankings, traffic, conversion, lost leads, or revenue.
 
 ## Safety and evidence
 
