@@ -443,7 +443,7 @@ export default function CampaignsPanel({ campaigns, leads = [], token, onRefresh
               Review recorded campaign spend and performance snapshots when available. Metrics remain blank until actual campaign events are recorded.
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs font-mono shrink-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono min-w-0">
             <button
               type="button"
               onClick={() => {
