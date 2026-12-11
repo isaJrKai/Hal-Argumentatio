@@ -2009,8 +2009,13 @@ app.post('/api/landing-pages/save', authenticate, async (req, res) => {
         eq(leads.contractorId, contractorId)
       ));
       if (!sourceLead) return res.status(404).json({ success: false, error: 'Source prospect not found.' });
-      if (sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' || !sourceLead.dnsVerified) {
-        return res.status(409).json({ success: false, error: 'A lead-grounded page requires a non-synthetic prospect with current verified DNS evidence.' });
+      if (sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' ||
+          !sourceLead.dnsVerified || !hasHumanConfirmedLeadIdentity(sourceLead)) {
+        return res.status(409).json({
+          success: false,
+          code: 'SOURCE_LEAD_NOT_IDENTITY_CONFIRMED',
+          error: 'A lead-grounded page requires current network checks and explicit human confirmation that the business identity is correct.'
+        });
       }
       sourceLeadEvidence = {
         leadId: sourceLead.id,
@@ -2125,8 +2130,13 @@ app.post('/api/landing-pages/:id/publish', authenticate, async (req, res) => {
         eq(leads.id, sourceLeadId),
         eq(leads.contractorId, contractorId)
       ));
-      if (!sourceLead || sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' || !sourceLead.dnsVerified) {
-        return res.status(409).json({ success: false, error: 'The source prospect is no longer verified. Re-verify it before publication.' });
+      if (!sourceLead || sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' ||
+          !sourceLead.dnsVerified || !hasHumanConfirmedLeadIdentity(sourceLead)) {
+        return res.status(409).json({
+          success: false,
+          code: 'SOURCE_LEAD_NOT_IDENTITY_CONFIRMED',
+          error: 'The source prospect is no longer human-identity-confirmed. Re-run grounding and confirm the identity before publication.'
+        });
       }
       const currentEvidence = {
         leadId: sourceLead.id,
@@ -3786,6 +3796,46 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
     if (updates.websiteUrl !== undefined) safeUpdates.websiteUrl = String(updates.websiteUrl);
     if (updates.gmbListingUrl !== undefined) safeUpdates.gmbListingUrl = String(updates.gmbListingUrl);
 
+    // A change to core business identity fields invalidates network and human proof.
+    const identityFieldsChanged = [
+      'businessName', 'ownerName', 'city', 'niche', 'websiteUrl', 'phone', 'email'
+    ].some((field) => {
+      if (updates[field] === undefined) return false;
+      const previous = field === 'businessName' ? currentLead.businessName
+        : field === 'ownerName' ? currentLead.ownerName
+        : field === 'city' ? currentLead.city
+        : field === 'niche' ? currentLead.niche
+        : field === 'websiteUrl' ? currentLead.websiteUrl
+        : field === 'phone' ? (currentLead.phoneEncrypted ? (decrypt(currentLead.phoneEncrypted) || '') : currentLead.phone || '')
+        : field === 'email' ? (currentLead.emailEncrypted ? (decrypt(currentLead.emailEncrypted) || '') : currentLead.email || '')
+        : '';
+      return String(updates[field] ?? '').trim() !== String(previous ?? '').trim();
+    });
+    if (identityFieldsChanged) {
+      const previousEvidence = currentLead.groundingEvidence && typeof currentLead.groundingEvidence === 'object'
+        ? currentLead.groundingEvidence as Record<string, any>
+        : {};
+      const previousAudit = previousEvidence.websiteAudit && typeof previousEvidence.websiteAudit === 'object'
+        ? previousEvidence.websiteAudit
+        : null;
+      safeUpdates.verificationStatus = 'UNVERIFIED_STAGING';
+      safeUpdates.dnsVerified = false;
+      safeUpdates.groundingEvidence = {
+        ...previousEvidence,
+        businessIdentityConfirmed: false,
+        identityConfirmation: null,
+        network: null,
+        ...(previousAudit ? {
+          websiteAudit: {
+            ...previousAudit,
+            status: 'stale',
+            staleAt: new Date().toISOString(),
+            staleReason: 'A core business identity field changed; rerun network checks and reconfirm the prospect identity.'
+          }
+        } : {})
+      };
+    }
+
     // Cryptographic PII handling remains inside the existing field whitelist.
     if (updates.email !== undefined) {
       safeUpdates.emailEncrypted = updates.email ? encrypt(String(updates.email)) : null;
@@ -3859,7 +3909,12 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
         summary: statusChanged
           ? `Moved ${updatedLead.businessName} from ${oldStatus} to ${newStatus}.`
           : `Updated lead record for ${updatedLead.businessName}.`,
-        payload: { previousStage: oldStatus, currentStage: newStatus, dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue }
+        payload: {
+          previousStage: oldStatus,
+          currentStage: newStatus,
+          dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue,
+          identityVerificationReset: identityFieldsChanged
+        }
       });
 
       return { updatedLead, statusChanged };
@@ -6470,6 +6525,7 @@ app.post('/api/dispatch/campaign-batch', authenticate, async (req, res) => {
         sourceType: (lead as any).sourceType,
         verificationStatus: (lead as any).verificationStatus,
         dnsVerified: (lead as any).dnsVerified,
+        businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(lead),
         websiteUrl: (lead as any).websiteUrl,
         phone: decryptedPhone || undefined,
         email: decryptedEmail || undefined,
@@ -7065,7 +7121,9 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         enforceFailClosedOutreachGate({
           id: storedLead.id, businessName: storedLead.businessName, isSynthetic: storedLead.isSynthetic,
           sourceType: storedLead.sourceType || undefined, verificationStatus: storedLead.verificationStatus || undefined,
-          dnsVerified: storedLead.dnsVerified, websiteUrl: storedLead.websiteUrl || undefined,
+          dnsVerified: storedLead.dnsVerified,
+          businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(storedLead),
+          websiteUrl: storedLead.websiteUrl || undefined,
           phone: verifiedPhone, channel: 'sms'
         });
       } catch (gateError: any) {
@@ -7238,6 +7296,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         sourceType: storedLead.sourceType || undefined,
         verificationStatus: storedLead.verificationStatus || undefined,
         dnsVerified: storedLead.dnsVerified,
+        businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(storedLead),
         websiteUrl: storedLead.websiteUrl || undefined,
         email: verifiedRecipient,
         channel: 'email'
