@@ -45,8 +45,8 @@ describe('Public data exposure security', () => {
     const confirmRoute = source.slice(confirmStart, confirmEnd);
 
     expect(confirmRoute).toContain('eq(leads.contractorId, contractorId)');
-    expect(confirmRoute).toContain('networkEvidence.httpReachable === true');
-    expect(confirmRoute).toContain('networkEvidence.phoneValid === true');
+    expect(confirmRoute).toContain('networkEvidence.httpReachable !== true');
+    expect(confirmRoute).toContain('networkEvidence.phoneValid !== true');
     expect(confirmRoute).toContain('identityHash');
     expect(confirmRoute).toContain('eventType: \'BusinessIdentityConfirmed\'');
     expect(confirmRoute).toContain('recordWorkEvent(tx');
