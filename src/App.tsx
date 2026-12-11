@@ -272,14 +272,21 @@ export default function App() {
 
   // Active Panel Tab
   const [activeTab, setActiveTab] = useState(getInitialWorkspaceTab);
-  const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string } | null>(null);
+  const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string; title?: string; contextual?: boolean } | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
   useEffect(() => {
     const handleContextualAssistant = (event: Event) => {
-      const prompt = (event as CustomEvent<{ prompt?: unknown }>).detail?.prompt;
-      if (typeof prompt !== 'string' || !prompt.trim()) return;
-      setAssistantRequest({ id: crypto.randomUUID(), prompt: prompt.slice(0, 12000) });
+      const detail = (event as CustomEvent<{ prompt?: unknown; title?: unknown; source?: unknown; contextual?: unknown }>).detail;
+      const prompt = typeof detail?.prompt === 'string' ? detail.prompt.trim() : '';
+      if (!prompt) return;
+      const title = typeof detail.title === 'string' ? detail.title.trim().slice(0, 80) : 'Workspace review';
+      setAssistantRequest({
+        id: crypto.randomUUID(),
+        prompt: prompt.slice(0, 12000),
+        title,
+        contextual: detail.contextual !== false,
+      });
       setIsAssistantOpen(true);
     };
     window.addEventListener('hal:open-assistant', handleContextualAssistant);
