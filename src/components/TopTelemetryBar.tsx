@@ -142,7 +142,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             <span className="hidden sm:inline text-xs font-medium">Ask HAL</span>
           </button>
 
-          {/* Notifications have a durable home in the Business workspace. */}
+          {/* Notifications are global: one bell, one inbox, no duplicate sidebar destination. */}
           <button
             type="button"
             onClick={() => setActiveTab('notifications')}
