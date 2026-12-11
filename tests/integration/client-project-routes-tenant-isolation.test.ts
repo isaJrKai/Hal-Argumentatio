@@ -803,7 +803,7 @@ describe('client project HTTP route tenant isolation', () => {
            dns_verified = true,
            verification_status = 'UNVERIFIED_STAGING',
            grounding_evidence = $3::jsonb,
-           updated_at = NOW()
+           updated_at = NOW() - INTERVAL '1 second'
        WHERE id = $1 AND contractor_id = $4`,
       [leadIdentityA, 'https://tenant-a-identity.example.test', JSON.stringify(networkEvidence), tenantA]
     );
@@ -835,7 +835,7 @@ describe('client project HTTP route tenant isolation', () => {
       .post(`/api/leads/${leadIdentityA}/confirm-identity`)
       .set('Authorization', `Bearer ${tokenA}`)
       .send(payload);
-    expect(confirmed.status).toBe(200);
+    expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(200);
     expect(confirmed.body).toMatchObject({
       success: true,
       leadId: leadIdentityA,
