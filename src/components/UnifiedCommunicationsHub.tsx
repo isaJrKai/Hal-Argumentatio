@@ -564,7 +564,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                   `Subject: ${subject.slice(0, 240) || 'not set'}`,
                   `Draft body: ${message.slice(0, 4200) || 'empty'}`,
                   `Operator guidance: ${customInstructions.slice(0, 800) || 'none'}`,
-                ].join('\\n'),
+                ].join('\n'),
               })}
               className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/15"
             >
