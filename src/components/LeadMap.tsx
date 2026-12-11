@@ -1,6 +1,7 @@
 import { apiFetch } from '../lib/apiClient';
 import React, { useEffect, useRef, useState } from 'react';
 import { ServiceZone } from '../lib/indexedDbCache';
+import { CITIES_CONFIG } from '../config/cities';
 
 export interface LeadCoord {
   id: string;
@@ -58,6 +59,16 @@ export interface TerritorySearchCandidate {
   verificationStatus: string;
   notes: string;
   groundingEvidence?: Record<string, unknown>;
+  websiteAuditSummary?: {
+    seoScore: number | null;
+    seoScoreSource: string;
+    pageSpeedStatus: string;
+    mobilePerformanceScore: number | null;
+    accessibilityScore: number | null;
+    issueCount: number;
+    pagesCrawled: number;
+    issues: string[];
+  };
 }
 
 export interface LeadMapProps {
@@ -84,6 +95,7 @@ declare global {
 
 const MAPLIBRE_VERSION = '5.6.1';
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+const CHINA_MAP_STYLE = String((import.meta as any).env?.VITE_HAL_CHINA_MAP_STYLE_URL || '').trim();
 
 let mapLibreLoader: Promise<any> | null = null;
 function loadMapLibre(): Promise<any> {
@@ -163,8 +175,11 @@ export default function LeadMap({
   isDrawingZone = false, onAddZonePoint, drawingPoints = [], territoryResults = [],
   onImportTerritoryResult, territorySearchStatus
 }: LeadMapProps) {
+  const selectedMarket = CITIES_CONFIG.find(item => item.name.toLowerCase() === String(city || '').toLowerCase());
+  const mapStyle = selectedMarket?.marketRegion === 'China' && CHINA_MAP_STYLE ? CHINA_MAP_STYLE : OPENFREEMAP_STYLE;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
+  const appliedMapStyleRef = useRef<string | null>(null);
   const markersRef = useRef<any[]>([]);
   const osmMarkersRef = useRef<any[]>([]);
   const territoryMarkersRef = useRef<any[]>([]);
@@ -182,7 +197,7 @@ export default function LeadMap({
       if (disposed || !containerRef.current) return;
       map = new maplibregl.Map({
         container: containerRef.current,
-        style: OPENFREEMAP_STYLE,
+        style: mapStyle,
         center: [center.lng, center.lat],
         zoom: 11,
         attributionControl: true
@@ -201,6 +216,7 @@ export default function LeadMap({
         setMapError(message);
       });
       mapRef.current = map;
+      appliedMapStyleRef.current = mapStyle;
     }).catch(error => {
       if (!disposed) setMapError(error?.message || 'Could not load the free map.');
     });
@@ -218,6 +234,13 @@ export default function LeadMap({
   // Map is initialized once; camera changes are handled separately.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || appliedMapStyleRef.current === mapStyle) return;
+    map.setStyle(mapStyle);
+    appliedMapStyleRef.current = mapStyle;
+  }, [mapStyle, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -447,6 +470,21 @@ export default function LeadMap({
         review.textContent = `“${candidate.reviews[0].text.slice(0, 220)}” — ${candidate.reviews[0].authorName || 'Google reviewer'} · ${candidate.reviews[0].relativeTime || 'public review'}`;
         root.appendChild(review);
       }
+      if (candidate.websiteAuditSummary) {
+        const audit = document.createElement('div');
+        audit.style.cssText = 'margin-top:7px;padding:6px 8px;background:#fff7ed;border-left:3px solid #d97706;border-radius:3px';
+        const scoreLabel = candidate.websiteAuditSummary.seoScore == null
+          ? 'SEO not measured'
+          : `${candidate.websiteAuditSummary.seoScoreSource === 'lighthouse_mobile' ? 'Lighthouse SEO' : 'Technical SEO checklist'} ${candidate.websiteAuditSummary.seoScore}/100`;
+        audit.textContent = `${scoreLabel} · mobile performance ${candidate.websiteAuditSummary.mobilePerformanceScore == null ? '—' : candidate.websiteAuditSummary.mobilePerformanceScore + '/100'} · ${candidate.websiteAuditSummary.issueCount} findings · ${candidate.websiteAuditSummary.pagesCrawled} pages`;
+        root.appendChild(audit);
+        if (candidate.websiteAuditSummary.issues.length) {
+          const findings = document.createElement('p');
+          findings.textContent = candidate.websiteAuditSummary.issues.slice(0, 2).join(' · ');
+          findings.style.cssText = 'margin-top:5px;color:#9a3412;font-size:11px';
+          root.appendChild(findings);
+        }
+      }
       if (candidate.websiteUrl) {
         const website = document.createElement('a');
         website.href = candidate.websiteUrl;
@@ -471,7 +509,13 @@ export default function LeadMap({
       importButton.style.cssText = 'margin-top:8px;padding:6px 9px;background:#15966a;color:#fff;border:0;cursor:pointer';
       importButton.addEventListener('click', () => { void Promise.resolve(onImportTerritoryResult?.(candidate)).catch((error: any) => window.alert(error?.message || 'Could not import this prospect.')); });
       root.appendChild(importButton);
-      const marker = new maplibregl.Marker({ color: '#d97706' })
+      const auditSummary = candidate.websiteAuditSummary;
+      const markerColor = !auditSummary ? '#d97706' : (
+        auditSummary.issueCount > 0 || (auditSummary.seoScore != null && auditSummary.seoScore < 70)
+          ? '#dc2626'
+          : '#16a34a'
+      );
+      const marker = new maplibregl.Marker({ color: markerColor })
         .setLngLat([Number(candidate.longitude), Number(candidate.latitude)])
         .setPopup(new maplibregl.Popup({ offset: 24 }).setDOMContent(root))
         .addTo(map);

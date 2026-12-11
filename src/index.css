@@ -1251,3 +1251,24 @@ button:disabled svg {
   white-space: normal;
   line-height: 1.35;
 }
+
+/* Keep the global search affordance usable when the phone header has limited space. */
+@media (max-width: 380px) {
+  .hal-global-search-control {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 36px;
+    max-width: 36px;
+    margin-inline: 0;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .hal-global-search-control > div {
+    justify-content: center;
+  }
+
+  .hal-global-search-label {
+    display: none !important;
+  }
+}

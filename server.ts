@@ -119,6 +119,7 @@ import {
   validateDomainAndDns,
   FailClosedOutreachError
 } from './src/lib/networkVerification';
+import { auditPublicWebsite } from './src/services/websiteAudit';
 import {
   evaluateCampaignCircuitBreaker,
   normalizeDeliveryWebhookStatus,
@@ -3853,6 +3854,17 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
       niche: leads.niche,
     }).from(leads).where(eq(leads.contractorId, contractorId));
     const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const normalizeWebsiteUrl = (value: unknown): string | null => {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const raw = value.trim();
+        const parsed = new URL(raw.includes('://') ? raw : 'https://' + raw);
+        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password || isIP(parsed.hostname)) return null;
+        return parsed.toString();
+      } catch {
+        return null;
+      }
+    };
     const seen = new Set(existingRows.map((row) =>
       [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')
     ));
@@ -4030,13 +4042,15 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
           urgencyScore: null,
           predictedLtv: null,
           notes,
-          websiteUrl: isPlaces ? (item.websiteUrl || null) : null,
+          websiteUrl: normalizeWebsiteUrl(item.websiteUrl),
           performanceScore: null,
           sslStatus: null,
           reviewCount: isPlaces ? (item.reviewCount ?? null) : null,
           googleRating: isPlaces ? (item.googleRating ?? null) : null,
           reviewScore: isPlaces ? (item.googleRating ?? null) : null,
-          seoScore: null,
+          seoScore: Number.isFinite(Number((item.groundingEvidence as any)?.websiteTechnicalAudit?.technicalSeoScore))
+            ? Math.max(0, Math.min(100, Math.round(Number((item.groundingEvidence as any).websiteTechnicalAudit.pageSpeed?.mobile?.seoScore ?? (item.groundingEvidence as any).websiteTechnicalAudit.technicalSeoScore))))
+            : null,
           sentimentScore: null,
           verificationStatus,
           dnsVerified,
@@ -5589,6 +5603,14 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       : null;
     if (leadId && !linkedLead) return res.status(404).json({ error: 'Lead not found or inaccessible.' });
     const probe = await validateDomainAndDns(formattedUrl, { probeHttp: true, timeoutMs: 5000 });
+    let technicalAudit: Awaited<ReturnType<typeof auditPublicWebsite>> | null = null;
+    if (probe.dnsResolved && probe.httpReachable) {
+      try {
+        technicalAudit = await auditPublicWebsite(formattedUrl);
+      } catch (auditError: any) {
+        console.warn('[HAL Website Technical SEO] Homepage inspection unavailable:', auditError?.message || auditError);
+      }
+    }
     const generatedAt = new Date().toISOString();
     const vulnerabilities: string[] = [];
     const recommendedFixes: string[] = [];
@@ -5606,8 +5628,18 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       recommendedFixes.push('Install or repair a valid TLS certificate and redirect HTTP traffic to HTTPS.');
     }
 
+    if (technicalAudit) {
+      vulnerabilities.push(...technicalAudit.issues);
+      recommendedFixes.push(...technicalAudit.issues.map(issue => 'Review and fix: ' + issue + '.'));
+      for (const strategy of [technicalAudit.pageSpeed.mobile, technicalAudit.pageSpeed.desktop]) {
+        if (strategy) {
+          vulnerabilities.push(...strategy.opportunities.map(opportunity => `Lighthouse ${strategy.strategy}: ${opportunity}`));
+          recommendedFixes.push(...strategy.opportunities.map(opportunity => `Review Lighthouse recommendation: ${opportunity}.`));
+        }
+      }
+    }
     if (probe.httpReachable) {
-      recommendedFixes.push('Run a full Lighthouse or Google PageSpeed Insights audit before making performance or SEO claims.');
+      recommendedFixes.push('Run Lighthouse or Google PageSpeed Insights for measured performance, accessibility and Core Web Vitals.');
     }
 
     const report = {
@@ -5617,10 +5649,14 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       niche: typeof niche === 'string' ? niche.slice(0, 120) : linkedLead?.niche || null,
       sslStatus: probe.sslSecured ? 'secured' : probe.httpReachable ? 'missing' : 'unknown',
       sslExpiryDays: null,
-      mobileSpeedScore: null,
-      desktopSpeedScore: null,
-      seoHealthScore: null,
-      mobileViewportOptimized: null,
+      mobileSpeedScore: technicalAudit?.pageSpeed.mobile?.performanceScore ?? null,
+      desktopSpeedScore: technicalAudit?.pageSpeed.desktop?.performanceScore ?? null,
+      seoHealthScore: technicalAudit?.pageSpeed.mobile?.seoScore ?? technicalAudit?.technicalSeoScore ?? null,
+      seoScoreSource: technicalAudit?.pageSpeed.mobile?.seoScore != null ? 'lighthouse_mobile' : technicalAudit ? 'homepage_checklist' : 'unavailable',
+      pageSpeedAudit: technicalAudit?.pageSpeed ?? null,
+      technicalSeoStatus: technicalAudit ? 'measured_homepage' : probe.httpReachable ? 'unavailable' : 'not_reachable',
+      technicalSeoAudit: technicalAudit,
+      mobileViewportOptimized: technicalAudit?.viewportConfigured ?? null,
       hasGoogleMapsEmbed: null,
       estimatedLostLeadsMonthly: null,
       estimatedLostRevenueMonthlyUsd: null,
@@ -5628,13 +5664,13 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       httpReachable: probe.httpReachable,
       httpStatus: probe.httpStatus ?? null,
       ipAddresses: probe.ipAddresses || [],
-      measurementStatus: probe.httpReachable ? 'partial' : 'unreachable',
-      pageSpeedStatus: 'not_configured',
-      measurementSource: 'HAL public-DNS lookup and pinned, non-redirecting HTTP/TLS HEAD probe',
+      measurementStatus: technicalAudit ? 'partial' : probe.httpReachable ? 'partial' : 'unreachable',
+      pageSpeedStatus: technicalAudit?.pageSpeed.status ?? 'unavailable',
+      measurementSource: 'HAL public-DNS and HTTP/TLS probe, bounded IP-pinned homepage HTML inspection, and Google PageSpeed Insights / Lighthouse when available',
       measurementLimitations: [
-        'No PageSpeed or Lighthouse measurement was run.',
-        'No SEO crawler or Google Business Profile lookup was run.',
-        'No lead-loss, conversion, or revenue estimate was calculated.',
+        'Technical SEO checks cover the homepage HTML and origin-root robots.txt/sitemap.xml only; this is not a full-site crawl.',
+        ...(technicalAudit?.pageSpeed.limitations || ['PageSpeed Insights was unavailable; no performance, accessibility, or Lighthouse scores were generated.']),
+        'Search rankings, traffic, lead-loss, conversion, and revenue impact were not measured or estimated.',
         'TLS certificate expiry was not measured.'
       ],
       identifiedVulnerabilities: vulnerabilities,
@@ -5644,12 +5680,28 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
 
     const auditEventId = crypto.randomUUID();
     if (linkedLead) {
-      await pgDb.update(leads).set({ sslStatus: report.sslStatus, updatedAt: new Date() })
-        .where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
+      const priorEvidence = linkedLead.groundingEvidence && typeof linkedLead.groundingEvidence === 'object'
+        ? linkedLead.groundingEvidence as Record<string, unknown>
+        : {};
+      const priorAuditHistory = Array.isArray(priorEvidence.websiteTechnicalAuditHistory)
+        ? priorEvidence.websiteTechnicalAuditHistory.filter(item => item && typeof item === 'object')
+        : [];
+      await pgDb.update(leads).set({
+        sslStatus: report.sslStatus,
+        ...(technicalAudit ? {
+          seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
+          groundingEvidence: {
+            ...priorEvidence,
+            websiteTechnicalAudit: technicalAudit,
+            websiteTechnicalAuditHistory: [...priorAuditHistory.slice(-4), technicalAudit]
+          }
+        } : {}),
+        updatedAt: new Date()
+      }).where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
       await pgDb.insert(leadEvents).values({
         id: crypto.randomUUID(), leadId: linkedLead.id, eventType: 'WebsiteConnectivityAuditCompleted',
         newStage: linkedLead.status,
-        notes: JSON.stringify({ targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus })
+        notes: JSON.stringify({ targetUrl: formattedUrl, measurementStatus: report.measurementStatus, technicalSeoStatus: report.technicalSeoStatus, seoHealthScore: report.seoHealthScore, issueCount: technicalAudit?.issues.length ?? null, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus })
       });
     }
     await recordWorkEvent(pgDb, {
@@ -5657,13 +5709,13 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       actorType: 'human', actorId: contractorId, sourceModule: 'website_audit',
       correlationId: linkedLead?.id || auditEventId,
       summary: `Completed DNS/HTTP/TLS connectivity check for ${report.businessName || formattedUrl}.`,
-      payload: { targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus }
+      payload: { targetUrl: formattedUrl, measurementStatus: report.measurementStatus, technicalSeoStatus: report.technicalSeoStatus, seoHealthScore: report.seoHealthScore, issueCount: technicalAudit?.issues.length ?? null, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus }
     });
 
     await persistAuditLog({
       contractorId,
       action: 'SITE_CONNECTIVITY_CHECK_EXECUTED',
-      details: 'Ran public DNS and pinned HTTP/TLS connectivity checks for ' + formattedUrl + '. PageSpeed, SEO, and revenue impact were not measured.'
+      details: 'Ran public DNS/HTTP/TLS checks and a bounded homepage technical-SEO inspection for ' + formattedUrl + '. PageSpeed, Core Web Vitals, full-site SEO, and revenue impact were not measured.'
     });
 
     return res.json(report);
