@@ -36,7 +36,7 @@ function decodeHtml(value: string): string {
   return value.replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&nbsp;/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function attr(tag: string, name: string): string | null {
-  const attributes = tag.matchAll(/([a-zA-Z_:][\\w:.-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g);
+  const attributes = tag.matchAll(/([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g);
   for (const match of attributes) {
     if (match[1].toLowerCase() === name.toLowerCase()) {
       return (match[2] ?? match[3] ?? match[4] ?? '').trim() || null;
