@@ -91,30 +91,21 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         </div>
 
         {/* Global Search Bar (⌘K) */}
-        <div
+        <button
+          type="button"
           data-tour="global-search"
-          role="button"
-          aria-label="Search"
           title="Search prospects, deals or tools"
-          tabIndex={0}
-          
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onOpenCommandPalette();
-            }
-          }}
           onClick={onOpenCommandPalette}
-          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9"
+          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9 font-sans text-left"
         >
-          <div className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
+          <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
             <span className="text-xs font-sans truncate">Search</span>
-          </div>
+          </span>
           <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
             ⌘K
           </kbd>
-        </div>
+        </button>
 
         {/* Right Status Cluster */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
