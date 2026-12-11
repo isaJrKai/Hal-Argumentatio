@@ -337,5 +337,6 @@ test('responsive text stays legible and does not collide across phone, tablet, l
     expect(audit.clipped, `clipped text at ${viewport.width}px: ${JSON.stringify(audit.clipped)}`).toEqual([]);
     expect(audit.tiny, `sub-11px text at ${viewport.width}px: ${JSON.stringify(audit.tiny)}`).toEqual([]);
     expect(audit.searchOutOfBounds, `global search should remain inside ${viewport.width}px viewport`).toBe(false);
+    await expect(page.locator('[data-tour="global-search"]')).toHaveAccessibleName('Search prospects, deals or tools');
   }
 });
