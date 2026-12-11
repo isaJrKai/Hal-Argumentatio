@@ -73,7 +73,7 @@ describe('Google Places territory discovery credentials', () => {
     await expect(searchTerritoryBusinesses(
       { city: 'London', niche: 'HVAC CONTRACTORS', limit: 10 },
       guardedFetch,
-    )).rejects.toThrow(/Google Places is not configured/);
+    )).rejects.toThrow(/Google Places is not connected for this workspace/);
 
     expect(request).not.toHaveBeenCalled();
   });
