@@ -564,7 +564,7 @@ export const CITIES_CONFIG: CityConfig[] = [
       { lat: 50.9000, lng: -113.9000 },
       { lat: 50.9000, lng: -114.2500 }
     ]
-  }
+  },
   // Africa — regional commercial prospecting markets
   { id: 'nairobi', name: 'Nairobi', country: 'Kenya', provinceOrState: 'Nairobi County', coords: { lat: -1.2921, lng: 36.8219 }, defaultZoom: 11, timezone: 'Africa/Nairobi', nicheFocus: ['commercial construction', 'solar installation', 'property management', 'IT services'], marketRegion: 'Africa' },
   { id: 'mombasa', name: 'Mombasa', country: 'Kenya', provinceOrState: 'Mombasa County', coords: { lat: -4.0435, lng: 39.6682 }, defaultZoom: 12, timezone: 'Africa/Nairobi', nicheFocus: ['hospitality', 'logistics', 'marine services', 'property maintenance'], marketRegion: 'Africa' },
