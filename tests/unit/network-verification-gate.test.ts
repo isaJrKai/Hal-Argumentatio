@@ -12,6 +12,7 @@ describe('fail-closed outreach grounding gate', () => {
     sourceType: 'live_harvest',
     verificationStatus: 'VERIFIED',
     dnsVerified: true,
+    businessIdentityConfirmed: true,
     websiteUrl: 'https://contractor.example.org',
     email: 'owner@contractor.example.org',
     channel: 'email' as const,
@@ -40,6 +41,18 @@ describe('fail-closed outreach grounding gate', () => {
 
   it('allows a verified, non-synthetic lead with a usable email address', () => {
     expect(() => enforceFailClosedOutreachGate(verifiedLead)).not.toThrow();
+  });
+
+  it('blocks leads that passed technical checks but lack human business-identity confirmation', () => {
+    expect(() => enforceFailClosedOutreachGate({
+      ...verifiedLead,
+      businessIdentityConfirmed: false,
+    })).toThrow(FailClosedOutreachError);
+
+    expect(() => enforceFailClosedOutreachGate({
+      ...verifiedLead,
+      businessIdentityConfirmed: undefined,
+    })).toThrow(FailClosedOutreachError);
   });
 
   it('blocks placeholder email addresses', () => {
