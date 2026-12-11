@@ -87,3 +87,15 @@ HAL should save operator time by accepting outcomes in one natural-language work
 ## Immediate first implementation target
 
 Complete the baseline audit and map the existing ChatBotPanel, App shell, Settings provider controls, AI provider/router services, contextual email/landing-page AI actions, workflow/skill registries, and existing open PRs. Then implement the smallest shared conversation/router slice on top of existing services rather than replacing them wholesale.
+
+
+## Implementation progress — first shared-experience slice
+
+The current branch now:
+- Removes the duplicate HAL Copilot navigation item; the primary HAL Chat entry is singular.
+- Changes Business Intelligence to open on Forecasts and removes its second Ask HAL tab, so it no longer presents a competing chat destination.
+- Removes the hardcoded `activeAi: 'dual'` browser payload from the primary chat.
+- Adds server-side default provider selection that recognises tenant-scoped encrypted Gemini and Anthropic credentials as well as deployment-level Gemini/NVIDIA credentials. It prefers an available configured provider and falls back when a selected provider is unavailable or Anthropic fails. Search grounding remains a Gemini capability; the router does not silently claim it ran through Anthropic.
+- Adds contextual Ask HAL actions in Email Designer and Landing Page Studio. Both send the current editor details into the same central HAL conversation rather than starting independent assistants. The landing page context is bounded before it is sent. These actions prepare suggestions only; they do not send email or publish pages.
+
+This is the first integration slice, not the finished capability-aware router. Remaining work includes task-specific capability scoring, quota/health-aware routing, clear missing-provider UX, shared contextual history semantics, and tests for all provider/credential permutations.
