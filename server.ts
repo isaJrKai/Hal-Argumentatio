@@ -5096,14 +5096,23 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
     const chatStartedAt = Date.now();
     let preparationMs = 0;
     let providerMs = 0;
+    let persistenceMs = 0;
     let providerUsed: string | null = null;
     let modelUsed: string | null = null;
+    let historyMessageCount = 0;
+    let contextCharacterCount = 0;
+    let toolCallCount = 0;
     res.on('finish', () => {
       console.info('[HAL performance] chat_request', JSON.stringify({
         status: res.statusCode,
         totalMs: Date.now() - chatStartedAt,
         preparationMs,
         providerMs,
+        persistenceMs,
+        historyMessages: historyMessageCount,
+        contextCharacters: contextCharacterCount,
+        toolCalls: toolCallCount,
+        groundingEnabled: !!enableGrounding,
         provider: providerUsed,
         model: modelUsed
       }));
@@ -5187,6 +5196,14 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       'If a requested business fact is absent from the loaded context, state that it is not available; do not invent it.'
     ].join('\n');
     formattedHistory.unshift({ role: 'model', parts: [{ text: sharedOperationalContext }] });
+    historyMessageCount = contextRows.length;
+    contextCharacterCount = formattedHistory.reduce(
+      (total, turn) => total + turn.parts.reduce(
+        (partTotal, part) => partTotal + (typeof part.text === 'string' ? part.text.length : 0),
+        0
+      ),
+      0
+    );
     preparationMs = Date.now() - chatStartedAt;
 
     // 2. Add the User's message to the persistent database
@@ -5249,6 +5266,8 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
     modelUsed = result.model || null;
 
     providerMs = Date.now() - providerStartedAt;
+    toolCallCount = result.toolCalls?.length || 0;
+    const persistenceStartedAt = Date.now();
 
     // 5. Save HAL's reply to the database
     const replyDate = new Date();
@@ -5284,6 +5303,14 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       await pgDb.update(chatConversations).set({ updatedAt: replyDate }).where(and(eq(chatConversations.id, conversationId), eq(chatConversations.contractorId, contractorId)));
     }
 
+    persistenceMs = Date.now() - persistenceStartedAt;
+    res.setHeader('Server-Timing', [
+      `preparation;dur=${preparationMs}`,
+      `provider;dur=${providerMs}`,
+      `persistence;dur=${persistenceMs}`,
+      `total;dur=${Date.now() - chatStartedAt}`
+    ].join(', '));
+
     res.json({ 
       reply: result.text, 
       sources: result.sources,
@@ -5294,6 +5321,12 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       modelMessage: modelMsg
     });
   } catch (err: any) {
+    console.error('[HAL performance] chat_failed', JSON.stringify({
+      totalMs: Date.now() - chatStartedAt,
+      preparationMs,
+      providerMs,
+      persistenceMs
+    }));
     res.status(500).json({ error: err.message });
   }
 });
