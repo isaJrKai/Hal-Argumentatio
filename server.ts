@@ -2916,7 +2916,18 @@ app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
       }).where(and(
         eq(leads.id, leadId),
         eq(leads.contractorId, contractorId),
-        eq(leads.updatedAt, lead.updatedAt),
+        eq(leads.businessName, lead.businessName),
+        eq(leads.city, lead.city),
+        eq(leads.niche, lead.niche),
+        lead.ownerName == null ? isNull(leads.ownerName) : eq(leads.ownerName, lead.ownerName),
+        lead.websiteUrl == null ? isNull(leads.websiteUrl) : eq(leads.websiteUrl, lead.websiteUrl),
+        lead.phone == null ? isNull(leads.phone) : eq(leads.phone, lead.phone),
+        lead.email == null ? isNull(leads.email) : eq(leads.email, lead.email),
+        lead.phoneEncrypted == null ? isNull(leads.phoneEncrypted) : eq(leads.phoneEncrypted, lead.phoneEncrypted),
+        lead.emailEncrypted == null ? isNull(leads.emailEncrypted) : eq(leads.emailEncrypted, lead.emailEncrypted),
+        lead.groundingEvidence == null ? isNull(leads.groundingEvidence) : eq(leads.groundingEvidence, lead.groundingEvidence),
+        // The identity fields/evidence must still match the snapshot read above,
+        // and only one concurrent confirmation may flip this flag to true.
         sql`COALESCE(${leads.groundingEvidence}->>'businessIdentityConfirmed', 'false') <> 'true'`
       )).returning();
 
