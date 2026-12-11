@@ -1,5 +1,5 @@
 import { apiFetch } from '../lib/apiClient';
-import { openHalAssistantWithContext } from '../lib/halAssistantContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import React, { useState, useEffect } from 'react';
 import { 
   Globe, 
@@ -430,7 +430,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             `Hero headline: ${config.sections.hero.headline}`,
             `Hero subheadline: ${config.sections.hero.subheadline}`,
             `Lead form: ${config.sections.lead_form.title}`,
-            `Current page configuration: ${JSON.stringify(config).slice(0, 7000)}`,
+            `Current page configuration: ${redactAssistantContactDetails(JSON.stringify(config)).slice(0, 7000)}`,
             'Suggest specific improvements and draft replacement copy. Do not publish the page.'
           ].join('\n') })}
           className="px-2.5 py-1.5 rounded-lg border border-accent/30 bg-accent/10 text-accent text-xs font-semibold flex items-center gap-1.5"
