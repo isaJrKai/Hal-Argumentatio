@@ -78,7 +78,7 @@ export async function searchTerritoryBusinesses(
   const apiKey = tenantGoogleMapsCredential?.trim()
     || process.env.GOOGLE_MAPS_API_KEY?.trim()
     || process.env.GOOGLE_PLACES_API_KEY?.trim();
-  if (!apiKey) throw new Error('Google Places is not configured. Set GOOGLE_MAPS_API_KEY or GOOGLE_PLACES_API_KEY.');
+  if (!apiKey) throw new Error('Google Places is not connected for this workspace. Save a Google Maps Platform key in Settings → Connections, then retry.');
 
   const evidence: GuardedFetchResult['evidenceRecords'] = [];
   const deduplicated = new Map<string, TerritoryBusinessResult>();
