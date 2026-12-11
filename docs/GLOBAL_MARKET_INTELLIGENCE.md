@@ -34,6 +34,7 @@ The homepage inspector and PageSpeed integration:
 - Resolves DNS and rejects any private/reserved result.
 - Pins the outbound request to a validated public IP while preserving the hostname for HTTP/TLS.
 - Revalidates every redirect target and caps redirect depth.
+- Reads the root robots.txt policy and skips sitemap URLs disallowed for `User-agent: *` or `HAL-Website-Audit`; if robots.txt cannot be inspected, additional sitemap crawling is skipped.
 - Applies request timeouts and a 1 MB response cap.
 - Stores measured report evidence under the owning tenant's lead; imports preserve pre-import audit evidence.
 - Does not send email, SMS, WhatsApp, or any other outreach.
