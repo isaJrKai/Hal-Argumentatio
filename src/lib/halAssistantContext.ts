@@ -1,3 +1,12 @@
+/** Remove common contact-address patterns from free-form context before it reaches a model. */
+export function redactAssistantContactDetails(value: string): string {
+  return value
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email redacted]')
+    .replace(/\\+\\d{1,3}[\\s().-]*\\d[\\d\\s().-]{6,}\\d/g, '[phone redacted]')
+    .replace(/\\b0\\d{9}\\b/g, '[phone redacted]')
+    .replace(/\\b\\d{3}[-.\\s]\\d{3}[-.\\s]\\d{4}\\b/g, '[phone redacted]');
+}
+
 export interface HalAssistantContextRequest {
   prompt: string;
   title: string;
