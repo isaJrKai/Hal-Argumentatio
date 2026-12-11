@@ -5652,6 +5652,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       mobileSpeedScore: technicalAudit?.pageSpeed.mobile?.performanceScore ?? null,
       desktopSpeedScore: technicalAudit?.pageSpeed.desktop?.performanceScore ?? null,
       seoHealthScore: technicalAudit?.pageSpeed.mobile?.seoScore ?? technicalAudit?.technicalSeoScore ?? null,
+      seoScoreSource: technicalAudit?.pageSpeed.mobile?.seoScore != null ? 'lighthouse_mobile' : technicalAudit ? 'homepage_checklist' : 'unavailable',
       pageSpeedAudit: technicalAudit?.pageSpeed ?? null,
       technicalSeoStatus: technicalAudit ? 'measured_homepage' : probe.httpReachable ? 'unavailable' : 'not_reachable',
       technicalSeoAudit: technicalAudit,
