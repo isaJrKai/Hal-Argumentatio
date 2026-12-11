@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import LeadMap, { OsmTradeCandidate } from './LeadMap';
 import WhiteLabelReportModal from './WhiteLabelReportModal';
 import { useBusinessContext } from '../context/BusinessContext';
-import { openHalAssistantWithContext } from '../lib/halAssistantContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import { getCityCoordinates, CITIES_CONFIG } from '../config/cities';
 import { 
   Plus, 
@@ -1637,7 +1637,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                     `Verification: ${selectedLead.verificationStatus || 'not recorded'}`,
                     `DNS verified: ${selectedLead.dnsVerified ? 'yes' : 'no'}`,
                     `Website: ${selectedLead.websiteUrl || 'not recorded'}`,
-                    `Notes: ${(selectedLead.notes || 'none recorded').slice(0, 2400)}`,
+                    `Notes: ${redactAssistantContactDetails(selectedLead.notes || 'none recorded').slice(0, 2000)}`,
                   ].join('\n'),
                 })}
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
