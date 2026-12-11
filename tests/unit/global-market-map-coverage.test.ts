@@ -9,6 +9,11 @@ describe('global market map coverage', () => {
     expect(CITIES_CONFIG.some(city => city.country === 'Canada')).toBe(true);
   });
 
+  it('keeps the city catalogue free of duplicate identifiers', () => {
+    const ids = CITIES_CONFIG.map(city => city.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('provides valid map coordinates and time zones for every configured market city', () => {
     for (const city of CITIES_CONFIG) {
       expect(city.id).toBeTruthy();
