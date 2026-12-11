@@ -106,7 +106,7 @@ interface ToastContainerProps {
 
 function ToastContainer({ toasts, removeToast }: ToastContainerProps) {
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-3 w-full max-w-sm md:max-w-md px-4 pointer-events-none">
+    <div className="fixed top-3 right-3 sm:top-5 sm:right-5 z-[80] flex flex-col gap-3 w-[min(28rem,calc(100vw-1.5rem))] pointer-events-none">
       <AnimatePresence>
         {toasts.map((t) => (
           <ToastCard key={t.id} item={t} onClose={() => removeToast(t.id)} />
@@ -125,72 +125,58 @@ function ToastCard({ item, onClose }: { item: ToastItem; onClose: () => void; ke
     ai: <Sparkles className="w-4 h-4 text-indigo-400 shrink-0 animate-pulse" />
   };
 
-  const borders = {
-    info: 'border-sky-500/20 bg-[#0c121c]/95 hover:border-sky-500/30',
-    success: 'border-positive/20 bg-[#0c1712]/95 hover:border-positive/30',
-    warning: 'border-warning/20 bg-[#17140c]/95 hover:border-warning/30',
-    danger: 'border-negative/20 bg-[#170c0c]/95 hover:border-negative/30',
-    ai: 'border-indigo-500/20 bg-[#110c1c]/95 hover:border-indigo-500/30'
+  const accents = {
+    info: 'border-l-sky-500',
+    success: 'border-l-emerald-500',
+    warning: 'border-l-amber-500',
+    danger: 'border-l-rose-500',
+    ai: 'border-l-violet-500'
+  };
+  const iconBackgrounds = {
+    info: 'bg-sky-500/10',
+    success: 'bg-emerald-500/10',
+    warning: 'bg-amber-500/10',
+    danger: 'bg-rose-500/10',
+    ai: 'bg-violet-500/10'
   };
 
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 15, scale: 0.95 }}
+      role={item.variant === 'danger' || item.variant === 'warning' ? 'alert' : 'status'}
+      aria-live={item.variant === 'danger' || item.variant === 'warning' ? 'assertive' : 'polite'}
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.15 } }}
-      className={`
-        pointer-events-auto w-full border rounded-md p-4 shadow-xl flex items-start gap-3 select-none backdrop-blur-md transition-all duration-150
-        ${borders[item.variant]}
-      `}
+      exit={{ opacity: 0, y: -8, scale: 0.98, transition: { duration: 0.16 } }}
+      className={`pointer-events-auto w-full border border-border-default border-l-[3px] ${accents[item.variant]} rounded-xl bg-bg-raised/95 text-text-primary shadow-2xl backdrop-blur-xl flex items-start gap-3 p-4 transition-colors`}
     >
-      {/* Visual icon representation */}
-      <div className="mt-0.5">{icons[item.variant]}</div>
-
-      {/* Contextual description */}
+      <div className={`mt-0.5 h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${iconBackgrounds[item.variant]}`}>
+        {icons[item.variant]}
+      </div>
       <div className="flex-1 min-w-0 space-y-2">
-        <div className="space-y-1">
-          <h4 className="font-sans font-medium text-xs text-text-primary tracking-tight">
-            {item.title}
-          </h4>
-          {item.description ? (
-            <p className="font-sans text-[11px] text-text-secondary leading-normal">
-              {item.description}
-            </p>
-          ) : null}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <h4 className="font-sans text-sm font-semibold tracking-tight text-text-primary">{item.title || 'Update'}</h4>
+            {item.description ? <p className="font-sans text-xs text-text-secondary leading-relaxed">{item.description}</p> : null}
+          </div>
+          <button onClick={onClose} aria-label="Dismiss alert" className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-text-tertiary hover:text-text-primary hover:bg-bg-subtle transition-colors shrink-0">
+            <X className="w-4 h-4" />
+          </button>
         </div>
-
-        {/* Action item info */}
         {item.whatNext && (
-          <div className="text-[10px] font-sans text-text-secondary border-t border-border-dim/50 pt-1.5 mt-1">
-            <span className="font-semibold text-text-primary uppercase tracking-wide text-[9px] block mb-0.5">Recommended Next Action:</span>
-            <span>{item.whatNext}</span>
+          <div className="rounded-lg bg-bg-subtle border border-border-dim p-2.5 text-xs text-text-secondary leading-relaxed">
+            <span className="font-semibold text-text-primary block mb-1">Next step</span>{item.whatNext}
           </div>
         )}
-
-        {/* Action Button */}
         {item.actionLabel && item.onAction && (
-          <div className="pt-1">
-            <button
-              onClick={() => {
-                item.onAction?.();
-                onClose();
-              }}
-              className="text-[9px] font-mono uppercase font-bold text-accent hover:underline tracking-wider"
-            >
-              {item.actionLabel}
-            </button>
-          </div>
+          <button
+            onClick={() => { item.onAction?.(); onClose(); }}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
+          >
+            {item.actionLabel}<span aria-hidden="true">→</span>
+          </button>
         )}
       </div>
-
-      {/* Dismiss Button */}
-      <button
-        onClick={onClose}
-        className="w-5 h-5 inline-flex items-center justify-center rounded-sm text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors shrink-0"
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
     </motion.div>
   );
 }
