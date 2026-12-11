@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Bell, Download, LogOut } from 'lucide-react';
+import { Search, Bell, Download, LogOut, Sparkles } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
 
 interface TopTelemetryBarProps {
@@ -9,12 +9,7 @@ interface TopTelemetryBarProps {
   contractorName?: string;
   companyLogo?: string | null;
   unreadNotificationsCount?: number;
-  notifications?: any[];
-  markAllNotificationsRead?: () => void;
-  onMarkNotificationRead?: (notificationId: string) => void;
-  showNotifications?: boolean;
-  onToggleNotifications?: () => void;
-  onCloseNotifications?: () => void;
+  onOpenAssistant?: () => void;
   onToggleTheme?: () => void;
   onOpenMobileMenu?: () => void;
   theme?: 'dark' | 'light';
@@ -30,12 +25,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
   contractorName = 'Workspace',
   companyLogo,
   unreadNotificationsCount = 0,
-  notifications = [],
-  markAllNotificationsRead,
-  onMarkNotificationRead,
-  showNotifications = false,
-  onToggleNotifications,
-  onCloseNotifications,
+  onOpenAssistant,
   onToggleTheme,
   onOpenMobileMenu,
   theme = 'dark',
@@ -95,12 +85,13 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           type="button"
           data-tour="global-search"
           title="Search prospects, deals or tools"
+          aria-label="Search ⌘K"
           onClick={onOpenCommandPalette}
           className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9 font-sans text-left"
         >
           <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
-            <span className="text-xs font-sans truncate">Search</span>
+            <span className="hidden sm:inline text-xs font-sans truncate">Search</span>
           </span>
           <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
             ⌘K
@@ -139,61 +130,33 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             </button>
           )}
 
-          {/* Notifications */}
-          <div className="relative">
-            <button
-              onClick={onToggleNotifications}
-              className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-subtle border border-transparent hover:border-border-dim transition-all cursor-pointer"
-              title="Company Notifications & Alerts"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-negative text-white rounded-full text-[8px] font-mono font-bold flex items-center justify-center shadow-xs">
-                  {unreadNotificationsCount}
-                </span>
-              )}
-            </button>
+          {/* HAL is available globally without becoming a navigation destination. */}
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            className="inline-flex items-center gap-2 rounded-lg border border-border-dim bg-bg-subtle/70 hover:bg-accent-dim hover:border-accent/30 px-2.5 py-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+            title="Ask HAL (Ctrl/⌘ + J)"
+            aria-label="Ask HAL"
+          >
+            <Sparkles className="w-4 h-4 text-accent" />
+            <span className="hidden sm:inline text-xs font-medium">Ask HAL</span>
+          </button>
 
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-88 border border-border-default rounded-xl shadow-2xl p-4 space-y-3 z-50 text-xs bg-bg-raised text-text-primary backdrop-blur-xl">
-                <div className="flex justify-between items-center border-b border-border-dim pb-2">
-                  <span className="font-sans text-xs font-bold text-text-primary uppercase tracking-wide">Company Updates</span>
-                  {markAllNotificationsRead && (
-                    <button
-                      onClick={markAllNotificationsRead}
-                      className="text-[10px] text-accent hover:underline cursor-pointer"
-                    >
-                      Mark all as read
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {notifications.length > 0 ? (
-                    notifications.map((notif: any, i: number) => (
-                      <button
-                        key={notif.id || i}
-                        type="button"
-                        onClick={() => notif.id && onMarkNotificationRead?.(notif.id)}
-                        aria-label={`Mark notification as read: ${notif.title || 'System notification'}`}
-                        className={`w-full text-left p-2.5 rounded border space-y-1 transition-colors ${notif.read ? 'bg-bg-subtle border-border-dim' : 'bg-accent-dim/40 border-accent/30'}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-text-primary text-xs">{notif.title || 'System Notification'}</span>
-                          {!notif.read && <span className="mt-1 w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />}
-                        </div>
-                        <div className="text-[11px] text-text-secondary">{notif.message || notif.text}</div>
-                        <span className="text-[10px] text-text-tertiary">{notif.read ? 'Read' : 'Select to mark as read'}</span>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="text-center py-4 text-text-tertiary text-xs">
-                      No notifications to show.
-                    </div>
-                  )}                </div>
-              </div>
+          {/* Notifications have a durable home in the Business workspace. */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('notifications')}
+            className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-subtle border border-transparent hover:border-border-dim transition-all cursor-pointer"
+            title="Notifications and follow-ups"
+            aria-label={`Notifications, ${unreadNotificationsCount} items need attention`}
+          >
+            <Bell className="w-4 h-4" />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-0.5 bg-negative text-white rounded-full text-[8px] font-mono font-bold flex items-center justify-center shadow-xs">
+                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+              </span>
             )}
-          </div>
+          </button>
 
           {/* Account Profile */}
           <div className="flex items-center gap-2 pl-2 border-l border-border-dim text-xs">

@@ -342,6 +342,11 @@ export default function SettingsPanel({
   });
   const [connectorKeySuccess, setConnectorKeySuccess] = useState<string | null>(null);
   const [connectorConfigured, setConnectorConfigured] = useState<Record<string, boolean>>({});
+  const [assistantProviderPreference, setAssistantProviderPreference] = useState(() => {
+    if (typeof window === 'undefined') return 'auto';
+    const saved = window.localStorage.getItem('hal_active_ai');
+    return saved && ['gemini', 'nemotron', 'anthropic', 'dual'].includes(saved) ? saved : 'auto';
+  });
   const [connectorSaving, setConnectorSaving] = useState<Record<string, boolean>>({});
   const [googleAdsSyncing, setGoogleAdsSyncing] = useState(false);
   const [googleAdsSyncResult, setGoogleAdsSyncResult] = useState<string | null>(null);
@@ -1052,7 +1057,38 @@ export default function SettingsPanel({
         <p className="text-xs text-inherit opacity-80 leading-relaxed font-sans">
           Add credentials only for integrations that your workspace is authorized to use. Saved secrets are encrypted server-side. A saved key is not proof of provider connectivity or an enabled feature.
         </p>
-        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini and Anthropic are supported by HAL chat when a valid server or tenant credential is available. Claude is selected in the Intelligence chat provider switcher. OpenAI credentials can be stored but are not yet connected to inference. A saved key is not proof of provider connectivity.</p>
+        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini and Claude are available to HAL's central assistant when a valid server or tenant credential is available. Provider choice is configured above; no model picker is shown inside everyday workspaces. OpenAI credentials can be stored but are not yet connected to inference.</p>
+
+        <div className={`mt-4 p-4 rounded-xl border ${innerBg} ${borderCol} space-y-2`}>
+          <label htmlFor="hal-assistant-provider" className="block text-xs font-semibold text-text-primary">HAL assistant model preference</label>
+          <select
+            id="hal-assistant-provider"
+            value={assistantProviderPreference}
+            onChange={(event) => {
+              const value = event.target.value;
+              setAssistantProviderPreference(value);
+              try {
+                if (value === 'auto') localStorage.removeItem('hal_active_ai');
+                else localStorage.setItem('hal_active_ai', value);
+              } catch {
+                setConnectorKeySuccess('This browser could not save the model preference. Automatic routing remains available.');
+              }
+            }}
+            className={`w-full max-w-sm rounded-lg border p-2.5 text-sm text-text-primary focus:outline-none focus:border-accent ${innerBg} ${borderCol}`}
+          >
+            <option value="auto">Automatic — HAL chooses an available model</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="nemotron">NVIDIA Nemotron</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="dual">Gemini + Nemotron</option>
+          </select>
+          <p className="text-[11px] leading-relaxed text-text-secondary">
+            This is a preference, not a credential. HAL verifies that the selected provider is configured and falls back to another available provider when needed. Choose Automatic to let HAL route each conversation.
+          </p>
+          <p className="text-[11px] leading-relaxed text-text-tertiary">
+            Claude can be selected here, but it is usable only when an Anthropic key is configured below. OpenAI keys can currently be stored, but OpenAI chat inference is not yet connected.
+          </p>
+        </div>
 
           {connectorKeySuccess && (
             <div className="p-3 bg-accent/10 border border-accent/20 text-accent text-xs rounded-sm font-mono leading-relaxed font-bold uppercase tracking-wider flex items-center gap-2">
