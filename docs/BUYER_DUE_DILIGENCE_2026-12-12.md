@@ -33,7 +33,7 @@ HAL is **demoable as a software product**. The evidence does not yet support des
 
 ## 2. Commercial traction — what the records actually show
 
-A read-only aggregate inspection of the best-matching current HAL Neon project (`halAI intelligence`, branch `production`) found. The branch/project naming and schema align with the application, but the masked Render `DATABASE_URL` means the exact live connection target is not yet proven:
+A read-only aggregate inspection of the best-matching HAL Neon project (`halAI intelligence`, branch `production`) produced the following counts. The project name, production-labeled branch and schema align with the application, but the masked Render `DATABASE_URL` means the exact live connection target is not yet proven:
 
 | Measure | Observed database value |
 |---|---:|
