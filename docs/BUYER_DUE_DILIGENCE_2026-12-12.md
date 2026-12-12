@@ -127,7 +127,7 @@ A customer-controlled Meta Business account, verified sender number, app credent
 
 ### Observed failure
 
-The TimesFM batch workflow is configured to run on a six-hour schedule and can also be manually dispatched. The last inspected run (#163, 12 December 2026) failed with:
+The TimesFM batch workflow on default branch `main` has a six-hour schedule and can also be manually dispatched. The last inspected run (#163, 12 December 2026) was a scheduled run from `main` and failed with:
 
 `No contractor territories were found in the configured database; verify HAL_FORECAST_DATABASE_URL.`
 
@@ -148,15 +148,16 @@ Even after correcting the secret to the current database, forecasts will remain 
 
 A lightweight, read-only database preflight is being added before the expensive PyTorch/TimesFM dependencies install. It checks that the selected database has territory-ready contractor profiles and Google Ads daily-performance rows, and fails with an actionable message before downloading the inference stack. Unit tests and CI compilation are included.
 
-This change improves diagnosis and avoids wasted inference setup on an empty/wrong source. It does **not** create historical Ads records, make a model forecast, or claim forecasting is live. The code change is on a review branch and is not deployed.
+This change improves diagnosis and avoids wasted inference setup on an empty/wrong source. It does **not** create historical Ads records, make a model forecast, or claim forecasting is live. It is on the buyer-readiness PR against `build/enterprise-orchestration`, not on `main`. The last scheduled run #163 executed from `main`, so the new preflight will not protect the default-branch schedule until the branch/release path is deliberately reconciled. It is not deployed.
 
 ### Required to activate
 
-1. Verify the `HAL_FORECAST_DATABASE_URL` target in GitHub Actions settings without disclosing the secret value.
-2. Point it to the intended production database/branch only after owner verification.
-3. Import authorised Google Ads daily data for relevant contractor/territory/trade scopes.
-4. Verify at least eight complete consecutive weekly observations per eligible series.
-5. Run the batch, check saved forecasts and source assumptions, then evaluate predictions against actual outcomes.
+1. Reconcile the scheduled TimesFM workflow and source code across `main` and `build/enterprise-orchestration`; PR #157 targets the latter, while the failed scheduled run #163 used `main`.
+2. Verify the `HAL_FORECAST_DATABASE_URL` target in GitHub Actions settings without disclosing the secret value.
+3. Point it to the intended production database/branch only after owner verification.
+4. Import authorised Google Ads daily data for relevant contractor/territory/trade scopes.
+5. Verify at least eight complete consecutive weekly observations per eligible series.
+6. Run the batch, check saved forecasts and source assumptions, then evaluate predictions against actual outcomes.
 
 ## 6. Persistence — PostgreSQL is present, but don't claim the migration is complete
 
