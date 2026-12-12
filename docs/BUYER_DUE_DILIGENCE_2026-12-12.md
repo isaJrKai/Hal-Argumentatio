@@ -48,12 +48,15 @@ A read-only aggregate inspection of the best-matching current HAL Neon productio
 | Revenue records | 0 |
 | Invoices | 0 |
 | Invoice payments | 0 |
+| Lead attribution records | 5 |
+| Revenue recommendation records | 9 (6 executed, 2 proposed, 1 pending) |
+| Revenue outcome-observation records | 6 (all `pending_observation` / `insufficient_data`) |
 | Campaign records | 0 |
 | Google Ads daily performance rows | 0 |
 | Forecast rows | 0 |
 | Client projects | 0 |
 
-The six leads are attributed in the database to five `google_ads` source rows and one manual source row. Their four `won` lifecycle statuses are **not** evidence that money was invoiced, collected or recognised: the revenue ledger, invoices and payments tables are empty.
+The six leads are attributed in the database to five `google_ads` source rows and one manual source row. There are also five attribution records. HAL has nine revenue recommendations, six marked executed, but the six linked outcome-observation records are all `pending_observation` with `insufficient_data` classification. Those statuses demonstrate recommendation/measurement workflows, not booked income. The four `won` lead lifecycle statuses are **not** evidence that money was invoiced, collected or recognised: the revenue ledger, invoices and payments tables are empty.
 
 The database has 190 audit events. The most frequent include 69 lead-view changes, 25 map dashboard mounts, 20 registration-success events, 17 Hermes Lab artifact-generation events, 13 Google login-success events, 9 buyer-demo logins, 6 map territory searches and 4 login-success events. These are event counts, not unique users, active customers, paid accounts or retained cohorts. All 24 `last_login_at` fields are NULL, so that field cannot be used to calculate recency or retention.
 
@@ -187,7 +190,7 @@ No production database writes, migrations, backups or secret changes were made f
 
 ### Existing functionality
 
-The current application source includes authenticated Landing Page Studio routes for AI generation, section regeneration, saving a tenant-owned page artifact and publishing a saved version using an expected version hash. This is the established/legacy page workflow. Show this only after verifying the actual flow in the hosted app with a suitable demo tenant and current credentials.
+The current application source includes authenticated Landing Page Studio routes for AI generation, section regeneration, saving a tenant-owned page artifact in PostgreSQL and publishing a saved version using an expected version hash. The database contains 10 ready legacy landing-page artifacts across three tenants and one draft (the ready pages were last updated in September; the draft was created in November). The published response returns an app-local URL at `/landing/{id}`, and the public route serves ready/deployed artifacts from the HAL host. This is a real, stored, app-hosted page workflow—but it is not evidence of customer custom-domain setup, a static-site hosting provider or the newer typed deployment engine. Show this only after verifying the actual page loads in the hosted app with a suitable demo tenant and current credentials.
 
 ### New typed site-builder
 
