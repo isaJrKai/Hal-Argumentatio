@@ -53,7 +53,7 @@ class WeeklySeriesTests(unittest.TestCase):
 
     def test_rejects_a_gap_in_consecutive_weeks(self):
         rows = [
-            row for row in self.build_rows()
+            row for row in self.build_rows(weeks=9)
             if not (date(2026, 1, 12) <= row["date"] < date(2026, 1, 19))
         ]
         self.assertEqual(weekly_series(rows), [])
