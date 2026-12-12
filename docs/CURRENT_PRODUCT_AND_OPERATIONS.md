@@ -84,7 +84,7 @@ The Render deployment was reported as live when inspected. That is a deployment 
 
 ## 7. Current scheduled and manual-work evidence
 
-- **Communications Outbox Worker:** the current workflow is manual-only; no automatic schedule is configured. The latest observed invocation was reported as `success`, but its log shows empty `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` values and an exit before the POST request. A green workflow status therefore did not mean outbox rows were claimed or sent. The buyer-readiness branch makes missing configuration fail visibly.
+- **Communications Outbox Worker:** default branch `main` has a `*/30` cron. The latest observed run #109 was a real schedule event on 11 December 2026 at 19:18 UTC, but it reported `success` after exiting before the POST because `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` were empty. The Render source branch `build/enterprise-orchestration` has only `workflow_dispatch` and no cron schedule. The buyer-readiness branch changes missing configuration to a visible failure on the enterprise branch; it does not update the `main` schedule.
 - **TimesFM batch:** latest observed scheduled run on 12 December 2026 installed the Python inference dependencies and then failed validation with `No contractor territories were found in the configured database`. This is a data/configuration blocker, not a successful forecasting run.
 - **CI for the deployed commit:** run 2129 passed. Do not substitute a CI result from another SHA or branch when reporting release evidence.
 
