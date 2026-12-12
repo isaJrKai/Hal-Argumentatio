@@ -49,6 +49,10 @@ def main() -> int:
         return 2
 
     try:
+        max_context = int(os.getenv("TIMESFM_BATCH_MAX_CONTEXT", "256"))
+        if not 8 <= max_context <= 16384:
+            raise ValueError("Invalid TimesFM batch context configuration")
+
         # Import the database client only at runtime. The tests for the eligibility
         # contract remain dependency-free and do not import the model stack.
         import psycopg
@@ -107,7 +111,7 @@ def main() -> int:
                         if city in geo and matches_trade_context(trade_text, niche):
                             scoped.append(row)
 
-                    weeks = weekly_series(scoped)
+                    weeks = weekly_series(scoped, max_context)
                     if len(weeks) < 8:
                         continue
                     values = [float(value) for _, value in weeks]
