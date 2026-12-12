@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
 import unittest
 from forecast_contract import first_target_week
-from forecast_contract import matches_trade_context, validate_batch_result
+from forecast_contract import matches_trade_context, validate_batch_result, weekly_series
 
 
 class FirstTargetWeekTests(unittest.TestCase):
@@ -31,6 +31,32 @@ class FirstTargetWeekTests(unittest.TestCase):
 
     def test_non_monday_input_is_normalized_to_its_week(self):
         self.assertEqual(first_target_week(date(2026, 10, 28), date(2026, 11, 5)), date(2026, 11, 9))
+
+
+class WeeklySeriesTests(unittest.TestCase):
+    def build_rows(self, weeks=8):
+        start = date(2026, 1, 5)  # Monday
+        return [
+            {"date": start + timedelta(days=week * 7 + day), "conversions": 1 + week}
+            for week in range(weeks)
+            for day in range(5)
+        ]
+
+    def test_accepts_eight_complete_consecutive_weeks(self):
+        result = weekly_series(self.build_rows())
+        self.assertEqual(len(result), 8)
+        self.assertEqual(result[0][1], 5.0)
+        self.assertEqual(result[-1][1], 40.0)
+
+    def test_rejects_fewer_than_eight_complete_weeks(self):
+        self.assertEqual(weekly_series(self.build_rows(weeks=7)), [])
+
+    def test_rejects_a_gap_in_consecutive_weeks(self):
+        rows = [
+            row for row in self.build_rows()
+            if not (date(2026, 1, 12) <= row["date"] < date(2026, 1, 19))
+        ]
+        self.assertEqual(weekly_series(rows), [])
 
 
 if __name__ == "__main__":
