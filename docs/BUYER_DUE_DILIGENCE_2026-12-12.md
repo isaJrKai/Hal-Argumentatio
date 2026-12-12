@@ -82,8 +82,8 @@ This is meaningful engineering. Unit tests exercise policy and dispatch state tr
 
 ### Current operational state
 
-- The repository's `.github/workflows/communications-outbox-worker.yml` currently has **only `workflow_dispatch`**. It has no `schedule` trigger. Automatic periodic outbox dispatch is therefore not configured by this workflow.
-- The last inspected manual/worker invocation exited before making its HTTP request because the GitHub Actions `HAL_APP_URL` variable and `HAL_COMMUNICATIONS_WORKER_SECRET` secret were empty.
+- The repository's `.github/workflows/communications-outbox-worker.yml` currently has **only `workflow_dispatch`**. It has no `schedule` trigger. Automatic periodic outbox dispatch is therefore not configured by this workflow. The buyer-readiness branch also changes missing URL/secret configuration from a successful no-op to a visible failed run.
+- The last inspected invocation exited before making its HTTP request because the GitHub Actions `HAL_APP_URL` variable and `HAL_COMMUNICATIONS_WORKER_SECRET` secret were empty. This branch also changes the workflow to fail visibly (non-zero) when either is absent, rather than reporting a successful no-op.
 - The inspected Render environment-variable name list did not include `HAL_COMMUNICATIONS_WORKER_SECRET`, `RESEND_API_KEY`, `TWILIO_ACCOUNT_SID` or `TWILIO_AUTH_TOKEN`. This list does not reveal values and does not rule out another credential source, but it is not evidence of these integrations being provisioned on the service.
 - The current HAL database has zero outbox rows, consent records, opt-out records and connector-credential rows.
 - No controlled provider acceptance → signed callback → recorded delivery test was established in this review.
