@@ -191,7 +191,7 @@ No production database writes, migrations, backups or secret changes were made f
 
 ### Existing functionality
 
-The current application source includes authenticated Landing Page Studio routes for AI generation, section regeneration, saving a tenant-owned page artifact in PostgreSQL and publishing a saved version using an expected version hash. The database contains 10 ready legacy landing-page artifacts across three tenants and one draft (the ready pages were last updated in September; the draft was created in November). The published response returns an app-local URL at `/landing/{id}`, and the public route serves ready/deployed artifacts from the HAL host. This is a real, stored, app-hosted page workflow—but it is not evidence of customer custom-domain setup, a static-site hosting provider or the newer typed deployment engine. Show this only after verifying the actual page loads in the hosted app with a suitable demo tenant and current credentials.
+The application source contains authenticated Landing Page Studio routes for AI generation, section regeneration, saving a tenant-owned artifact in PostgreSQL and approving a saved version hash for publication. The public route `GET /landing/:id` and JSON route `GET /api/public/landing/:id` both call `hasOwnedLandingPageConfig`, which requires `content.pageConfig` to be an object whose `id` and `contractorId` match the artifact row. A read-only database check found 10 `landing_page` artifacts marked `ready` and one draft, but **all 11 have no `pageConfig` at all** (the ready rows contain only `renderedOutput`, `structuredData` and `summary`). Consequently the current source's public routes reject those stored rows; the `ready` label is stale and must not be described as a live published page. The current save route writes the required ownership-bound config for new drafts, but this review did not create or publish a new page. This is not evidence of custom-domain setup, a static-site hosting provider or a functioning new typed deployment engine.
 
 ### New typed site-builder
 
@@ -244,7 +244,7 @@ Suggested order for a short live demonstration:
 2. **Territory discovery:** perform a real, bounded search and explain that discovered businesses are prospects until their identity is reviewed.
 3. **CRM:** open a lead, show its source and lifecycle. Do not imply a `won` status is a paid invoice.
 4. **Website inspection:** show the actual bounded technical audit and distinguish observed technical measurements from traffic, ranking, conversions or revenue.
-5. **Landing Page Studio:** show the established legacy draft workflow. State clearly that the new typed publisher remains gated.
+5. **Landing Page Studio:** only show generation/draft editing if the hosted flow can be verified in the approved demo account. Do not open the old `ready` artifacts as live customer pages: all stored landing-page artifacts currently fail the public-route ownership guard. State clearly that the new typed publisher remains gated.
 6. **Work and AI assistance:** show a persisted work/task outcome and the evidence attached to it, not only a model-generated response.
 7. **Financial view:** explain that the application supports recorded revenue and deterministic scenarios, but this current database snapshot has no invoice, payment or revenue records.
 
@@ -260,7 +260,7 @@ Avoid sending a message during the demonstration unless the recipient has explic
 | “WhatsApp inbound verification and event-storage code exists.” | “WhatsApp outbound is live.” |
 | “TimesFM forecasting code and a scheduled workflow exist.” | “Forecasting is operational and producing validated predictions.” |
 | “PostgreSQL is the configured system of record for several core domains; migrations 001–008 are recorded.” | “The entire application is fully PostgreSQL-only and disaster-recovery tested.” |
-| “The legacy landing-page studio is implemented; the new typed site-builder is in development/gated.” | “The new site-builder publisher is live.” |
+| “Landing Page Studio generation/save/approval routes exist; current stored landing-page artifacts fail the public-route ownership guard. The new typed publisher is gated.” | “HAL currently has verified live customer websites or custom-domain publishing.” |
 | “The application is hosted on Render and accessible.” | “HAL has enterprise-grade uptime/SLA hosting.” |
 
 ## 11. Prioritised close-out plan
