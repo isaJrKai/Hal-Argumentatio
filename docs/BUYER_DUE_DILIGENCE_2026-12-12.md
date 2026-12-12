@@ -226,6 +226,12 @@ This means the hosted application is available for a demonstration, but the buye
 
 The free hosting plan is not an uptime, support or performance SLA. A commercial handover should decide who owns the Render account, domain, database, provider accounts, secrets and billing, and whether a paid hosting plan is required. No upgrade or paid resource has been purchased.
 
+### Runtime evidence sampled on 12 December 2026
+
+Render application logs show startup sequences at approximately 11:06 UTC and 11:35 UTC. During initial boot, the supervisor logged a readiness wait and a 503/TypeError while the database was still initialising. The same startup sequences subsequently logged successful structured-ledger verification, the application database schema ready, eight migrations already applied, and the orchestration worker started. The later sequence followed a SIGTERM/drain event; this review did not establish the cause, so it is not labelled as a crash or deployment failure.
+
+The sampled Render log query returned no error/warning-level entries, but HTTP request-count and latency metrics were empty in the inspected interval. Therefore these logs support that database bootstrap and worker startup completed, but they do not establish continuous availability, user traffic volume or an uptime percentage.
+
 ## 9. Buyer demonstration script — keep the story honest
 
 Suggested order for a short live demonstration:
