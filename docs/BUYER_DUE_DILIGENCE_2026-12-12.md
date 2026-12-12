@@ -24,7 +24,7 @@ HAL is **demoable as a software product**. The evidence does not yet support des
 |---|---|---|
 | Product | Broad application and service implementation; post-merge CI passed | Real software/IP, not merely a mock-up |
 | Commercial traction | 24 contractor/account rows, 190 audit events, 6 leads; no revenue records or invoices | Early usage signals; no verified ARR or paying-customer base |
-| Communications | Resend/Twilio code and consent/outbox engine; dispatcher workflow is manual-only and has no configured secrets | Integration foundations, not verified automated delivery |
+| Communications | Resend/Twilio code and consent/outbox engine; `main` has a 30-minute scheduled workflow but it no-ops without secrets, while the Render source branch is manual-only | Integration foundations exist; automated delivery is not operationally verified |
 | WhatsApp | Signed inbound implementation; no outbound sender | Inbound groundwork only |
 | Forecasting | TimesFM batch code and schedule; forecast database/data source fails readiness | Not a usable customer forecasting service today |
 | Persistence | Current Neon schema/migrations present; legacy JSON compatibility remains | PostgreSQL-backed core with remaining cutover/recovery work |
@@ -85,13 +85,14 @@ This is meaningful engineering. Unit tests exercise policy and dispatch state tr
 
 ### Current operational state
 
-- The repository's `.github/workflows/communications-outbox-worker.yml` currently has **only `workflow_dispatch`**. It has no `schedule` trigger. Automatic periodic outbox dispatch is therefore not configured by this workflow. The buyer-readiness branch also changes missing URL/secret configuration from a successful no-op to a visible failed run.
-- The last inspected invocation exited before making its HTTP request because the GitHub Actions `HAL_APP_URL` variable and `HAL_COMMUNICATIONS_WORKER_SECRET` secret were empty. This branch also changes the workflow to fail visibly (non-zero) when either is absent, rather than reporting a successful no-op.
+- The default branch `main` currently has a `*/30` cron schedule. The inspected scheduled run #109 (11 December 2026, 19:18 UTC) was genuinely triggered by `schedule`, but its log showed empty `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` values; it exited 0 before the HTTP POST. The green result therefore represented a no-op, not a dispatch.
+- Render is configured to deploy `build/enterprise-orchestration`. The workflow file on that branch has only `workflow_dispatch` and no cron schedule. So the default-branch scheduler and deployed source branch are not aligned, and neither provides evidence of a working periodic sender.
+- The buyer-readiness PR changes missing URL/secret handling on the enterprise branch to a visible non-zero failure instead of a successful no-op. It does not change `main`; the branch mismatch still requires deliberate reconciliation.
 - The inspected Render environment-variable name list did not include `HAL_COMMUNICATIONS_WORKER_SECRET`, `RESEND_API_KEY`, `TWILIO_ACCOUNT_SID` or `TWILIO_AUTH_TOKEN`. This list does not reveal values and does not rule out another credential source, but it is not evidence of these integrations being provisioned on the service.
 - The current HAL database has zero outbox rows, consent records, opt-out records and connector-credential rows.
 - No controlled provider acceptance → signed callback → recorded delivery test was established in this review.
 
-**Commercial conclusion:** describe communications as integrated code paths and a governed outbox design. Do not claim automatic scheduled email/SMS delivery or verified message delivery.
+**Commercial conclusion:** describe communications as integrated code paths and a governed outbox design. A cron exists on `main`, but the last scheduled run did no work because configuration was missing; the deployed enterprise branch has no cron trigger. Do not claim automatic scheduled email/SMS delivery or verified message delivery.
 
 ### What would close the gap
 
@@ -100,7 +101,7 @@ This is meaningful engineering. Unit tests exercise policy and dispatch state tr
 3. Configure the Resend webhook or Twilio status callback using the exact production callback URLs.
 4. Use a controlled tenant and recipient who has affirmatively consented. Record the consent source/evidence; a saved phone number is not consent.
 5. Send one test message, capture the provider message ID, verify the signed callback updates the same tenant's outbox row, and test STOP/opt-out suppression.
-6. Only after this acceptance test, deliberately add a schedule/concurrency policy and monitor its health.
+6. After this acceptance test, reconcile the workflow files on `main` and `build/enterprise-orchestration`, choose one source of truth for the schedule, and monitor actual claimed/submitted/delivered counts.
 
 No provider secrets or customer consent were invented or changed during this review.
 
