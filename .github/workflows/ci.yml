@@ -56,7 +56,7 @@ jobs:
           python-version: '3.11'
       - name: Check TimesFM service Python syntax and tests
         run: |
-          python -m py_compile services/timesfm/app.py services/timesfm/batch_forecast.py services/timesfm/forecast_contract.py
+          python -m py_compile services/timesfm/app.py services/timesfm/batch_forecast.py services/timesfm/forecast_contract.py services/timesfm/preflight_database.py
           python -m unittest discover -s services/timesfm -p 'test_*.py'
       - name: Type-check and run automated tests
         run: bun run test:ci

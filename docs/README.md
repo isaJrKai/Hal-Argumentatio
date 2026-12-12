@@ -1,7 +1,7 @@
 # HAL Documentation
 
-**Documentation status:** cross-cutting operating guidance refreshed 12 December 2026.  
-**Current deployment snapshot:** `build/enterprise-orchestration` at `834e4cda14102fa0e69447f76e94cae9f9e7dd80`.
+**Documentation status:** operating and buyer-readiness guidance refreshed 12 December 2026.  
+**Current deployment snapshot:** `build/enterprise-orchestration` at `834e4cda14102fa0e69447f76e94cae9f9e7dd80`; docs update merged at `1aaed02352ae0311331cee4e7a808716e7a9d9d4`.
 
 Use the following order when you need to understand HAL. The current product/operations document is the source of truth for what is implemented, what is exposed, what is verified and what is still blocked. Older audit files remain useful as evidence of a particular workstream at a particular revision; they are not automatically the current runtime specification.
 
@@ -10,7 +10,7 @@ Use the following order when you need to understand HAL. The current product/ope
 | Document | Use it for |
 |---|---|
 | [README](../README.md) | Product summary, architecture, local setup, test commands and production entrypoint. |
-| [Current Product and Operations](CURRENT_PRODUCT_AND_OPERATIONS.md) | Canonical cross-cutting capability status, provider boundaries, deployment facts, scheduled-work status and release gates. |
+| [Current Product and Operations](CURRENT_PRODUCT_AND_OPERATIONS.md) | Canonical cross-cutting capability status, provider boundaries, deployment facts, worker state and release gates. |\n| [Buyer Due Diligence Snapshot](BUYER_DUE_DILIGENCE_2026-12-12.md) | Evidence-backed commercial and technical readiness snapshot, live database counts, feature limits and buyer-safe claims. |
 | [Environment and Credential Ownership](ENVIRONMENT_AND_CREDENTIAL_OWNERSHIP.md) | Which secrets belong in hosting configuration, which credentials are tenant-configurable, and what the runtime actually consumes. |
 
 ## Product and operator workflows

@@ -1,6 +1,6 @@
 """Small, dependency-free date contract shared by the TimesFM batch runner and tests."""
 from __future__ import annotations
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import re
 
 
@@ -32,3 +32,28 @@ def validate_batch_result(contractor_territory_count: int, generated_forecast_co
         raise RuntimeError("No contractor territories were found in the configured database; verify HAL_FORECAST_DATABASE_URL.")
     if generated_forecast_count < 1:
         raise RuntimeError("No TimesFM forecasts were generated from eligible tenant histories; import verified Google Ads history and retry.")
+
+
+def weekly_series(rows: list[dict], max_context: int = 256) -> list[tuple[date, float]]:
+    """Build the same complete, consecutive weekly input series used by the batch."""
+    buckets: dict[date, dict] = {}
+    for row in rows:
+        value = row["date"]
+        day = value.date() if isinstance(value, datetime) else value
+        monday = day - timedelta(days=day.weekday())
+        bucket = buckets.setdefault(monday, {"total": 0.0, "days": set()})
+        bucket["total"] += float(row["conversions"] or 0)
+        bucket["days"].add(day)
+
+    complete = []
+    for monday, bucket in sorted(buckets.items()):
+        days = sorted(bucket["days"])
+        if len(days) >= 5 and (days[0] - monday).days <= 1 and (days[-1] - monday).days >= 4:
+            complete.append((monday, bucket["total"]))
+
+    if len(complete) < 8:
+        return []
+    for previous, current in zip(complete, complete[1:]):
+        if (current[0] - previous[0]).days != 7:
+            return []
+    return complete[-max_context:]

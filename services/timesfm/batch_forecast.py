@@ -15,36 +15,13 @@ import numpy as np
 import psycopg
 from psycopg.rows import dict_row
 import timesfm
-from forecast_contract import first_target_week, matches_trade_context, validate_batch_result
+from forecast_contract import first_target_week, matches_trade_context, validate_batch_result, weekly_series
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 MODEL_ID = "google/timesfm-2.5-200m-pytorch"
 MODEL_VERSION = "timesfm-2.5-batch-v1"
 HORIZON = int(os.getenv("TIMESFM_BATCH_HORIZON", "12"))
 MAX_CONTEXT = int(os.getenv("TIMESFM_BATCH_MAX_CONTEXT", "256"))
-
-
-def weekly_series(rows: list[dict]) -> list[tuple[date, float]]:
-    buckets: dict[date, dict] = {}
-    for row in rows:
-        day = row["date"].date() if isinstance(row["date"], datetime) else row["date"]
-        monday = day - timedelta(days=day.weekday())
-        bucket = buckets.setdefault(monday, {"total": 0.0, "days": set()})
-        bucket["total"] += float(row["conversions"] or 0)
-        bucket["days"].add(day)
-
-    complete = []
-    for monday, bucket in sorted(buckets.items()):
-        days = sorted(bucket["days"])
-        if len(days) >= 5 and (days[0] - monday).days <= 1 and (days[-1] - monday).days >= 4:
-            complete.append((monday, bucket["total"]))
-
-    if len(complete) < 8:
-        return []
-    for previous, current in zip(complete, complete[1:]):
-        if (current[0] - previous[0]).days != 7:
-            return []
-    return complete[-MAX_CONTEXT:]
 
 
 def make_model():
@@ -122,7 +99,7 @@ def main() -> None:
                 if city in geo and matches_trade_context(trade_text, niche):
                     scoped.append(row)
 
-            weeks = weekly_series(scoped)
+            weeks = weekly_series(scoped, MAX_CONTEXT)
             if len(weeks) < 8:
                 skipped += 1
                 continue
