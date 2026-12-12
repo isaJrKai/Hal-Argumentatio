@@ -1,30 +1,44 @@
-"""Cheap, read-only gate before installing the TimesFM inference stack.
+"""Read-only eligibility gate before installing the TimesFM inference stack.
 
-This catches a missing/wrong forecast database and an empty Google Ads source
-before the much larger PyTorch/TimesFM dependencies are downloaded.
+Mirrors the tenant/territory, city/trade, complete-week and non-flat-series
+requirements of batch_forecast.py without importing numpy, torch or TimesFM.
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 
+from forecast_contract import matches_trade_context, weekly_series
 
-def validate_source_counts(contractor_count: int, performance_row_count: int) -> dict[str, int]:
+
+def validate_source_counts(
+    contractor_territory_count: int,
+    performance_row_count: int,
+    eligible_series_count: int,
+) -> dict[str, int]:
     """Validate aggregate source availability without exposing tenant or PII data."""
-    if contractor_count < 1:
+    if contractor_territory_count < 1:
         raise RuntimeError(
-            "HAL_FORECAST_DATABASE_URL has no contractor with a populated city and "
-            "service_type. Verify that the secret points to the intended HAL production "
+            "HAL_FORECAST_DATABASE_URL has no contractor territory with a populated city "
+            "and service_type. Verify the secret points to the intended HAL production "
             "Neon project and branch."
         )
     if performance_row_count < 1:
         raise RuntimeError(
             "The forecast database has no google_ads_daily_performance rows. "
-            "Import valid Google Ads daily history before running TimesFM."
+            "Import verified Google Ads daily history before running TimesFM."
+        )
+    if eligible_series_count < 1:
+        raise RuntimeError(
+            "No tenant territory/trade has at least eight complete consecutive weeks "
+            "of city- and trade-matched Google Ads history with non-flat positive "
+            "conversions. Import valid source history before installing TimesFM."
         )
     return {
-        "eligible_contractors": contractor_count,
+        "contractor_territories": contractor_territory_count,
         "google_ads_rows": performance_row_count,
+        "eligible_series": eligible_series_count,
     }
 
 
@@ -35,43 +49,89 @@ def main() -> int:
         return 2
 
     try:
-        # Keep this import inside main: unit tests for the pure validation contract
-        # do not need to install or import database or inference dependencies.
+        # Import the database client only at runtime. The tests for the eligibility
+        # contract remain dependency-free and do not import the model stack.
         import psycopg
+        from psycopg.rows import dict_row
 
         with psycopg.connect(database_url, connect_timeout=15) as connection:
-            with connection.cursor() as cursor:
+            with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute("SET TRANSACTION READ ONLY")
-                cursor.execute(
+                contractors = cursor.execute(
                     """
-                    SELECT
-                      (
-                        SELECT count(*)
-                        FROM contractors
-                        WHERE city IS NOT NULL
-                          AND btrim(city) <> ''
-                          AND service_type IS NOT NULL
-                          AND btrim(service_type) <> ''
-                      )::bigint,
-                      (
-                        SELECT count(*)
-                        FROM google_ads_daily_performance
-                      )::bigint
+                    SELECT DISTINCT c.id, c.service_type, territory.city
+                    FROM contractors AS c
+                    CROSS JOIN LATERAL unnest(
+                        CASE
+                            WHEN c.active_territories IS NOT NULL
+                                 AND cardinality(c.active_territories) > 0
+                            THEN array_append(c.active_territories, c.city)
+                            ELSE ARRAY[c.city]
+                        END
+                    ) AS territory(city)
+                    WHERE c.city <> ''
+                      AND c.service_type <> ''
+                      AND territory.city IS NOT NULL
+                      AND btrim(territory.city) <> ''
+                    ORDER BY c.id, territory.city
                     """
-                )
-                row = cursor.fetchone()
+                ).fetchall()
+                performance_row_count = cursor.execute(
+                    "SELECT count(*)::bigint AS total FROM google_ads_daily_performance"
+                ).fetchone()["total"]
 
-        if row is None:
-            raise RuntimeError("Forecast preflight query returned no result.")
-        result = validate_source_counts(int(row[0]), int(row[1]))
+                eligible_series_count = 0
+                for contractor in contractors:
+                    city = str(contractor["city"]).split(",")[0].strip().lower()
+                    niche = str(contractor["service_type"]).strip().lower()
+                    if not city or not niche:
+                        continue
+
+                    rows = cursor.execute(
+                        """
+                        SELECT date, conversions, geo, campaign_name, keyword, search_term
+                        FROM google_ads_daily_performance
+                        WHERE contractor_id = %s
+                        ORDER BY date ASC
+                        """,
+                        (contractor["id"],),
+                    ).fetchall()
+
+                    scoped = []
+                    for row in rows:
+                        geo = str(row["geo"] or "").strip().lower()
+                        trade_text = " ".join(
+                            str(row[key] or "")
+                            for key in ("campaign_name", "keyword", "search_term")
+                        ).strip().lower()
+                        if city in geo and matches_trade_context(trade_text, niche):
+                            scoped.append(row)
+
+                    weeks = weekly_series(scoped)
+                    if len(weeks) < 8:
+                        continue
+                    values = [float(value) for _, value in weeks]
+                    if (
+                        not values
+                        or not all(math.isfinite(value) for value in values)
+                        or all(value == values[0] for value in values)
+                        or not any(value > 0 for value in values)
+                    ):
+                        continue
+                    eligible_series_count += 1
+
+        result = validate_source_counts(
+            len(contractors), int(performance_row_count), eligible_series_count
+        )
         print(
-            "Forecast data preflight passed: "
-            f"{result['eligible_contractors']} territory-ready contractor profiles; "
-            f"{result['google_ads_rows']} Google Ads daily rows."
+            "Forecast preflight passed: "
+            f"{result['eligible_series']} eligible territory/trade histories across "
+            f"{result['contractor_territories']} contractor territories; "
+            f"{result['google_ads_rows']} source daily rows."
         )
         return 0
     except Exception as error:
-        print(f"TimesFM preflight failed: {error}", file=sys.stderr)
+        print(f"TimesFM preflight failed: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
 
