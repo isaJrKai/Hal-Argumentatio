@@ -85,7 +85,7 @@ The Render deployment was reported as live when inspected. That is a deployment 
 ## 7. Current scheduled and manual-work evidence
 
 - **Communications Outbox Worker:** default branch `main` has a `*/30` cron. The latest observed run #109 was a real schedule event on 11 December 2026 at 19:18 UTC, but it reported `success` after exiting before the POST because `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` were empty. The Render source branch `build/enterprise-orchestration` has only `workflow_dispatch` and no cron schedule. The buyer-readiness branch changes missing configuration to a visible failure on the enterprise branch; it does not update the `main` schedule.
-- **TimesFM batch:** latest observed scheduled run on 12 December 2026 installed the Python inference dependencies and then failed validation with `No contractor territories were found in the configured database`. This is a data/configuration blocker, not a successful forecasting run.
+- **TimesFM batch:** the six-hour schedule is present on default branch `main`. Latest run #163 (12 December 2026) was scheduled from `main`, installed the Python inference dependencies and then failed with `No contractor territories were found in the configured database`. PR #157 adds a read-only preflight on `build/enterprise-orchestration`, but it does not change `main`; the scheduled job will not use that preflight until the branch/release path is reconciled. This is a data/configuration blocker, not a successful forecast.
 - **CI for the deployed commit:** run 2129 passed. Do not substitute a CI result from another SHA or branch when reporting release evidence.
 
 ## 8. Developer workflow
