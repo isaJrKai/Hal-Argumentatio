@@ -1,94 +1,85 @@
-# HALBiz AI provider verification matrix
+# HAL AI Provider Verification Matrix
 
-**Audit date:** 2026-11-05  
-**Scope:** Gemini, NVIDIA Nemotron, OpenAI, Anthropic, provider diagnostics, credential ownership, and runtime observability.  
-**Production target:** Render deployment `halbiz-full-application.onrender.com`.
+**Updated:** 12 December 2026  
+**Source revision:** `834e4cda14102fa0e69447f76e94cae9f9e7dd80`  
+**Runtime:** Render service `halbiz-full-application` on `build/enterprise-orchestration`
+
+This matrix describes the code and credential boundaries found in the current deployed branch. It does not imply that a provider key is present in production or that a live provider call has succeeded.
 
 ## Provider matrix
 
-| Provider | Runtime adapter | Request protocol | Model IDs in this codebase | Production credential | Verification |
-|---|---|---|---|---|---|
-| Google Gemini | Implemented in `src/lib/gemini.ts` using `@google/genai` | Google GenAI SDK `models.generateContent`; API key auth | `gemini-3.8-flash` in primary HAL chat and Hermes Lab paths | `GEMINI_API_KEY` or supported tenant credential | Manual authenticated System Health diagnostics; configured key alone is unverified |
-| NVIDIA Nemotron | Implemented in `src/services/nemotron.ts` | OpenAI-compatible `POST https://integrate.api.nvidia.com/v1/chat/completions`; Bearer auth | `nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia/nemotron-3-nano-30b-a3b`, `nvidia/nemotron-3-super-120b-a12b` | `NVIDIA_API_KEY` | Manual authenticated System Health diagnostics; configured key alone is unverified |
-| OpenAI | No inference adapter found; credential can be saved only | No runtime request contract implemented | None | No production variable is consumed by the current runtime | Unsupported / not operational |
-| Anthropic | Implemented in `src/services/anthropic.ts` for HAL chat | Native Messages API with bounded HAL MCP tool loop | `claude-haiku-5-5` default; `HAL_ANTHROPIC_MODEL` override | Encrypted tenant `anthropic` credential | Adapter implemented; live provider health and production latency remain unverified |
+| Provider or runtime | Code path and current use | Credential path | Status boundary |
+|---|---|---|---|
+| Anthropic Claude | `src/services/anthropic.ts`; native Messages API adapter with bounded HAL tool-use rounds. The primary chat selector can choose `anthropic`. | Tenant-scoped Anthropic credential is passed by the authenticated server path. | Adapter and selection path exist. Live production health, latency and account availability must be confirmed with a real diagnostic/conversation. |
+| Google Gemini | `src/lib/gemini.ts`; Google GenAI SDK. Also the required provider for grounded search. | Current documented inference path reads deployment `GEMINI_API_KEY`; an explicit server-supplied override is supported in the adapter. Saving a Gemini key in Settings alone does not prove the inference path is using that saved value. | Adapter and chat selection exist. Provider diagnostics can test a real deployment-level key. Grounded search cannot silently switch to a different provider. |
+| NVIDIA Nemotron | `src/services/nemotron.ts`; OpenAI-compatible NVIDIA NIM chat completions with tool calling and bounded candidate fallback. | Deployment-level `NVIDIA_API_KEY`. | Adapter and chat selection exist. A configured key is not proof of successful NIM access; run a controlled provider diagnostic. |
+| Gemini + Nemotron dual | `src/lib/chatProviderSelection.ts` supports `dual` only when both are configured. | Both Gemini and NVIDIA deployment credentials. | Selection is available; a dual selection is not a guarantee that both providers will succeed on every request. |
+| Nous Hermes Agent runtime | `src/services/nousHermesGateway.ts`; separate `/v1/chat/completions` integration with tenant-scoped memory/session headers. | `HERMES_AGENT_URL` and `HERMES_AGENT_API_KEY`. | Separate optional runtime integration. Do not confuse this with the HAL provider-neutral MCP adapter or with OpenRouter-hosted Hermes models. Live availability is not established by configuration. |
+| OpenAI | No active inference adapter is present in the current chat provider selector. | A saved connector credential, if present, is not consumed by an OpenAI inference adapter. | Not supported as an active HAL chat provider in this branch. Do not promise OpenAI inference after saving a key. |
+| OpenRouter | A separate legacy helper exists in `src/services/openrouter.ts`; it is not a member of the primary `ChatProvider` selection union. | `OPENROUTER_API_KEY` or legacy `OPENROUTER_KEY`. | Do not describe this helper as part of the default shared provider-selection surface without tracing the calling route and verifying it. |
 
-Model identifiers are implementation defaults, not proof that a model is enabled for a particular account, region, project, or API key. NVIDIA's hosted NIM catalog and Google's Gemini model catalog are the authoritative sources for current availability.
+## Primary chat selection
 
-## Production configuration (Render)
+`resolveChatProvider` in `src/lib/chatProviderSelection.ts` resolves the requested provider against server-verified availability. The selectable values are `anthropic`, `gemini`, `nemotron` and `dual`.
 
-Set the following in the Render service's protected Environment settings. Never put values in Git, client-side configuration, logs, or support messages.
+- Grounded search requires Gemini. If Gemini is not configured, the request fails with an actionable error rather than quietly returning ungrounded search.
+- When a requested provider is unavailable, the selector may fall back to another configured supported provider. The caller must preserve the actual provider/model attribution.
+- A selected provider still depends on account permissions, quota, endpoint reachability and model availability.
 
-### Required for deployment-level Gemini inference
-- `GEMINI_API_KEY`: Google AI Studio / Gemini API key with Gemini API access and billing/quota appropriate to the workload.
+`HAL_ACTIVE_AI` is an optional inference preference for Gemini/Nemotron paths. A preference variable is not a health check.
 
-### Required for deployment-level Nemotron inference
-- `NVIDIA_API_KEY`: NVIDIA API key with access to the hosted NIM inference endpoint.
+## Provider-visible HAL tools
 
-### Required for encrypted tenant connector credentials
-- `LEAD_ENCRYPTION_KEY_B64`: base64-encoded 32-byte key. The existing AES-256-GCM encryption implementation uses this key for connector credential vault values as well as supported PII fields. Keep it stable for decryption; rotate only with a deliberate re-encryption migration and backup.
-- The PostgreSQL connection variable(s) documented in `ENVIRONMENT_AND_CREDENTIAL_OWNERSHIP.md` must remain available to the application.
+`src/services/ai/capabilityRegistry.ts` is the shared catalogue used to filter provider tool definitions. Active tool groups include:
 
-### Optional selection
-- `HAL_ACTIVE_AI`: optional preference (`gemini`, `nemotron`, or `dual`). A preference does not establish provider health. Runtime selection still requires the corresponding deployment-level key.
+- Bounded read of the authenticated tenant's workspace context.
+- Create and inspect tenant-owned work tasks; execute only the existing policy-checked Hermes task path.
+- Recorded financial-health analysis and deterministic what-if simulation.
+- Analysis of recorded campaign performance.
+- Operating-loop context and evidence attachment.
+- Territory search that returns candidates and does not automatically import or contact them.
+- Public website connectivity checks using bounded DNS and pinned HTTP/TLS evidence.
 
-### Provider availability boundaries
-- Anthropic is active in HAL chat when selected and a tenant credential is available. OpenAI remains credential-only; no OpenAI inference adapter is active. Do not add them to Render expecting HAL to call those providers. The Settings UI stores tenant credentials encrypted. Anthropic is consumed by the HAL chat adapter; OpenAI remains credential-only and is not an active inference adapter.
+Provider tools are then executed through `src/services/mcp/dispatcher.ts` with authenticated server callbacks. The model does not supply the tenant ID. The registry does not create permissions: the dispatcher, ownership checks, approval gates and event recording remain authoritative.
 
-## Credential ownership and encryption findings
+The following are deliberately not exposed as active provider tools:
 
-- Connector values are persisted in PostgreSQL in `connector_credentials`, scoped by `contractor_id` and service.
-- Values are encrypted server-side through the shared AES-256-GCM `encrypt/decrypt` functions. The ciphertext format contains a random 12-byte IV, ciphertext, and authentication tag.
-- The connector read API returns boolean configured flags, not secret values.
-- Tenant Gemini credentials are currently loaded by the credential helper and surfaced as a saved/configured indicator, but inference calls use `process.env.GEMINI_API_KEY`. Tenant key injection is not implemented.
-- NVIDIA inference uses `process.env.NVIDIA_API_KEY`; the current tenant connector flow does not make a tenant NVIDIA credential available to inference.
-- OpenAI and Anthropic tenant credentials are storable but not consumed by runtime adapters.
-- Production encryption fails closed when `LEAD_ENCRYPTION_KEY_B64` is absent or invalid. Non-production/test fallback key behavior must never be treated as a production configuration.
+- Full website audit. The authenticated application UI has a fuller `/api/audit/website` workflow, but the `websites.audit.full` registry entry remains `planned`.
+- New typed website redesign/revision through the `src/siteBuilder` pipeline.
+- New typed website publishing. Its capability contract is disabled by default and declares `routeMounted: false`.
+- Arbitrary shell, filesystem, SQL or unrestricted browser execution.
 
-## Diagnostics semantics
+## Credential and secret handling
 
-The authenticated `POST /api/system/diagnostics/ai-providers` endpoint is an explicit, billable live-inference probe. It is restricted to an admin and rate-limited. It tests only Gemini and Nemotron. It does not probe OpenAI or Anthropic because no adapters exist.
+- Deployment-owned secrets such as database credentials, JWT signing keys, encryption keys, webhook secrets and deployment-level inference keys belong in the hosting provider's protected environment settings.
+- Tenant connector secrets are encrypted in PostgreSQL where the relevant connector path supports tenant storage. The read API should return configuration flags, not secret values.
+- The current Gemini and Nemotron inference paths still rely on deployment-level values. A saved tenant key is not proof that inference consumes it.
+- Anthropic chat consumes a tenant-scoped key supplied to its adapter.
+- `LEAD_ENCRYPTION_KEY_B64` must remain stable for data encrypted under it. Rotate only with a backup and a planned re-encryption migration.
+- Never commit `.env`, copy production secrets into `.env.example`, expose provider values in browser bundles, or log authorization headers and raw keys.
 
-The probe result contract is:
-- `not_configured`: no deployment-level credential exists; no request is made.
-- `verified`: a real provider response contains the exact health marker.
-- `failed`: the request failed, timed out, or returned an unexpected response.
-- `overall: verified` is returned only when every configured provider tested in that scan passes. Partial provider failure is `degraded`.
+See [Environment and Credential Ownership](ENVIRONMENT_AND_CREDENTIAL_OWNERSHIP.md) for the deployment/tenant boundary and the variables documented by the repository.
 
-The diagnostics helper enforces a bounded 15-second response deadline and returns only status, latency, and a sanitized error code. The provider operation itself is not actively cancelled by this helper after the deadline; the caller must not treat a timed-out probe as a confirmed provider shutdown.
+## Diagnostics and verification
 
-**Required operator action:** an administrator must open System Health and manually select **Run Diagnostics Scan** in production. Until that happens, the production provider matrix remains `configured_unverified` or `not_configured`; this PR's CI does not prove production connectivity.
+The authenticated admin-only AI provider diagnostics endpoint performs a billable live-inference probe for Gemini and Nemotron. It does not establish health for Anthropic, OpenAI, OpenRouter or Nous Hermes.
 
-## Usage, latency, and observability gaps
+Use these states precisely:
 
-- Diagnostic latency is measured per provider probe.
-- The regular Gemini and Nemotron inference adapters do not yet persist a normalized usage event with provider, model, tenant, request ID, input/output token counts, cost estimate, and latency.
-- Gemini SDK and NVIDIA response usage metadata are not consistently normalized into a shared accounting contract.
-- No durable AI usage ledger/table was identified for cross-provider token and cost accounting.
-- Some adapter error logs still include provider exception messages or response details. Production logs should be reviewed for accidental upstream payload disclosure; never log API keys, authorization headers, or raw prompts.
-- Fallback results must retain the actual successful provider/model in the result metadata. A caller that returns only text loses attribution. Do not label a fallback response as the originally requested provider.
+- `not_configured`: no eligible credential is available; no provider request is made.
+- `configured`: a credential is present in the relevant server configuration or tenant vault.
+- `verified`: a real provider request returned the expected diagnostic marker.
+- `failed` or `degraded`: the request failed, timed out or did not return the expected response.
+- **Operational:** requires a successful end-to-end business workflow, not merely a provider diagnostic.
 
-These gaps are deliberately reported rather than papered over with synthetic usage numbers or health states.
-
-## Automated coverage added in this workstream
-
-`tests/unit/ai-provider-diagnostics.test.ts` covers:
-- missing credentials (no network/probe invocation),
-- successful marker response,
-- empty and malformed responses,
-- HTTP/provider failure with sanitized error code,
-- stalled provider timeout.
-
-`tests/security/ai-provider-diagnostics.test.ts` continues to protect the admin-only route, response secrecy, and manual-only live inference trigger.
+No production diagnostics result for all providers was established during the 12 December 2026 repository/deployment inspection. Therefore this matrix records implemented adapters and credential boundaries, not a claim that every provider is currently live.
 
 ## Acceptance checklist
 
-- [x] Dedicated workstream branch; no direct commits to `main`.
-- [x] Distinguish stored tenant credentials from deployment credentials actually consumed by inference.
-- [x] Keep OpenAI and Anthropic explicitly unsupported until adapters exist.
-- [x] Bound the diagnostics response wait and reject malformed health responses.
-- [x] Document exact Render variable names and provider status semantics.
-- [ ] Run the full CI workflow and review its result.
-- [ ] Admin manually runs the production diagnostics scan.
-- [ ] Record actual production scan evidence before marking Gemini or Nemotron live-verified.
-- [ ] Implement durable token/usage accounting and request-level provider attribution in a follow-up.
+- [ ] Admin performs the Gemini/Nemotron diagnostic against the intended production service and records timestamp, status and latency.
+- [ ] Anthropic receives a controlled authenticated chat/tool-use test using the tenant credential path.
+- [ ] Nous Hermes is tested only if its endpoint and API key are intentionally configured; verify tenant/conversation isolation.
+- [ ] Verify that each fallback reports the actual successful provider and model.
+- [ ] Verify missing keys, quota exhaustion, timeout and malformed responses fail safely.
+- [ ] Confirm raw provider credentials never appear in API responses, browser storage, logs or audit payloads.
+- [ ] Keep OpenAI marked unsupported until a real inference adapter and full test coverage are implemented.
