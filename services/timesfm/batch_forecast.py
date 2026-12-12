@@ -99,7 +99,7 @@ def main() -> None:
                 if city in geo and matches_trade_context(trade_text, niche):
                     scoped.append(row)
 
-            weeks = weekly_series(scoped)
+            weeks = weekly_series(scoped, MAX_CONTEXT)
             if len(weeks) < 8:
                 skipped += 1
                 continue
