@@ -4,13 +4,13 @@
 **Source revision:** `834e4cda14102fa0e69447f76e94cae9f9e7dd80`  
 **Production service:** `halbiz-full-application`
 
-This document separates code availability, provider configuration, scheduler execution and confirmed external outcomes. A green unit test or scheduled workflow status does not establish a real message was sent or delivered.
+This document separates code availability, provider configuration, workflow triggers and confirmed external outcomes. A green unit test or workflow status does not establish a real message was sent or delivered.
 
 ## Executive status
 
 | Channel / integration | Implementation in current branch | Current operational boundary |
 |---|---|---|
-| Resend email | Server-side adapter, encrypted tenant-scoped PostgreSQL outbox, provider idempotency, signed event reconciliation, retry/dead-letter worker, consent and quiet-hours policy. | Live sender/provider acceptance still requires controlled external verification. Scheduled worker dispatch is not currently enabled: the latest observed workflow log exited before calling the app because `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` were empty. |
+| Resend email | Server-side adapter, encrypted tenant-scoped PostgreSQL outbox, provider idempotency, signed event reconciliation, retry/dead-letter worker, consent and quiet-hours policy. | Live sender/provider acceptance still requires controlled external verification. The current worker workflow is manual-dispatch only (`workflow_dispatch`); it has no cron schedule. The latest inspected invocation exited before calling the app because `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET` were empty. |
 | Twilio SMS | Tenant sender registration, E.164 validation, encrypted opt-in evidence, fail-closed consent gate, Twilio send adapter, signed inbound opt-out and status callbacks, tenant-scoped outbox processing. | Provider credentials, sender ownership, exact callback registration and live opt-in/send/delivery/STOP acceptance are not verified. |
 | WhatsApp inbound | Meta webhook verification and HMAC signature validation, phone-number-ID-to-workspace mapping, encrypted inbound event storage and deduplication. | Real Meta account/webhook acceptance and a tenant-facing inbox/reply flow remain unverified. Unknown phone-number mappings fail closed. |
 | WhatsApp outbound | No live outbound sender is registered. | Unavailable. Composer/simulation must not be described as live WhatsApp dispatch. |
@@ -33,16 +33,16 @@ The PostgreSQL communications outbox stores tenant ownership, encrypted recipien
 
 `POST /api/webhooks/resend` verifies the Svix signature over the original raw request body, deduplicates provider events and reconciles matching provider message IDs.
 
-### Scheduled worker: observed state
+### Worker trigger and observed invocation
 
 The latest inspected Communications Outbox Worker run, on 11 December 2026 at 19:18 UTC, concluded `success` but did **not** call the application. Its log showed empty GitHub Actions values for `HAL_APP_URL` and `HAL_COMMUNICATIONS_WORKER_SECRET`; the workflow emitted a notice and exited before `curl`.
 
 Therefore:
 
-- Worker code and a scheduled GitHub Actions workflow exist.
+- Worker code exists; the current GitHub Actions workflow exposes a manual `workflow_dispatch` trigger only. It has no automatic schedule.
 - The observed workflow result is not evidence that an outbox batch was claimed.
 - No message submission or delivery should be inferred from that green workflow result.
-- To enable the scheduler, configure the canonical HTTPS `HAL_APP_URL` GitHub Actions variable and a 32+ character `HAL_COMMUNICATIONS_WORKER_SECRET` GitHub Actions secret, and configure the same secret on the Render application. Do not place secret values in Git or this document.
+- Before enabling automatic dispatch, configure the canonical HTTPS `HAL_APP_URL` GitHub Actions variable and a strong `HAL_COMMUNICATIONS_WORKER_SECRET` GitHub Actions secret, and configure the same secret on the Render application. Run a consented test and verify the signed provider callback first; only then add an explicit schedule. Do not place secret values in Git or this document.
 - After configuration, run a controlled test with a consenting test recipient, inspect the worker response and outbox states, and confirm the signed provider event.
 
 ## 2. Twilio SMS
