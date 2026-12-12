@@ -146,7 +146,7 @@ Even after correcting the secret to the current database, forecasts will remain 
 
 ### Change made for the buyer-readiness branch
 
-A lightweight, read-only database preflight is being added before the expensive PyTorch/TimesFM dependencies install. It checks that the selected database has territory-ready contractor profiles and Google Ads daily-performance rows, and fails with an actionable message before downloading the inference stack. Unit tests and CI compilation are included.
+A lightweight, read-only database preflight is being added before the expensive PyTorch/TimesFM dependencies install. It mirrors the batch's territory selection and city/trade matching, then requires at least one non-flat positive conversion series with eight complete consecutive weeks before allowing the model dependencies to install. It prints aggregate counts only. Unit tests and CI compilation are included.
 
 This change improves diagnosis and avoids wasted inference setup on an empty/wrong source. It does **not** create historical Ads records, make a model forecast, or claim forecasting is live. It is on the buyer-readiness PR against `build/enterprise-orchestration`, not on `main`. The last scheduled run #163 executed from `main`, so the new preflight will not protect the default-branch schedule until the branch/release path is deliberately reconciled. It is not deployed.
 
