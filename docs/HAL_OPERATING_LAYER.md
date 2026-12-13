@@ -114,3 +114,10 @@ A generated artifact is not the same as a published asset, a sent communication,
 The existing Hermes executor now maintains a 120-second execution lease by refreshing the task `updated_at` heartbeat every 15 seconds. The monotonically incremented `attempt_count` fences heartbeat and terminal receipt writes to the exact attempt that claimed the task. An expired running task is persisted as failed with a `lease_expired` receipt and requires an explicit operator retry; it is never silently requeued. Success and failure receipts contain task/worker identity, attempt, timestamps, duration and structured result/error evidence. See `docs/HERMES_EXECUTION_AUDIT.md` for the inspected tool registry and limitations.
 
 This completes the lifecycle protocol only for `hermes_lab_asset` and `hermes_agent_task`. It does not make Hermes a general-purpose executor for live outreach, ad changes, publishing, contracts, CRM connections or finance operations. No always-on Hermes polling worker is configured; execution is request-triggered. CI PostgreSQL integration tests are not production or browser end-to-end verification.
+
+
+## Hermes queue automation update — 13 December 2026
+
+The existing supervised orchestration worker now runs two independent polling loops in the same process: the established workflow-step worker and the Hermes specialist-task worker. The Hermes worker claims only `hermes_lab_asset` and `hermes_agent_task` rows assigned to Hermes that are queued, within their attempt limit, and either do not require approval or already have recorded approval. It reuses the existing authenticated dispatcher and durable receipt path. Gemini and Nemotron remain model providers, not general-purpose task workers. The queue worker does not publish assets, send communications, spend money, execute contracts, or expand Hermes' registered capabilities.
+
+The worker is enabled through the existing `HAL_WORKFLOW_WORKER_ENABLED` supervisor flag and reports a separate `hermes-task-queue` heartbeat. Production status must be verified from that heartbeat and a real task receipt; a configured flag or a successful deployment alone is not proof of execution.
