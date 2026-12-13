@@ -75,7 +75,7 @@ describe('Mudaala-informed HAL visual system', () => {
   it('keeps channel selection readable without a boxed segmented control', () => {
     expect(engage).toContain('role="group" aria-label="Draft channel"');
     expect(engage).toContain('whitespace-nowrap');
-    expect(engage).toContain('aria-label="Booking unavailable (Calendar)"');
+    expect(engage).toContain('aria-label="Calendar — Booking unavailable"');
     expect(engage).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl');
     expect(engage).not.toContain('p-1.5 rounded-lg bg-emerald-500/15');
   });
