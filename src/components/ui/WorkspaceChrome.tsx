@@ -15,7 +15,6 @@ export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
   return (
     <header className="hal-workspace-header" aria-label={`${workspace.group} workspace`}>
       <div className="hal-workspace-heading">
-        <span className="hal-workspace-eyebrow">Workspace</span>
         <h1>{workspace.group}</h1>
       </div>
       <nav id={shortcutsId} className="hal-workspace-shortcuts" aria-label={`${workspace.group} sections`}>

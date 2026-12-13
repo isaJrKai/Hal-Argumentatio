@@ -6,55 +6,28 @@ interface TableProps {
   className?: string;
   [key: string]: any;
 }
-
 export function Table({ children, className = '', ...props }: TableProps) {
   return (
-    <div className="w-full overflow-x-auto rounded-md border border-border-dim bg-bg-raised custom-scrollbar select-none">
-      <table className={`w-full border-collapse text-left text-xs ${className}`} {...props}>
-        {children}
-      </table>
+    <div className="w-full overflow-x-auto custom-scrollbar">
+      <table className={`w-full border-collapse text-left text-xs ${className}`} {...props}>{children}</table>
     </div>
   );
 }
-
 export function TableHeader({ children, className = '', ...props }: any) {
-  return (
-    <thead className={`bg-bg-base/50 border-b border-border-dim sticky top-0 z-10 ${className}`} {...props}>
-      {children}
-    </thead>
-  );
+  return <thead className={`border-b border-border-dim text-text-secondary ${className}`} {...props}>{children}</thead>;
 }
-
 export function TableBody({ children, className = '', ...props }: any) {
-  return (
-    <tbody className={`divide-y divide-border-dim/50 bg-bg-raised ${className}`} {...props}>
-      {children}
-    </tbody>
-  );
+  return <tbody className={`divide-y divide-border-dim/50 ${className}`} {...props}>{children}</tbody>;
 }
-
 interface TableRowProps {
   children: React.ReactNode;
   isSelectable?: boolean;
   className?: string;
   [key: string]: any;
 }
-
 export function TableRow({ children, isSelectable = false, className = '', ...props }: TableRowProps) {
-  return (
-    <tr
-      className={`
-        transition-colors duration-100 hover:bg-bg-subtle/40
-        ${isSelectable ? 'cursor-pointer active:bg-bg-subtle/80' : ''}
-        ${className}
-      `}
-      {...props}
-    >
-      {children}
-    </tr>
-  );
+  return <tr className={`transition-colors duration-100 hover:bg-bg-subtle/40 ${isSelectable ? 'cursor-pointer active:bg-bg-subtle/80' : ''} ${className}`} {...props}>{children}</tr>;
 }
-
 interface TableHeadProps {
   children: React.ReactNode;
   isSorted?: boolean;
@@ -62,70 +35,35 @@ interface TableHeadProps {
   className?: string;
   [key: string]: any;
 }
-
 export function TableHead({ children, isSorted, sortDirection, className = '', ...props }: TableHeadProps) {
   return (
-    <th
-      className={`
-        h-10 px-4 font-semibold font-mono text-[10px] text-text-secondary uppercase tracking-wider select-none align-middle
-        ${className}
-      `}
-      {...props}
-    >
+    <th className={`h-10 px-4 font-semibold font-sans text-xs text-text-secondary tracking-normal align-middle ${className}`} {...props}>
       <div className="flex items-center gap-1.5">
         <span>{children}</span>
-        {isSorted && (
-          <span className="text-accent font-bold font-mono text-[8px]">
-            {sortDirection === 'asc' ? '▲' : '▼'}
-          </span>
-        )}
+        {isSorted && <span className="text-accent font-semibold text-xs">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
       </div>
     </th>
   );
 }
-
 export function TableCell({ children, className = '', ...props }: any) {
-  return (
-    <td
-      className={`
-        p-4 align-middle font-sans text-text-primary text-[11px] md:text-xs leading-normal
-        ${className}
-      `}
-      {...props}
-    >
-      {children}
-    </td>
-  );
+  return <td className={`p-4 align-middle font-sans text-text-primary text-xs leading-relaxed ${className}`} {...props}>{children}</td>;
 }
-
 interface TableEmptyProps {
   colSpan: number;
   title?: string;
   description: string;
   action?: React.ReactNode;
 }
-
-export function TableEmptyState({
-  colSpan,
-  title = 'No records discovered',
-  description,
-  action
-}: TableEmptyProps) {
+export function TableEmptyState({ colSpan, title = 'No records yet', description, action }: TableEmptyProps) {
   return (
     <tr>
-      <td colSpan={colSpan} className="py-12 px-4 text-center">
-        <div className="flex flex-col items-center justify-center max-w-sm mx-auto space-y-3.5">
-          <div className="w-8 h-8 rounded-full bg-border-dim flex items-center justify-center text-text-secondary">
-            <HelpCircle className="w-4 h-4" />
+      <td colSpan={colSpan} className="py-10 px-4 text-left">
+        <div className="max-w-md mx-auto space-y-2">
+          <div className="flex items-center gap-2 text-text-primary">
+            <HelpCircle className="w-4 h-4 text-text-tertiary shrink-0" aria-hidden="true" />
+            <h4 className="font-sans font-semibold text-sm">{title}</h4>
           </div>
-          <div className="space-y-1">
-            <h4 className="font-sans font-medium text-xs text-text-primary uppercase tracking-wider">
-              {title}
-            </h4>
-            <p className="font-sans text-[11px] text-text-secondary leading-normal">
-              {description}
-            </p>
-          </div>
+          <p className="font-sans text-sm text-text-secondary leading-relaxed">{description}</p>
           {action && <div className="pt-2">{action}</div>}
         </div>
       </td>

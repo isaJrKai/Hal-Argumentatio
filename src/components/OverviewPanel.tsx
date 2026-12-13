@@ -304,130 +304,119 @@ export default function OverviewPanel({
 
   return (
     <div className="w-full space-y-4">
-      <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 auto-rows-max select-none min-w-0">
+      <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 auto-rows-max min-w-0">
       
       {/* WORKSPACE SUMMARY */}
-      {/* WORKSPACE SUMMARY */}
-      <section className={`border rounded-xl p-5 relative overflow-hidden flex flex-col justify-between ${cardBg} lg:col-span-8 md:col-span-2 col-span-1`}>
-          <div className="absolute top-0 right-0 w-64 h-64 bg-accent-dim/5 rounded-full blur-3xl pointer-events-none" />
-          
-          <div className="relative z-10 space-y-4 w-full">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold uppercase tracking-wider text-accent text-[11px]">
-                  Workspace summary · {workspaceConfig?.agencyName || 'Agency'}
-                </span>
-                <span className="font-medium text-accent text-[11px]">
-                  {activeIndustry?.name || 'Trade'}
-                </span>
-              </div>
-              <h2 className="text-lg font-semibold tracking-tight text-text-primary">
-                Welcome back, {contractorFirstName}.
-              </h2>
-              <p className="text-xs text-text-secondary leading-relaxed">
-                Your <span className="font-medium text-text-primary">{(activeNiche || 'Contracting').toUpperCase()}</span> workspace in <span className="font-medium text-text-primary">{activeCity}</span>.
+      <section className="lg:col-span-8 md:col-span-2 col-span-1 min-w-0">
+        <div className="space-y-6 w-full">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
+              <span className="font-semibold uppercase tracking-wide text-accent text-[11px]">
+                Workspace summary · {workspaceConfig?.agencyName || 'Agency'}
+              </span>
+              <span className="font-medium text-text-secondary">
+                {activeIndustry?.name || 'Trade'}
+              </span>
+            </div>
+            <h2 className="text-lg font-semibold tracking-tight text-text-primary">
+              Welcome back, {contractorFirstName}.
+            </h2>
+            <p className="text-sm text-text-secondary leading-relaxed">
+              Your <span className="font-medium text-text-primary">{(activeNiche || 'Contracting').toUpperCase()}</span> workspace in <span className="font-medium text-text-primary">{activeCity}</span>.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 pt-1">
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-text-primary">Recent activity</h3>
+              <p className="text-sm text-text-secondary leading-relaxed">
+                <span className="font-semibold text-text-primary tabular-nums">{activeCampaignsCount}</span>
+                {' '}active campaign{activeCampaignsCount === 1 ? '' : 's'} recorded
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-              <div className={`p-3.5 rounded-lg border ${innerBg} ${borderCol} space-y-1.5`}>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
-                  Recent activity
-                </div>
-                <ul className="space-y-1 text-xs text-text-secondary leading-relaxed">
-                  <li className="flex items-start gap-1.5">
-                    <span className="text-warning font-bold">•</span>
-                    <span>{activeCampaignsCount} active campaign{activeCampaignsCount === 1 ? '' : 's'} recorded</span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className={`p-3.5 rounded-lg border ${innerBg} ${borderCol} space-y-1.5 flex flex-col justify-between`}>
-                <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-                    <span className="w-1.5 h-1.5 rounded-full bg-positive" />
-                    Next step
-                  </div>
-                  <p className="text-xs text-text-secondary leading-relaxed mt-1">
-                    Review and dispatch outreach to qualified <span className="font-medium text-text-primary">{activeNiche}</span> prospects in <span className="font-medium text-text-primary">{activeCity}</span>.
-                  </p>
-                </div>
-                <button 
-                  onClick={() => setActiveTab('leads')}
-                  className="text-xs font-medium text-accent hover:underline flex items-center gap-1 mt-1 cursor-pointer"
-                >
-                  View Qualified Leads <ArrowUpRight className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-
-            <div className={`p-3 rounded-lg border flex flex-col md:flex-row justify-between items-start md:items-center gap-2 ${innerBg} ${borderCol}`}>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-text-tertiary uppercase">Current focus:</span>
-                <span className="text-xs font-medium text-text-primary">
-                  Acquire {(activeNiche || 'Contracting').toUpperCase()} commercial contracts
-                </span>
-              </div>
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-accent-dim text-accent border border-accent/20">
-                Configured
-              </span>
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-text-primary">Next step</h3>
+              <p className="text-sm text-text-secondary leading-relaxed">
+                Review and dispatch outreach to qualified <span className="font-medium text-text-primary">{activeNiche}</span> prospects in <span className="font-medium text-text-primary">{activeCity}</span>.
+              </p>
+              <button
+                onClick={() => setActiveTab('leads')}
+                className="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-accent hover:text-text-primary transition-colors cursor-pointer"
+              >
+                View qualified leads <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
-        </section>
 
-        {/* Market & Climate Signals */}
-        <section className={`border rounded-xl p-5 relative overflow-hidden flex flex-col justify-between ${cardBg} lg:col-span-4 md:col-span-2 col-span-1`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-4 border-t border-border-dim/70">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="text-xs font-medium text-text-tertiary">Current focus</span>
+              <span className="text-sm font-medium text-text-primary">
+                Acquire {(activeNiche || 'Contracting').toUpperCase()} commercial contracts
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-positive">
+              <span className="w-1.5 h-1.5 rounded-full bg-positive" aria-hidden="true" />
+              Configured
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* MARKET CONTEXT */}
+      <section className="lg:col-span-4 md:col-span-2 col-span-1 min-w-0">
+        <div className="flex h-full flex-col justify-between gap-5">
           <div className="space-y-4">
             <div className="space-y-1">
-              <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold uppercase tracking-wider text-accent text-[11px]">
-                  Market context
-                </span>
-                <Sparkles className="w-3.5 h-3.5 text-accent" />
-              </div>
-              <h2 className="text-lg font-semibold tracking-tight text-text-primary">
-                Local market context
-              </h2>
-              <p className="text-xs text-text-secondary leading-relaxed">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-accent">Market context</span>
+              <h2 className="text-lg font-semibold tracking-tight text-text-primary">Local market context</h2>
+              <p className="text-sm text-text-secondary leading-relaxed">
                 Seasonal focus for <span className="font-medium text-text-primary">{activeCity}, {regionalProfile.countryCode}</span>.
               </p>
             </div>
 
-            <div className={`p-3.5 rounded-lg border border-border-dim bg-bg-subtle text-xs text-text-secondary space-y-2`}>
-              <div className="hal-seasonal-focus-row flex items-center justify-between text-xs">
-                <span className="text-text-primary font-medium">Seasonal focus</span>
-                <span className="text-text-tertiary font-mono text-[11px]">{regionalProfile.climateZone}</span>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+                <span className="font-medium text-text-primary">Seasonal focus</span>
+                <span className="text-text-tertiary font-mono">{regionalProfile.climateZone}</span>
               </div>
-              <p className="text-text-primary font-medium text-xs leading-relaxed">
+              <p className="text-sm font-medium text-text-primary leading-relaxed">
                 {regionalProfile.currentSeasonalFocus}
               </p>
-              <div className="flex items-center justify-between text-xs text-text-tertiary pt-2 border-t border-border-dim/40 font-mono">
-                <span>Reference CAC: <strong className="text-accent font-semibold">{formatCurrency(regionalProfile.territoryMetrics.averageCAC)}</strong></span>
-                <span>Reference CPC: <strong className="text-text-primary font-semibold">{formatCurrency(regionalProfile.territoryMetrics.typicalCPC)}</strong></span>
+              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-border-dim/70">
+                <div className="space-y-1">
+                  <span className="block text-xs text-text-tertiary">Reference CAC</span>
+                  <strong className="text-sm font-semibold text-accent tabular-nums">{formatCurrency(regionalProfile.territoryMetrics.averageCAC)}</strong>
+                </div>
+                <div className="space-y-1">
+                  <span className="block text-xs text-text-tertiary">Reference CPC</span>
+                  <strong className="text-sm font-semibold text-text-primary tabular-nums">{formatCurrency(regionalProfile.territoryMetrics.typicalCPC)}</strong>
+                </div>
               </div>
             </div>
           </div>
 
-          <button 
+          <button
             onClick={() => setActiveTab('scheduler')}
-            className="w-full h-8 mt-4 bg-accent text-accent-contrast hover:opacity-90 active:scale-95 rounded-md font-sans text-xs font-semibold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-accent hover:text-text-primary transition-colors cursor-pointer"
           >
-            <Play className="w-3 h-3 fill-current" /> Open schedule
+            <Play className="w-3.5 h-3.5 fill-current" /> Open schedule <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
-        </section>
+        </div>
+      </section>
 
         {/* REVENUE & KPI BRIEFING BAR */}
-        <section className={`border rounded-xl bg-bg-raised border-border-dim overflow-hidden shadow-xs lg:col-span-12 md:col-span-2 col-span-1`}>
-          <div className="px-5 py-3 border-b border-border-dim bg-bg-subtle/40 flex justify-between items-center">
+        <section className="lg:col-span-12 md:col-span-2 col-span-1 min-w-0 border-y border-border-dim/70">
+          <div className="px-1 py-3 flex flex-wrap justify-between items-center gap-2">
             <span className="text-xs font-semibold tracking-wide text-text-primary">Key Performance · Month to Date</span>
             <span className="text-xs text-text-tertiary">Verified workspace records</span>
           </div>
           
-          <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-border-dim bg-bg-raised">
+          <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-border-dim/70">
             <div 
               onClick={() => setActiveTab('forecasts')}
-              className="p-5 space-y-2 hover:bg-bg-subtle/50 transition-colors cursor-pointer group"
+              className="p-4 sm:p-5 space-y-2 hover:bg-bg-subtle/30 transition-colors cursor-pointer group"
               title="View Revenue Breakdown in Intelligence Hub"
             >
               <div className="flex items-center justify-between">
@@ -503,16 +492,16 @@ export default function OverviewPanel({
         </section>
 
         {/* Evidence-gated TimesFM demand forecast */}
-        <section className={`border rounded-xl p-5 flex flex-col justify-between ${cardBg} lg:col-span-7 md:col-span-2 col-span-1 min-w-0 transition-all`}>
+        <section className="flex flex-col justify-between lg:col-span-7 md:col-span-2 col-span-1 min-w-0 py-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold tracking-tight text-text-primary">12-Week Demand Forecast</h3>
-                <span className="px-2 py-0.5 bg-bg-subtle text-text-secondary font-sans text-xs font-medium rounded-md flex items-center gap-1 border border-border-dim">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary">
                   <Activity className="w-3 h-3 text-accent" /> {forecastMetadata ? 'Forecast ready' : 'Awaiting evidence'}
                 </span>
                 {forecastMetadata?.budgetGuardrails?.breachDetected && (
-                  <span className="px-2 py-0.5 bg-danger-dim text-danger font-sans text-xs font-medium rounded-md flex items-center gap-1 border border-danger/30 animate-pulse">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-danger">
                     <ShieldAlert className="w-3 h-3" /> Review recommended
                   </span>
                 )}
@@ -520,17 +509,17 @@ export default function OverviewPanel({
               <p className="text-xs text-text-tertiary mt-0.5">TimesFM 2.5 forecast from complete weekly conversion history; index is relative to recent history.</p>
             </div>
 
-            <div className="text-xs font-mono text-text-tertiary px-2.5 py-1 rounded-md border border-border-dim shrink-0">
+            <div className="text-xs font-mono text-text-tertiary shrink-0">
               DEMAND INDEX
             </div>
           </div>
 
           {/* Brain Integration Telemetry Pills */}
           <div className="hal-forecast-status-grid grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 pt-1">
-            <div className="hal-forecast-status-item flex items-start gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
+            <div className="hal-forecast-status-item flex items-start gap-2 py-2 border-t border-border-dim/50 text-xs">
               <Layers className="w-3.5 h-3.5 text-accent shrink-0" />
               <div className="hal-forecast-status-copy min-w-0 flex-1">
-                <span className="text-text-tertiary block text-[9px] uppercase font-sans">Live Google Ads</span>
+                <span className="text-text-tertiary block text-[11px] uppercase font-sans">Live Google Ads</span>
                 <span className="block text-text-primary font-semibold">
                   {forecastMetadata?.googleAdsBaseline 
                     ? `${forecastMetadata.googleAdsBaseline.recordsCount} Logs · ${forecastMetadata.googleAdsBaseline.empiricalCpl} ${forecastMetadata.googleAdsBaseline.currencyCode || 'currency unknown'} CPL` 
@@ -539,10 +528,10 @@ export default function OverviewPanel({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
+            <div className="flex items-center gap-2 py-2 border-t border-border-dim/50 text-xs">
               <CloudRain className={`w-3.5 h-3.5 shrink-0 ${forecastMetadata?.weatherTrigger?.isLiveForecast && forecastMetadata?.weatherTrigger?.hazardCategory !== 'STABLE_SEASONAL' ? 'text-warning' : 'text-info'}`} />
               <div className="hal-forecast-status-copy min-w-0 flex-1">
-                <span className="text-text-tertiary block text-[9px] uppercase font-sans">Live Weather Context</span>
+                <span className="text-text-tertiary block text-[11px] uppercase font-sans">Live Weather Context</span>
                 <span className="block text-text-primary font-semibold">
                   {forecastMetadata?.weatherTrigger?.isLiveForecast
                     ? `${forecastMetadata.weatherTrigger.hazardCategory.replaceAll('_', ' ')} signal · context only`
@@ -551,7 +540,7 @@ export default function OverviewPanel({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-bg-base border border-border-dim text-[10px] font-mono">
+            <div className="flex items-center gap-2 py-2 border-t border-border-dim/50 text-xs">
               <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${forecastMetadata?.budgetGuardrails?.breachDetected ? 'text-danger' : 'text-positive'}`} />
               <div className="hal-forecast-status-copy min-w-0 flex-1">
                 <span className="text-text-tertiary block text-[9px] uppercase font-sans">Budget Guardrail</span>
@@ -566,7 +555,7 @@ export default function OverviewPanel({
           
           <div className="w-full h-[230px] pt-1">
             {forecastChartData.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-dim text-center px-5">
+              <div className="h-full flex flex-col items-start justify-center gap-2 text-left px-0 border-t border-border-dim/70">
                 <span className="text-sm font-semibold text-text-secondary">Forecast unavailable</span>
                 <span className="text-xs text-text-tertiary max-w-md">Connect at least eight complete weeks of territory-scoped Google Ads conversion history and configure the TimesFM service. A target CAC is only needed for optional budget guardrails. No synthetic forecast is shown.</span>
               </div>
@@ -665,13 +654,13 @@ export default function OverviewPanel({
         </section>
 
         {/* Pipeline Overview Funnel */}
-        <section className={`border rounded-xl p-5 flex flex-col justify-between min-h-[300px] ${cardBg} lg:col-span-5 md:col-span-2 col-span-1 min-w-0 transition-all`}>
+        <section className="flex flex-col justify-between min-h-[300px] lg:col-span-5 md:col-span-2 col-span-1 min-w-0 py-4">
           <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold tracking-tight text-text-primary">Pipeline stages</h3>
                 {selectedStage && (
-                  <span className="px-2 py-0.5 bg-accent text-accent-contrast font-sans text-xs font-semibold rounded-md flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
                     <Filter className="w-3 h-3" /> Filtering: {selectedStage}
                   </span>
                 )}
@@ -721,7 +710,7 @@ export default function OverviewPanel({
                         <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-indigo-500/30">
                           {c1}
                         </span>
-                        <span className="text-[11px] font-sans text-text-tertiary">100% pool</span>
+                        <span className="text-[11px] font-sans font-medium text-text-primary">100% pool</span>
                       </div>
                     </button>
                     {/* Funnel Bridge 1 -> 2 */}

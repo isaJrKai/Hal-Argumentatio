@@ -41,6 +41,7 @@ test('captures each workspace at phone, tablet and desktop widths and verifies U
       await page.setViewportSize({ width, height: width < 768 ? 844 : width < 1024 ? 1024 : 900 });
       await page.goto(`/?review=1&tab=${tab}`);
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await expect(page.getByText('Loading workspace module…')).toBeHidden();
       const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
       expect(dimensions.document, `${title} overflow at ${width}px`).toBeLessThanOrEqual(width + 1);
       await page.screenshot({ path: `audit/ui/AFTER_SCREENSHOTS/${tab}-${width}.png`, fullPage: true });
