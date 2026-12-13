@@ -154,28 +154,28 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Total Ad Spend</div>
-          <div className="text-lg font-bold font-mono text-text-primary mt-1">${(summary.totalSpend || 0).toLocaleString()}</div>
-          <div className="text-[10px] text-emerald-400 font-mono mt-0.5">{(summary.totalClicks || 0)} clicks</div>
+          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.totalSpend == null ? "Unavailable" : `${summary.spendCurrencyCode} ${Number(summary.totalSpend).toLocaleString()}`}</div>
+          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{(summary.totalClicks || 0)} clicks · {summary.spendCurrencyCode === "MIXED" ? "Mixed currencies" : summary.spendCurrencyCode === "UNKNOWN" ? "Currency missing" : summary.spendCurrencyCode || "No ad data"}</div>
         </div>
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Cost Per Lead (CPL)</div>
-          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.cpl == null ? "Unavailable" : `${summary.cpl.toFixed(2)}`}</div>
-          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalLeads || 0} total leads</div>
+          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.cpl == null ? "Unavailable" : `${summary.spendCurrencyCode} ${summary.cpl.toFixed(2)}`}</div>
+          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalAttributedLeads || 0} campaign-attributed leads</div>
         </div>
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Cost per sales-qualified lead</div>
-          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.costPerSal == null ? "Unavailable" : `${summary.costPerSal.toFixed(2)}`}</div>
-          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalSal || 0} sales-qualified leads</div>
+          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.costPerSal == null ? "Unavailable" : `${summary.spendCurrencyCode} ${summary.costPerSal.toFixed(2)}`}</div>
+          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalAttributedSal || 0} attributed sales-qualified leads</div>
         </div>
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Cost to acquire a customer</div>
-          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.cac == null ? "Unavailable" : `${summary.cac.toFixed(2)}`}</div>
-          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalCustomers || 0} customers</div>
+          <div className="text-lg font-bold font-mono text-text-primary mt-1">{summary.cac == null ? "Unavailable" : `${summary.spendCurrencyCode} ${summary.cac.toFixed(2)}`}</div>
+          <div className="text-[10px] text-text-secondary font-mono mt-0.5">{summary.totalAttributedCustomers || 0} attributed customers</div>
         </div>
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Closed-Won CRM Value</div>
-          <div className="text-lg font-bold font-mono text-emerald-400 mt-1">${(summary.totalRevenue || 0).toLocaleString()}</div>
-          <div className="text-[10px] text-emerald-400/80 font-mono mt-0.5">Lead-linked value; not cash collected</div>
+          <div className="text-lg font-bold font-mono text-emerald-400 mt-1">${(summary.totalAttributedRevenueUsd || 0).toLocaleString()}</div>
+          <div className="text-[10px] text-emerald-400/80 font-mono mt-0.5">Attributed CRM value in USD; not cash collected</div>
         </div>
         <div className="p-4 rounded-xl border border-border-dim bg-bg-raised">
           <div className="text-[10px] font-mono text-text-tertiary uppercase">Ad return (ROAS)</div>
@@ -221,13 +221,13 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
 
             {(() => {
               const stages = [
-                { label: 'Spend / Clicks', num: summary.totalClicks || 0, val: `${(summary.totalSpend || 0).toLocaleString()}`, sub: `${summary.totalClicks || 0} clicks`, color: '#6366f1' },
-                { label: 'Leads', num: summary.totalLeads || 0, val: summary.totalLeads || 0, sub: summary.cpl == null ? 'CPL: unavailable' : `CPL: ${summary.cpl.toFixed(0)}`, color: '#38bdf8' },
-                { label: 'Qualified', num: summary.totalQualified || 0, val: summary.totalQualified || 0, sub: summary.costPerQualified == null ? 'CPQ: unavailable' : `CPQ: ${summary.costPerQualified.toFixed(0)}`, color: '#06b6d4' },
-                { label: 'SAL', num: summary.totalSal || 0, val: summary.totalSal || 0, sub: summary.costPerSal == null ? 'CP-SAL: unavailable' : `CP-SAL: ${summary.costPerSal.toFixed(0)}`, color: '#10b981' },
-                { label: 'Appointments', num: summary.totalAppointments || 0, val: summary.totalAppointments || 0, sub: summary.costPerAppointment == null ? 'CP-Appt: unavailable' : `CP-Appt: ${summary.costPerAppointment.toFixed(0)}`, color: '#f59e0b' },
-                { label: 'Opportunities', num: summary.totalOpportunities || 0, val: summary.totalOpportunities || 0, sub: 'CRM-recorded opportunities', color: '#a855f7' },
-                { label: 'Closed Won', num: summary.totalCustomers || 0, val: summary.totalCustomers || 0, sub: summary.cac == null ? 'CAC: unavailable' : `CAC: ${summary.cac.toFixed(0)}`, color: '#ec4899' }
+                { label: 'Spend / Clicks', num: summary.totalClicks || 0, val: summary.totalSpend == null ? 'Unavailable' : `${summary.spendCurrencyCode} ${summary.totalSpend.toLocaleString()}`, sub: `${summary.totalClicks || 0} clicks`, color: '#6366f1' }
+                { label: 'Attributed leads', num: summary.totalAttributedLeads || 0, val: summary.totalAttributedLeads || 0, sub: summary.cpl == null ? 'CPL: unavailable' : `CPL: ${summary.spendCurrencyCode} ${summary.cpl.toFixed(0)}`, color: '#38bdf8' },
+                { label: 'Qualified', num: summary.totalAttributedQualified || 0, val: summary.totalAttributedQualified || 0, sub: summary.costPerQualified == null ? 'CPQ: unavailable' : `CPQ: ${summary.spendCurrencyCode} ${summary.costPerQualified.toFixed(0)}`, color: '#06b6d4' },
+                { label: 'SAL', num: summary.totalAttributedSal || 0, val: summary.totalAttributedSal || 0, sub: summary.costPerSal == null ? 'CP-SAL: unavailable' : `CP-SAL: ${summary.spendCurrencyCode} ${summary.costPerSal.toFixed(0)}`, color: '#10b981' },
+                { label: 'Appointments', num: summary.totalAppointments || 0, val: summary.totalAppointments || 0, sub: 'Attributed CRM events', color: '#f59e0b' },
+                { label: 'Opportunities', num: summary.totalOpportunities || 0, val: summary.totalOpportunities || 0, sub: 'Attributed CRM opportunities', color: '#a855f7' },
+                { label: 'Closed Won', num: summary.totalAttributedCustomers || 0, val: summary.totalAttributedCustomers || 0, sub: summary.cac == null ? 'CAC: unavailable' : `CAC: ${summary.spendCurrencyCode} ${summary.cac.toFixed(0)}`, color: '#ec4899' }
               ];
 
               const maxNum = Math.max(...stages.map(s => typeof s.num === 'number' ? s.num : 1), 1);
@@ -273,7 +273,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   {/* Flow summary bar */}
                   <div className="flex items-center justify-between text-[10px] font-mono text-text-tertiary pt-2 border-t border-border-dim/50">
                     <span>Overall Funnel Efficiency: {(((stages[6].num as number) / (stages[0].num as number || 1)) * 100).toFixed(2)}% Click-to-Close</span>
-                    <span className="text-emerald-400 font-bold">Cost Per Customer (CAC): ${(summary.cac || 450).toFixed(0)}</span>
+                    <span className="text-emerald-400 font-bold">Cost Per Customer (CAC): {summary.cac == null ? "Unavailable" : `${summary.spendCurrencyCode} ${summary.cac.toFixed(0)}`}</span>
                   </div>
                 </div>
               );
@@ -316,7 +316,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   <th className="pb-3 px-3">Qualified</th>
                   <th className="pb-3 px-3">SAL</th>
                   <th className="pb-3 px-3">Customers</th>
-                  <th className="pb-3 px-3">Recorded Revenue</th>
+                  <th className="pb-3 px-3">Recorded Revenue (USD)</th>
                   <th className="pb-3 px-3">CAC</th>
                   <th className="pb-3 px-3">ROAS</th>
                 </tr>
@@ -330,13 +330,13 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   byCampaign.map((c: any, idx: number) => (
                     <tr key={idx} className="hover:bg-bg-subtle/40 transition-colors">
                       <td className="py-3 px-3 font-bold text-text-primary">{c.campaign}</td>
-                      <td className="py-3 px-3">${c.spend.toLocaleString()}</td>
+                      <td className="py-3 px-3">{c.spend == null ? "Unavailable" : `${c.currencyCode} ${c.spend.toLocaleString()}`}</td>
                       <td className="py-3 px-3">{c.clicks}</td>
                       <td className="py-3 px-3">{c.leads}</td>
                       <td className="py-3 px-3">{c.qualified}</td>
                       <td className="py-3 px-3">{c.sal}</td>
                       <td className="py-3 px-3">{c.customers}</td>
-                      <td className="py-3 px-3 text-emerald-400">${c.revenue.toLocaleString()}</td>
+                      <td className="py-3 px-3 text-emerald-400">${c.revenueUsd.toLocaleString()}</td>
                       <td className="py-3 px-3">{c.cac == null ? "Unavailable" : `${Number(c.cac).toFixed(0)}`}</td>
                       <td className="py-3 px-3 font-bold text-accent">{c.roas == null ? "Unavailable" : `${Number(c.roas).toFixed(2)}x`}</td>
                     </tr>
@@ -371,10 +371,10 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   bySearchTerm.map((s: any, idx: number) => (
                     <tr key={idx} className="hover:bg-bg-subtle/40 transition-colors">
                       <td className="py-3 px-3 font-bold text-text-primary">{s.searchTerm}</td>
-                      <td className="py-3 px-3">${s.spend.toLocaleString()}</td>
+                      <td className="py-3 px-3">{s.spend == null ? "Unavailable" : `${s.currencyCode} ${s.spend.toLocaleString()}`}</td>
                       <td className="py-3 px-3">{s.leads}</td>
-                      <td className="py-3 px-3 text-emerald-400">${s.revenue.toLocaleString()}</td>
-                      <td className="py-3 px-3 font-bold text-accent">{s.roas.toFixed(2)}x</td>
+                      <td className="py-3 px-3 text-emerald-400">{s.conversionValue == null ? "Unavailable" : `${s.currencyCode} ${s.conversionValue.toLocaleString()}`}</td>
+                      <td className="py-3 px-3 font-bold text-accent">{s.roas == null ? "Unavailable" : `${s.roas.toFixed(2)}x`}</td>
                     </tr>
                   ))
                 )}
@@ -395,7 +395,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   <th className="pb-3 px-3">Spend</th>
                   <th className="pb-3 px-3">Leads</th>
                   <th className="pb-3 px-3">Customers</th>
-                  <th className="pb-3 px-3">Revenue</th>
+                  <th className="pb-3 px-3">CRM value by lead city (USD)</th>
                   <th className="pb-3 px-3">CAC</th>
                   <th className="pb-3 px-3">ROAS</th>
                 </tr>
@@ -409,10 +409,10 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                   byGeo.map((g: any, idx: number) => (
                     <tr key={idx} className="hover:bg-bg-subtle/40 transition-colors">
                       <td className="py-3 px-3 font-bold text-text-primary">{g.geo}</td>
-                      <td className="py-3 px-3">${g.spend.toLocaleString()}</td>
+                      <td className="py-3 px-3">{g.spend == null ? "Unavailable" : `${g.spendCurrencyCode} ${g.spend.toLocaleString()}`}</td>
                       <td className="py-3 px-3">{g.leads}</td>
                       <td className="py-3 px-3">{g.customers}</td>
-                      <td className="py-3 px-3 text-emerald-400">${g.revenue.toLocaleString()}</td>
+                      <td className="py-3 px-3 text-emerald-400">${g.revenueUsd.toLocaleString()}</td>
                       <td className="py-3 px-3">Unavailable</td>
                       <td className="py-3 px-3 font-bold text-accent">Unavailable</td>
                     </tr>
