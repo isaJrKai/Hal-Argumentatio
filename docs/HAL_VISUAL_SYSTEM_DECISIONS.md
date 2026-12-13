@@ -41,13 +41,17 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Converted Operate task metrics, worker availability, task creation and task records into ruled sections and rows; raised form labels to a readable 12px scale.
 - Flattened Deliver project lists and project sections, using a left-edge selection indicator and retaining the onboarding modal and form boundaries.
 - Removed the outer card frames from the forecast and pipeline modules, simplified forecast status treatments, and retained the selectable pipeline stages as controls.
-- Added a workspace-level surface correction for repeated card-like wrappers without changing data contracts or routes.
+- Flattened the remaining Home prospect-breakdown, connected-apps, task and recent-activity sections while retaining their interactive drilldowns and data.
+- Removed the final framed conversion-count tile from Find.
+- Reworked the Landing Studio section-order editor into a selectable list with a compact active marker, retaining form-control boundaries.
+- Reworked the mobile Landing Studio action area into a two-column action grid: theme and specialist utilities are hidden from the narrow toolbar, while Generate, Save and Publish remain visible and non-wrapping.
+- Removed the old blanket mobile card-flattening selector; the components now own their surface and control-boundary decisions.
 
 ## Audit coverage and limitations
 
 The source review covered the main application shell and global styles, the route-to-component inventory, all 62 top-level component files, and the shared UI primitives. The scan identified repeated border, radius, and micro-label patterns across high-use workspaces including Overview, Prospects, Campaigns, Settings, Insights, Money, Outreach, and specialist tools.
 
-This is a product-wide visual-system and representative high-use route correction, not a claim that all 62 component files have been individually redrawn. Remaining low-traffic and specialist views continue to use the shared primitives and still require rendered review before further surface-specific changes. Existing feature-specific layouts remain in place. Each route still requires rendered desktop and mobile review, and inline surface treatments should be simplified when they do not help that page's task.
+This is a product-wide visual-system and representative high-use route correction, not a claim that all 62 component files have been individually redrawn. Remaining low-traffic and specialist views continue to use the shared primitives and still require rendered review before further surface-specific changes. Existing feature-specific layouts remain in place. Rendered review was performed for the six core workspaces at desktop and selected mobile widths; additional specialist routes still require dedicated review.
 
 ## Explicit non-goals
 
