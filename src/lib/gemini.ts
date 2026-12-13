@@ -3,6 +3,7 @@ import { generateResponse, cleanJSONResponse, callNemotron, callNemotronWithTool
 import { verifyLeadGrounding } from "./networkVerification.ts";
 import { calibrateForecastConfidence } from "./forecastConfidence";
 import { callAnthropicWithTools } from "../services/anthropic";
+import { callOpenAIWithTools } from "../services/openai";
 import { callNousHermes } from "../services/nousHermesGateway";
 import { resolveChatProvider } from "./chatProviderSelection";
 
@@ -663,7 +664,7 @@ export async function askHalBot(
     tools: Array<{ name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, any>; required?: string[] } }>;
     execute: (name: string, args: Record<string, any>) => Promise<any>;
   },
-  providerApiKeys?: { gemini?: string; anthropic?: string; hermesTenantId?: string; hermesConversationId?: string }
+  providerApiKeys?: { gemini?: string; nvidia?: string; anthropic?: string; openai?: string; hermesTenantId?: string; hermesConversationId?: string }
 ): Promise<{ text: string; sources?: Array<{ title: string; uri: string }>; toolCalls?: Array<{ name: string; result: any }>; provider?: string; model?: string }> {
   const systemInstruction = `You are HAL, the central business operating assistant inside HAL (Human Augmentation Layer).
 
@@ -697,17 +698,22 @@ RESPONSE STANDARD
 
   const requestedProvider = preferredAI || process.env.HAL_ACTIVE_AI;
   const hasGemini = Boolean(providerApiKeys?.gemini || process.env.GEMINI_API_KEY);
-  const hasNemotron = Boolean(process.env.NVIDIA_API_KEY);
-  const hasAnthropic = Boolean(providerApiKeys?.anthropic);
+  const hasNemotron = Boolean(providerApiKeys?.nvidia || process.env.NVIDIA_API_KEY);
+  const hasAnthropic = Boolean(providerApiKeys?.anthropic || process.env.ANTHROPIC_API_KEY);
+  const hasOpenAI = Boolean(providerApiKeys?.openai || process.env.OPENAI_API_KEY);
   const selectedProvider = resolveChatProvider({
     requestedProvider,
     enableGrounding: !!enableGrounding,
     geminiConfigured: hasGemini,
     nemotronConfigured: hasNemotron,
-    anthropicConfigured: hasAnthropic
+    anthropicConfigured: hasAnthropic,
+    openaiConfigured: hasOpenAI
   });
 
+  let anthropicAttempted = false;
+  let openaiAttempted = false;
   if (selectedProvider === 'anthropic') {
+    anthropicAttempted = true;
     try {
       const anthropicMessages = [
         ...history.map(turn => ({
@@ -737,12 +743,40 @@ RESPONSE STANDARD
     }
   }
 
-  const activeAI: 'gemini' | 'nemotron' | 'dual' | null = selectedProvider === 'anthropic'
+  if (selectedProvider === 'openai') {
+    openaiAttempted = true;
+    try {
+      const messages = [
+        { role: 'system', content: systemInstruction },
+        ...history.map(turn => ({
+          role: turn.role === 'model' ? 'assistant' : 'user',
+          content: turn.parts.map(part => part.text).join('\\n')
+        })),
+        { role: 'user', content: message }
+      ];
+      const result = await callOpenAIWithTools({
+        apiKey: providerApiKeys?.openai || process.env.OPENAI_API_KEY || '',
+        messages,
+        tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
+        execute: toolRuntime?.execute
+      });
+      if (result.text || result.toolCalls.length) {
+        return {
+          text: result.text || 'HAL processed the available tool calls. Review Work Queue and Work History for their recorded results.',
+          toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+          provider: 'openai',
+          model: result.model
+        };
+      }
+      throw new Error('OpenAI returned an empty response.');
+    } catch (error: any) {
+      console.error('[HAL OpenAI] Request failed; falling back to another configured provider:', error?.message || error);
+    }
+  }
+
+  const activeAI: 'gemini' | 'nemotron' | 'dual' | null = selectedProvider === 'anthropic' || selectedProvider === 'openai'
     ? hasGemini ? 'gemini' : hasNemotron ? 'nemotron' : null
     : selectedProvider;
-  if (!activeAI) {
-    throw new Error('The configured Anthropic provider failed and no other AI provider is available. Check provider credentials in Settings and retry.');
-  }
 
   // When the authenticated server supplies its MCP runtime, HAL can call the
   // same tenant-scoped tools exposed to connected agents. Only the server may
@@ -894,7 +928,7 @@ RESPONSE STANDARD
     }
 
     // Fallback to NVIDIA Nemotron
-    if (process.env.NVIDIA_API_KEY) {
+    if (hasNemotron) {
       try {
         const messages = [
           { role: "system", content: systemInstruction }
@@ -913,7 +947,8 @@ RESPONSE STANDARD
             messages,
             toolRuntime.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
             toolRuntime.execute,
-            0.3
+            0.3,
+            providerApiKeys?.nvidia
           );
           return {
             text: result.text || (result.toolCalls.length
@@ -923,7 +958,7 @@ RESPONSE STANDARD
             provider: 'nvidia'
           };
         }
-        const text = await callNemotron(messages, 0.3);
+        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
         return { text, provider: 'nvidia' };
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot fallback error:", err);
@@ -931,7 +966,7 @@ RESPONSE STANDARD
     }
   } else {
     // 1. Try NVIDIA Nemotron first (since Gemini is OFF or Nemotron is preferred)
-    if (process.env.NVIDIA_API_KEY) {
+    if (hasNemotron) {
       try {
         const messages = [
           { role: "system", content: systemInstruction }
@@ -950,7 +985,8 @@ RESPONSE STANDARD
             messages,
             toolRuntime.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
             toolRuntime.execute,
-            0.3
+            0.3,
+            providerApiKeys?.nvidia
           );
           return {
             text: result.text || (result.toolCalls.length
@@ -961,7 +997,7 @@ RESPONSE STANDARD
           };
         }
 
-        const text = await callNemotron(messages, 0.3);
+        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
         return { text, provider: 'nvidia' };
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot error, trying Gemini fallback:", err);
@@ -1051,6 +1087,68 @@ RESPONSE STANDARD
       } catch (err: any) {
         console.error("Gemini chatbot fallback error:", err);
       }
+    }
+  }
+
+  // A primary Gemini/Nemotron outage must not hide an independently configured
+  // tenant provider. Attempt each remaining provider at most once per chat turn.
+  if (hasAnthropic && !anthropicAttempted) {
+    anthropicAttempted = true;
+    try {
+      const messages = [
+        ...history.map(turn => ({
+          role: turn.role === 'model' ? 'assistant' as const : 'user' as const,
+          content: turn.parts.map(part => part.text).join('\\n')
+        })),
+        { role: 'user' as const, content: message }
+      ];
+      const result = await callAnthropicWithTools({
+        apiKey: providerApiKeys?.anthropic || process.env.ANTHROPIC_API_KEY || '',
+        system: systemInstruction,
+        messages,
+        tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
+        execute: toolRuntime?.execute
+      });
+      if (result.text || result.toolCalls.length) {
+        return {
+          text: result.text || 'HAL processed the available tool calls. Review Work Queue and Work History for their recorded results.',
+          toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+          provider: 'anthropic',
+          model: result.model
+        };
+      }
+    } catch (error: any) {
+      console.error('[HAL Anthropic fallback] Provider request failed:', error?.message || error);
+    }
+  }
+
+  if (hasOpenAI && !openaiAttempted) {
+    openaiAttempted = true;
+    try {
+      const messages = [
+        { role: 'system', content: systemInstruction },
+        ...history.map(turn => ({
+          role: turn.role === 'model' ? 'assistant' : 'user',
+          content: turn.parts.map(part => part.text).join('\\n')
+        })),
+        { role: 'user', content: message }
+      ];
+      const result = await callOpenAIWithTools({
+        apiKey: providerApiKeys?.openai || process.env.OPENAI_API_KEY || '',
+        messages,
+        tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
+        execute: toolRuntime?.execute
+      });
+      if (result.text || result.toolCalls.length) {
+        return {
+          text: result.text || 'HAL processed the available tool calls. Review Work Queue and Work History for their recorded results.',
+          toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+          provider: 'openai',
+          model: result.model
+        };
+      }
+    } catch (error: any) {
+      console.error('[HAL OpenAI fallback] Provider request failed:', error?.message || error);
     }
   }
 
