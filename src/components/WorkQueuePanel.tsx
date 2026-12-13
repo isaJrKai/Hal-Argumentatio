@@ -258,20 +258,20 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-2 border-y border-border-dim/70 py-2">
         {['queued', 'running', 'awaiting_approval', 'completed', 'failed', 'cancelled'].map(status => (
-          <div key={status} className="border border-border-default bg-bg-raised rounded-lg p-3">
-            <div className="text-[9px] uppercase tracking-wider text-text-tertiary font-mono">{status.replace('_', ' ')}</div>
+          <div key={status} className="py-2 min-w-0">
+            <div className="text-xs uppercase tracking-wide text-text-tertiary font-sans">{status.replace('_', ' ')}</div>
             <div className="text-xl font-semibold text-text-primary mt-1 tabular-nums">{counts[status] || 0}</div>
           </div>
         ))}
       </div>
 
-      <details className="border border-border-default bg-bg-raised rounded-xl p-4 space-y-3">
+      <details className="border-b border-border-dim/70 py-3 space-y-3">
         <summary className="cursor-pointer text-sm font-semibold text-text-primary">Automation availability</summary>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
           {workerCapabilities.map(worker => (
-            <div key={worker.id} className="rounded-lg border border-border-default bg-bg-base p-3">
+            <div key={worker.id} className="py-2 border-b border-border-dim/50">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-text-primary">{worker.label}</span>
                 <span className="text-[9px] uppercase tracking-wide text-text-tertiary font-mono">{worker.mode.replace('_', ' ')}</span>
@@ -283,16 +283,16 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
         </div>
       </details>
 
-      <form onSubmit={createTask} className="border border-border-default bg-bg-raised rounded-xl p-4 space-y-3">
+      <form onSubmit={createTask} className="border-y border-border-dim/70 py-4 space-y-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-text-primary"><Plus className="w-4 h-4 text-accent" /> New task</div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <label className="text-[10px] text-text-tertiary font-mono uppercase">Task title
+          <label className="text-[11px] text-text-secondary font-sans uppercase">Task title
             <input value={title} onChange={e => setTitle(e.target.value)} maxLength={180} required placeholder="e.g. Audit the selected plumbing prospects" className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary outline-none focus:border-accent normal-case" />
           </label>
-          <label className="text-[10px] text-text-tertiary font-mono uppercase">Task type
+          <label className="text-[11px] text-text-secondary font-sans uppercase">Task type
             <input value={taskType} onChange={e => setTaskType(e.target.value)} maxLength={80} required className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary outline-none focus:border-accent normal-case" />
           </label>
-          <label className="text-[10px] text-text-tertiary font-mono uppercase">Assigned worker
+          <label className="text-[11px] text-text-secondary font-sans uppercase">Assigned worker
             <select value={assignedWorker} onChange={e => setAssignedWorker(e.target.value)} className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary">
               {['human', 'hal_assistant', 'hermes', 'gemini', 'nemotron'].map(workerId => {
                 const worker = workerCapabilities.find(item => item.id === workerId);
@@ -300,7 +300,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
               })}
             </select>
           </label>
-          {assignedWorker === 'human' && <label className="text-[10px] text-text-tertiary font-mono uppercase">Named staff owner (optional)
+          {assignedWorker === 'human' && <label className="text-[11px] text-text-secondary font-sans uppercase">Named staff owner (optional)
             <select value={assignedStaffId} onChange={e => setAssignedStaffId(e.target.value)} className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary">
               <option value="">Unassigned human work</option>
               {staff.filter(member => member.effectiveAvailability === 'available').map(member => <option key={member.id} value={member.id}>{member.name} — {member.role}</option>)}
@@ -308,18 +308,18 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
             {staff.length === 0 && <span className="block mt-1 text-[9px] normal-case">Add employees in Staff Management before assigning named owners.</span>}
           </label>}
           {assignedWorker === 'hermes' && (
-            <label className="text-[10px] text-text-tertiary font-mono uppercase md:col-span-2">Hermes task input (JSON)
+            <label className="text-[11px] text-text-secondary font-sans uppercase md:col-span-2">Hermes task input (JSON)
               <textarea value={inputJson} onChange={e => setInputJson(e.target.value)} rows={4} spellCheck={false} placeholder={'{ "message": "Review the current lead pipeline and identify missing evidence." }' } className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-xs font-mono text-text-primary outline-none focus:border-accent normal-case resize-y" />
               <span className="block mt-1 text-[9px] text-text-tertiary normal-case">Use task type hermes_lab_asset with a registered toolId and parameters to generate an asset, or hermes_agent_task with a message and optional artifactId to ask the existing Hermes Studio agent to analyze workspace context or revise that artifact.</span>
             </label>
           )}
-          <label className="text-[10px] text-text-tertiary font-mono uppercase">Priority
+          <label className="text-[11px] text-text-secondary font-sans uppercase">Priority
             <select value={priority} onChange={e => setPriority(e.target.value)} className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary">
               {['low', 'normal', 'high', 'urgent'].map(value => <option key={value} value={value}>{value}</option>)}
             </select>
           </label>
         </div>
-        <label className="block text-[10px] text-text-tertiary font-mono uppercase">Instructions
+        <label className="block text-[11px] text-text-secondary font-sans uppercase">Instructions
           <textarea value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} rows={2} placeholder="Describe the expected result and any constraints…" className="mt-1 w-full rounded-md bg-bg-base border border-border-default p-2.5 text-sm text-text-primary outline-none focus:border-accent normal-case resize-y" />
         </label>
         <label className="flex items-center gap-2 text-xs text-text-secondary"><input type="checkbox" checked={requiresApproval} onChange={e => setRequiresApproval(e.target.checked)} /> Require approval before this task can be queued for execution</label>
@@ -329,16 +329,16 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
         </div>
       </form>
 
-      {error && <div className="border border-danger/30 bg-danger/5 text-danger rounded-lg p-3 text-sm">{error}</div>}
+      {error && <div className="border-l-2 border-danger bg-danger/5 text-danger px-3 py-2 text-sm">{error}</div>}
       {loading ? <div className="p-8 text-center text-sm text-text-tertiary">Loading work queue…</div> : tasks.length === 0 ? (
-        <div className="border border-dashed border-border-default rounded-xl p-10 text-center"><ListTodo className="w-8 h-8 mx-auto text-text-tertiary mb-3" /><h2 className="text-sm font-semibold text-text-primary">No assigned work yet</h2><p className="text-xs text-text-secondary mt-2">Create a task above or let a connected MCP agent enqueue work.</p></div>
+        <div className="py-10 text-left border-y border-border-dim/70"><ListTodo className="w-8 h-8 mx-auto text-text-tertiary mb-3" /><h2 className="text-sm font-semibold text-text-primary">No assigned work yet</h2><p className="text-xs text-text-secondary mt-2">Create a task above or let a connected MCP agent enqueue work.</p></div>
       ) : (
         <div className="space-y-2">
           {tasks.map(task => (
-            <article key={task.id} className="border border-border-default bg-bg-raised rounded-lg p-4">
+            <article key={task.id} className="border-b border-border-dim/70 py-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-text-primary">{task.title}</h3><span className={`text-[9px] px-2 py-0.5 border rounded font-mono uppercase ${statusTone[task.status] || ''}`}>{task.status.replace('_', ' ')}</span><span className="text-[9px] text-text-tertiary font-mono uppercase">{task.priority}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-text-primary">{task.title}</h3><span className={`text-xs font-medium text-text-secondary uppercase ${statusTone[task.status] || ''}`}>{task.status.replace('_', ' ')}</span><span className="text-[11px] text-text-tertiary font-sans uppercase">{task.priority}</span></div>
                   {task.description && <p className="text-xs text-text-secondary mt-2 whitespace-pre-wrap">{task.description}</p>}
                   <div className="flex flex-wrap gap-x-3 gap-y-1 mt-3 text-[10px] text-text-tertiary font-mono"><span className="inline-flex items-center gap-1"><Bot className="w-3 h-3" />{task.assignedWorker === 'human' ? (staff.find(member => member.id === task.assignedStaffId)?.name || 'Human — unassigned') : task.assignedWorker}</span><span>{task.taskType}</span><span>{task.attemptCount}/{task.maxAttempts} attempts</span><span>{new Date(task.createdAt).toLocaleString()}</span>{task.requiresApproval && <span className="inline-flex items-center gap-1"><ShieldCheck className="w-3 h-3" />{task.approvedAt ? 'approved' : 'approval required'}</span>}</div>
                   {task.assignedWorker === 'human' && task.assignedStaffId && <p className="text-[10px] text-text-tertiary mt-1">Role: {staff.find(member => member.id === task.assignedStaffId)?.role || 'Staff record'}</p>}
@@ -363,7 +363,7 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
                   {task.errorMessage && <p className="text-xs text-red-400 mt-2">{task.errorMessage}</p>}
                 </div>
                 <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {task.assignedWorker === 'human' && ['queued', 'awaiting_approval', 'failed'].includes(task.status) && <label className="text-[9px] text-text-tertiary font-mono uppercase">Owner<select aria-label={`Assign staff for ${task.title}`} value={task.assignedStaffId || ''} onChange={e => void assignStaff(task, e.target.value)} className="block mt-1 max-w-40 bg-bg-base border border-border-default rounded px-2 py-1.5 text-[10px] text-text-primary"><option value="">Unassigned</option>{staff.filter(member => member.effectiveAvailability === 'available' || member.id === task.assignedStaffId).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
+                  {task.assignedWorker === 'human' && ['queued', 'awaiting_approval', 'failed'].includes(task.status) && <label className="text-[11px] text-text-tertiary font-sans uppercase">Owner<select aria-label={`Assign staff for ${task.title}`} value={task.assignedStaffId || ''} onChange={e => void assignStaff(task, e.target.value)} className="block mt-1 max-w-40 bg-bg-base border border-border-default rounded px-2 py-1.5 text-[10px] text-text-primary"><option value="">Unassigned</option>{staff.filter(member => member.effectiveAvailability === 'available' || member.id === task.assignedStaffId).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>}
                   {task.status === 'awaiting_approval' && <button onClick={() => void transition(task, 'queued')} className="px-2.5 py-1.5 rounded border border-orange-400/30 text-orange-300 text-[10px] font-mono">Approve</button>}
                   {task.status === 'queued' && task.assignedWorker === 'hermes' && workerCapabilities.find(item => item.id === 'hermes')?.supportedTaskTypes.includes(task.taskType) && <button onClick={() => void executeWithHermes(task)} className="px-2.5 py-1.5 rounded border border-accent/40 text-accent text-[10px] font-mono inline-flex items-center gap-1"><Play className="w-3 h-3" /> Run with Hermes</button>}
                   {task.status === 'queued' && task.assignedWorker === 'human' && <button onClick={() => void transition(task, 'running')} className="px-2.5 py-1.5 rounded border border-border-default text-text-secondary text-[10px] font-mono">Start</button>}
