@@ -37,7 +37,7 @@ interface TableHeadProps {
 }
 export function TableHead({ children, isSorted, sortDirection, className = '', ...props }: TableHeadProps) {
   return (
-    <th className={`h-10 px-4 font-semibold font-sans text-xs text-text-secondary tracking-normal select-none align-middle ${className}`} {...props}>
+    <th className={`h-10 px-4 font-semibold font-sans text-xs text-text-secondary tracking-normal align-middle ${className}`} {...props}>
       <div className="flex items-center gap-1.5">
         <span>{children}</span>
         {isSorted && <span className="text-accent font-semibold text-xs">{sortDirection === 'asc' ? '▲' : '▼'}</span>}
