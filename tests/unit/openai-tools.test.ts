@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { callOpenAI, callOpenAIWithTools } from '../../src/services/openai';
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe('OpenAI workspace-keyed chat adapter', () => {
+  it('uses the supplied workspace key and returns a direct provider response', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
+      model: 'gpt-6.3-astra',
+      choices: [{ message: { role: 'assistant', content: 'HAL_PROVIDER_HEALTH_OK' } }]
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await callOpenAI('workspace-openai-key', 'Return the health marker.');
+
+    expect(result).toBe('HAL_PROVIDER_HEALTH_OK');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer workspace-openai-key');
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(payload.model).toBe('gpt-6.3-astra');
+    expect(payload.stream).toBe(false);
+  });
+
+  it('executes only server-supplied tools and returns their tool result to OpenAI', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        choices: [{ message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'hal_get_operational_context', arguments: '{}' }
+          }]
+        } }]
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        model: 'gpt-6.3-astra',
+        choices: [{ message: { role: 'assistant', content: 'I inspected the workspace.' } }]
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    const execute = vi.fn().mockResolvedValue({ success: true, recentTasks: [] });
+
+    const result = await callOpenAIWithTools({
+      apiKey: 'workspace-openai-key',
+      messages: [{ role: 'user', content: 'Inspect my tasks.' }],
+      tools: [{
+        name: 'hal_get_operational_context',
+        description: 'Read tenant-scoped context.',
+        inputSchema: { type: 'object', properties: {} }
+      }],
+      execute
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith('hal_get_operational_context', {});
+    expect(result.text).toBe('I inspected the workspace.');
+    expect(result.toolCalls).toHaveLength(1);
+    const secondPayload = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(secondPayload.messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_1')).toBe(true);
+  });
+});
