@@ -40,7 +40,13 @@ function getGeminiClient(): GoogleGenAI | null {
   if (!geminiClient) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (apiKey) {
-      geminiClient = new GoogleGenAI({ apiKey });
+      geminiClient = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          timeout: 12_000,
+          retryOptions: { attempts: 1 }
+        }
+      });
     }
   }
   return geminiClient;
