@@ -68,6 +68,18 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(styles).toContain('Inputs, tables, dialogs and intentionally distinct states retain their boundaries.');
   });
 
+  it('keeps Home pipeline stages as selectable rows rather than coloured pill cards', () => {
+    expect(overview).toContain('aria-pressed={selectedStage === \'new\'}');
+    expect(overview).toContain('border-l-2 border-border-dim/70');
+    expect(overview).toContain('↓ {rate1to2}% qualification');
+    expect(overview).not.toContain('rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border');
+    expect(overview).not.toContain('bg-indigo-500/20');
+    expect(overview).not.toContain('bg-info-dim/60');
+    expect(overview).not.toContain('bg-warning-dim/60');
+    expect(overview).not.toContain('bg-positive-dim/60');
+    expect(overview).not.toContain('bg-bg-base/90 px-2 py-0.5 rounded-md border');
+  });
+
   it('keeps the Home workspace on an open canvas instead of nested summary cards', () => {
     expect(overview).not.toContain('p-3.5 rounded-lg border ${innerBg} ${borderCol}');
     expect(overview).not.toContain('border rounded-xl p-5 relative overflow-hidden flex flex-col justify-between');
