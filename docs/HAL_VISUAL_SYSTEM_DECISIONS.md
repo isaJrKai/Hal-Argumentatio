@@ -2,7 +2,7 @@
 
 **Status:** Implemented foundation; page-by-page review remains an ongoing quality requirement.  
 **Reference:** Mudaala UX Philosophy Standard and front-end geometry and rhythm contract.  
-**Scope:** Authenticated workspace shell, shared UI primitives, and default workspace surface styling.
+**Scope:** Authenticated workspace shell, shared UI primitives, Home, Find, Engage, Build, Operate and Deliver workspace surfaces.
 
 ## The decision
 
@@ -34,6 +34,11 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Made secondary buttons quiet by default; outline remains available when an action genuinely needs a control boundary.
 - Reworked the Home summary, Market Context and KPI briefing to use one open canvas, measured spacing and simple data dividers instead of nested cards.
 - Simplified the Engage channel selector into non-wrapping text tabs, shortened channel labels, removed decorative service icon tiles, and kept channel availability explicit.
+- Reworked Find prospect harvesting, spreadsheet/export disclosures, filters and empty states as open rows rather than nested panels; input and select boundaries remain.
+- Flattened the Engage bridge telemetry, prospect directory, recipient summary and dispatch history; selectable prospects now use a quiet left-edge selection marker.
+- Replaced Landing Studio's nested pill toolbars with underlined tabs and unboxed viewport/zoom actions; primary Save and AI actions remain identifiable without gradients or shadows.
+- Converted Operate task metrics, worker availability, task creation and task records into ruled sections and rows; raised form labels to a readable 12px scale.
+- Flattened Deliver project lists and project sections, using a left-edge selection indicator and retaining the onboarding modal and form boundaries.
 - Removed the outer card frames from the forecast and pipeline modules, simplified forecast status treatments, and retained the selectable pipeline stages as controls.
 - Added a workspace-level surface correction for repeated card-like wrappers without changing data contracts or routes.
 
@@ -41,7 +46,7 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 
 The source review covered the main application shell and global styles, the route-to-component inventory, all 62 top-level component files, and the shared UI primitives. The scan identified repeated border, radius, and micro-label patterns across high-use workspaces including Overview, Prospects, Campaigns, Settings, Insights, Money, Outreach, and specialist tools.
 
-This is a shared-system correction, not a claim that every one of the 62 screens has been individually redesigned. Existing feature-specific layouts remain in place. Each route still requires rendered desktop and mobile review, and inline surface treatments should be simplified when they do not help that page's task.
+This is a product-wide visual-system and representative high-use route correction, not a claim that all 62 component files have been individually redrawn. Remaining low-traffic and specialist views continue to use the shared primitives and still require rendered review before further surface-specific changes. Existing feature-specific layouts remain in place. Each route still requires rendered desktop and mobile review, and inline surface treatments should be simplified when they do not help that page's task.
 
 ## Explicit non-goals
 

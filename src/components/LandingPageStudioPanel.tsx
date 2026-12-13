@@ -416,10 +416,10 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-bg-base text-text-primary select-none overflow-hidden font-sans">
+    <div className="flex flex-col h-full w-full bg-bg-base text-text-primary overflow-hidden font-sans">
       
       {/* ─── TOP STUDIO TOOLBAR ─── */}
-      <header className="px-4 py-2.5 border-b border-border-dim bg-bg-raised/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <header className="hal-studio-toolbar px-4 py-2.5 border-b border-border-dim bg-bg-raised/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 shrink-0">
         <button
           type="button"
           onClick={() => openHalAssistantWithContext({ title: 'Landing page draft review', source: 'landing-page-studio', prompt: [
@@ -433,23 +433,23 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             `Current page configuration: ${redactAssistantContactDetails(JSON.stringify(config)).slice(0, 7000)}`,
             'Suggest specific improvements and draft replacement copy. Do not publish the page.'
           ].join('\n') })}
-          className="px-2.5 py-1.5 rounded-lg border border-accent/30 bg-accent/10 text-accent text-xs font-semibold flex items-center gap-1.5"
+          className="hal-studio-ask inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
         >
           <Sparkles className="w-3.5 h-3.5" /> Ask HAL
         </button>
         
         {/* Left: App Identity & Lander Switcher */}
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-sm">
+        <div className="hal-studio-identity flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 flex items-center justify-center text-amber-500">
             <Globe className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-bold text-text-primary tracking-wide uppercase">
-                Contractor Landing Page Studio
+                Landing page studio
               </h2>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase border border-emerald-500/30">
-                Lead-Gen Ready
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-positive uppercase">
+                Ready to build
               </span>
             </div>
             <div className="flex items-center gap-2 mt-0.5">
@@ -466,14 +466,14 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </div>
 
         {/* Center: Workspace Layout, Viewport Controls & Tab Navigation */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="hal-studio-navigation flex items-center gap-2 flex-wrap min-w-0">
           {/* Studio Tabs */}
-          <div className="flex p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs">
+          <div className="hal-studio-tabs flex flex-wrap items-center gap-x-4 gap-y-1 text-xs border-b border-border-dim/70">
             <button
               type="button"
               onClick={() => { setActiveTab('builder'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'builder' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'builder' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -482,8 +482,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setActiveTab('templates'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'templates' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'templates' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
@@ -492,8 +492,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setActiveTab('branding'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'branding' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'branding' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Palette className="w-3.5 h-3.5" />
@@ -502,8 +502,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setActiveTab('seo'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'seo' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'seo' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -512,8 +512,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setActiveTab('quality_gates'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'quality_gates' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'quality_gates' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -522,8 +522,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setActiveTab('code'); if (workspaceMode === 'canvas') setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-3 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
-                activeTab === 'code' ? 'bg-amber-500 text-accent-contrast font-bold shadow' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 font-medium transition-colors flex items-center gap-1.5 min-h-9 ${
+                activeTab === 'code' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Code className="w-3.5 h-3.5" />
@@ -532,12 +532,12 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           </div>
 
           {/* Workspace Layout Mode (Split vs Canvas Focus vs Full Editor) */}
-          <div className="hidden lg:flex p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs" title="Workspace Layout Mode">
+          <div className="hidden lg:flex items-center gap-4 text-xs border-b border-border-dim/70" title="Workspace Layout Mode">
             <button
               type="button"
               onClick={() => { setWorkspaceMode('split'); setSidebarCollapsed(false); }}
-              className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                workspaceMode === 'split' ? 'bg-bg-subtle text-amber-400 font-bold' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 flex items-center gap-1.5 min-h-9 transition-colors ${
+                workspaceMode === 'split' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
               title="Split View (Editor + Live Canvas)"
             >
@@ -547,8 +547,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setWorkspaceMode('canvas'); setSidebarCollapsed(true); }}
-              className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                workspaceMode === 'canvas' ? 'bg-bg-subtle text-amber-400 font-bold' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 flex items-center gap-1.5 min-h-9 transition-colors ${
+                workspaceMode === 'canvas' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
               title="Maximize Live Preview Canvas (More Working Space)"
             >
@@ -558,8 +558,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <button
               type="button"
               onClick={() => { setWorkspaceMode('editor'); setSidebarCollapsed(false); }}
-              className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition ${
-                workspaceMode === 'editor' ? 'bg-bg-subtle text-amber-400 font-bold' : 'text-text-secondary hover:text-text-primary'
+              className={`px-0 py-2 border-b-2 flex items-center gap-1.5 min-h-9 transition-colors ${
+                workspaceMode === 'editor' ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
               title="Maximize Editor (Full-width Copywriting & Settings)"
             >
@@ -569,13 +569,13 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           </div>
 
           {/* Viewport Width Controls */}
-          <div className="hidden md:flex p-0.5 bg-bg-base border border-border-dim rounded-xl">
+          <div className="hidden md:flex items-center gap-2">
             <button
               type="button"
               onClick={() => setViewport('desktop')}
               title="Desktop View (1200px)"
-              className={`p-1.5 rounded-lg transition ${
-                viewport === 'desktop' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'
+              className={`p-2 min-h-9 border-b-2 transition-colors ${
+                viewport === 'desktop' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" />
@@ -584,8 +584,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               type="button"
               onClick={() => setViewport('tablet')}
               title="Tablet View (768px)"
-              className={`p-1.5 rounded-lg transition ${
-                viewport === 'tablet' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'
+              className={`p-2 min-h-9 border-b-2 transition-colors ${
+                viewport === 'tablet' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Tablet className="w-3.5 h-3.5" />
@@ -594,8 +594,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               type="button"
               onClick={() => setViewport('mobile')}
               title="Mobile First View (375px)"
-              className={`p-1.5 rounded-lg transition ${
-                viewport === 'mobile' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'
+              className={`p-2 min-h-9 border-b-2 transition-colors ${
+                viewport === 'mobile' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
@@ -603,14 +603,14 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           </div>
 
           {/* Zoom Scale Controls */}
-          <div className="hidden xl:flex p-0.5 bg-bg-base border border-border-dim rounded-xl text-[11px] font-mono">
+          <div className="hidden xl:flex items-center gap-3 text-xs font-mono border-b border-border-dim/70">
             {(['100', '85', '75'] as const).map(z => (
               <button
                 key={z}
                 type="button"
                 onClick={() => setZoomLevel(z)}
-                className={`px-1.5 py-1 rounded-lg transition ${
-                  zoomLevel === z ? 'bg-bg-subtle text-amber-400 font-bold' : 'text-text-secondary hover:text-text-primary'
+                className={`px-0 py-2 border-b-2 transition-colors ${
+                  zoomLevel === z ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold' : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
                 title={`Scale Live Canvas ${z}%`}
               >
@@ -624,16 +624,16 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={() => setShowFullscreenModal(true)}
             title="Distraction-Free Fullscreen Preview"
-            className="hidden md:flex p-1.5 rounded-xl border border-border-dim bg-bg-base hover:bg-bg-subtle text-text-secondary hover:text-amber-400 transition"
+            className="hidden md:flex p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Right: AI Synthesis, History, Save, Share & Live Actions */}
-        <div className="flex items-center gap-2">
+        <div className="hal-studio-actions flex items-center gap-2">
           {/* Quick Theme Selector Dropdown */}
-          <div className="flex items-center gap-1 bg-bg-raised border border-border-dim rounded-xl px-2 py-1">
+          <div className="hal-studio-theme flex items-center gap-1 min-w-0">
             <Palette className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <select
               aria-label="Landing page colour preset"
@@ -672,7 +672,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
                   type: 'info'
                 });
               }}
-              className="bg-transparent text-xs font-semibold text-text-primary focus:outline-none cursor-pointer py-0.5"
+              className="hal-studio-theme-select bg-transparent text-xs font-semibold text-text-primary focus:outline-none cursor-pointer py-0.5"
             >
               <option value="paper_ink" className="bg-bg-raised">📜 Paper & Ink</option>
               <option value="executive_carbon" className="bg-bg-raised">⬛ Executive Carbon</option>
@@ -690,7 +690,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             disabled={isSimulatingLead}
             onClick={handleSimulateLead}
             title="Simulate inbound homeowner dispatch request (validates encryption, database persistence, and SSE alert)"
-            className="px-2.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 text-xs font-semibold text-positive hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
           >
             <Zap className={`w-3.5 h-3.5 ${isSimulatingLead ? 'animate-bounce' : ''}`} />
             <span className="hidden xl:inline">{isSimulatingLead ? 'Routing Lead...' : 'Test Lead'}</span>
@@ -703,7 +703,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               openInspector('landing_config', `${config.businessName} (Lander Settings)`, config);
             }}
             title="Inspect in Workspace Sidebar"
-            className="p-1.5 rounded-xl border border-border-dim bg-bg-raised hover:bg-bg-subtle text-text-secondary hover:text-amber-400 transition cursor-pointer"
+            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors cursor-pointer" aria-label="Landing page settings"
           >
             <Sliders className="w-4 h-4" />
           </button>
@@ -712,10 +712,10 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <button
             type="button"
             onClick={() => setShowAiModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-accent-contrast font-black text-xs transition flex items-center gap-1.5 shadow-md hover:shadow-amber-500/20"
+            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-none" aria-label="Generate landing page draft"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">AI Generate</span>
+            <span>Generate</span>
           </button>
 
           {/* Version History Toggle */}
@@ -723,7 +723,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={() => setShowHistoryModal(true)}
             title="Rollback & Version History"
-            className="p-1.5 rounded-xl border border-border-dim bg-bg-raised hover:bg-bg-subtle text-text-secondary transition"
+            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            aria-label="Version history"
           >
             <History className="w-4 h-4" />
           </button>
@@ -733,7 +734,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             disabled={isSaving}
             onClick={handleSavePage}
-            className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow"
+            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-none"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{isSaving ? 'Saving...' : 'Save'}</span>
@@ -744,7 +745,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             disabled={!savedVersionHash || isSaving || isPublished}
             onClick={handlePublishPage}
-            className="px-3 py-1.5 rounded-xl border border-emerald-600/50 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs transition"
+            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-positive text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-xs transition-colors"
           >
             {isPublished ? 'Published' : 'Approve & Publish'}
           </button>
@@ -754,7 +755,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleCopyLink}
             title="Copy Public Landing Page Link"
-            className="p-1.5 rounded-xl border border-border-dim bg-bg-raised hover:bg-bg-subtle text-text-secondary transition"
+            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            aria-label="Copy public landing page link"
           >
             {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
           </button>
@@ -764,7 +766,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleDownloadHtml}
             title="Export Standalone HTML"
-            className="p-1.5 rounded-xl border border-border-dim bg-bg-raised hover:bg-bg-subtle text-text-secondary transition"
+            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            aria-label="Download landing page HTML"
           >
             <Download className="w-4 h-4" />
           </button>
@@ -784,7 +787,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <span
               aria-label="Draft not published"
               title="This draft is private until an explicit publish approval is implemented."
-              className="px-3 py-1.5 rounded-xl bg-bg-subtle text-text-tertiary font-bold text-xs border border-border-dim"
+              className="inline-flex min-h-9 items-center text-xs font-medium text-text-secondary"
             >
               Draft · Private
             </span>
@@ -792,12 +795,12 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </div>
 
         {/* Mobile View Toggle (Editor vs Preview) */}
-        <div className="flex md:hidden p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs w-full">
+        <div className="hal-studio-mobile-view-toggle flex md:hidden items-center gap-6 border-b border-border-dim/70 text-xs w-full">
           <button
             type="button"
             onClick={() => setMobileActiveView('editor')}
-            className={`flex-1 py-1.5 rounded-lg font-bold transition flex items-center justify-center gap-1.5 ${
-              mobileActiveView === 'editor' ? 'bg-amber-500 text-accent-contrast shadow' : 'text-text-secondary'
+            className={`flex-1 min-h-10 py-2 border-b-2 font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              mobileActiveView === 'editor' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary'
             }`}
           >
             <Layout className="w-3.5 h-3.5" />
@@ -806,8 +809,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <button
             type="button"
             onClick={() => setMobileActiveView('preview')}
-            className={`flex-1 py-1.5 rounded-lg font-bold transition flex items-center justify-center gap-1.5 ${
-              mobileActiveView === 'preview' ? 'bg-amber-500 text-accent-contrast shadow' : 'text-text-secondary'
+            className={`flex-1 min-h-10 py-2 border-b-2 font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              mobileActiveView === 'preview' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -1265,25 +1268,25 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             </div>
             
             <div className="flex items-center gap-2">
-              <div className="flex p-0.5 bg-bg-base border border-border-dim rounded-xl">
+              <div className="flex items-center gap-3 border-b border-border-dim/70">
                 <button
                   type="button"
                   onClick={() => setViewport('desktop')}
-                  className={`p-1.5 rounded-lg transition ${viewport === 'desktop' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'}`}
+                  className={`p-2 min-h-9 border-b-2 transition-colors ${viewport === 'desktop' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
                 >
                   <Monitor className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewport('tablet')}
-                  className={`p-1.5 rounded-lg transition ${viewport === 'tablet' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'}`}
+                  className={`p-2 min-h-9 border-b-2 transition-colors ${viewport === 'tablet' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
                 >
                   <Tablet className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewport('mobile')}
-                  className={`p-1.5 rounded-lg transition ${viewport === 'mobile' ? 'bg-bg-subtle text-amber-400' : 'text-text-secondary hover:text-text-primary'}`}
+                  className={`p-2 min-h-9 border-b-2 transition-colors ${viewport === 'mobile' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
                 >
                   <Smartphone className="w-4 h-4" />
                 </button>

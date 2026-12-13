@@ -10,6 +10,10 @@ const card = read('src/components/ui/Card.tsx');
 const badge = read('src/components/ui/Badge.tsx');
 const metric = read('src/components/ui/MetricCard.tsx');
 const engage = read('src/components/UnifiedCommunicationsHub.tsx');
+const leads = read('src/components/LeadsPanel.tsx');
+const studio = read('src/components/LandingPageStudioPanel.tsx');
+const workQueue = read('src/components/WorkQueuePanel.tsx');
+const delivery = read('src/components/DeliveryHub.tsx');
 const overview = read('src/components/OverviewPanel.tsx');
 const empty = read('src/components/ui/EmptyState.tsx');
 const table = read('src/components/ui/Table.tsx');
@@ -78,6 +82,62 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(engage).toContain('aria-label="Calendar"');
     expect(engage).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl');
     expect(engage).not.toContain('p-1.5 rounded-lg bg-emerald-500/15');
+  });
+
+  it('keeps Find actions and empty states on an open canvas while retaining field boundaries', () => {
+    expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm p-4 space-y-4');
+    expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm py-12');
+    expect(leads).not.toContain('bg-card-dark p-4 border border-border-dark rounded-sm');
+    expect(leads).toContain('bg-card-inner border border-border-dark');
+    expect(leads).toContain('border-y border-border-dark/60');
+  });
+
+  it('keeps Engage channel, recipient and history surfaces flat but preserves form controls', () => {
+    expect(engage).not.toContain('lg:col-span-5 rounded-2xl bg-bg-raised border border-border-dim');
+    expect(engage).not.toContain('lg:col-span-7 rounded-2xl bg-bg-raised border border-border-dim');
+    expect(engage).not.toContain('p-3 rounded-xl border transition cursor-pointer');
+    expect(engage).not.toContain('rounded-2xl bg-bg-raised border border-border-dim p-5');
+    expect(engage).toContain('bg-bg-base border border-border-default');
+  });
+
+  it('uses quiet active-underlined controls in Landing Studio instead of nested pills or gradients', () => {
+    expect(studio).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl');
+    expect(studio).not.toContain('bg-gradient-to-r from-amber-500 to-orange-500');
+    expect(studio).toContain('border-amber-500 text-amber-600');
+    expect(studio).toContain('aria-label="Landing page title"');
+  });
+
+  it('keeps Operate and Deliver on an open canvas while preserving task and project controls', () => {
+    expect(workQueue).not.toContain('border border-border-default bg-bg-raised rounded-lg p-4');
+    expect(workQueue).not.toContain('border border-dashed border-border-default rounded-xl p-10');
+    expect(workQueue).toContain('bg-bg-base border border-border-default');
+    expect(delivery).not.toContain('bg-bg-raised border border-border-dim rounded-sm p-4 space-y-3');
+    expect(delivery).not.toContain('p-3 rounded-sm border cursor-pointer transition-all');
+    expect(delivery).toContain('bg-bg-dark border border-border-dim');
+  });
+
+  it('keeps Find filters usable on a phone and removes the empty detail-card frame', () => {
+    expect(leads).toContain('leads-filter-actions grid grid-cols-2');
+    expect(leads).toContain('w-full min-w-0 bg-card-inner border border-border-dark');
+    expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm p-5 flex flex-col justify-between h-fit min-h-[500px]');
+    expect(leads).toContain('Select a prospect to view operational details and activity.');
+  });
+
+  it('reflows the Landing Studio toolbar instead of compressing its actions on mobile', () => {
+    expect(studio).toContain('hal-studio-toolbar');
+    expect(studio).toContain('hal-studio-identity');
+    expect(studio).toContain('hal-studio-navigation');
+    expect(studio).toContain('hal-studio-actions');
+    expect(studio).toContain('hal-studio-mobile-view-toggle');
+    expect(studio).not.toContain('flex md:hidden p-0.5 bg-bg-base border border-border-dim rounded-xl');
+    expect(styles).toContain('.hal-studio-toolbar');
+    expect(styles).toContain('grid-template-columns: minmax(0, 1fr)');
+  });
+
+  it('uses responsive, task-first copy in the client delivery workspace', () => {
+    expect(delivery).not.toContain('Phase 4: Operations & Fulfillment');
+    expect(delivery).toContain('Client delivery');
+    expect(delivery).toContain('Select a project to inspect its delivery milestones.');
   });
 
   it('marks navigation selection without a rounded tile', () => {
