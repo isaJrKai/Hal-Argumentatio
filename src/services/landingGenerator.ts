@@ -117,7 +117,7 @@ Return ONLY a JSON object matching this schema:
           contents: `Contractor Description: "${prompt}"\nTrade: ${trade}\nCity: ${city}\nBusiness Name: ${baseTemplate.businessName}\nPhone: ${baseTemplate.phone}`,
           config: {
             systemInstruction: systemPrompt,
-            thinkingConfig: { thinkingLevel: 'LOW' },
+            thinkingConfig: { thinkingLevel: 'LOW' as any },
             responseMimeType: 'application/json'
           }
         });
@@ -371,7 +371,7 @@ ${JSON.stringify(currentData, null, 2)}`;
         contents: `Polish this section based on: "${prompt}"`,
         config: {
           systemInstruction: systemPrompt,
-          thinkingConfig: { thinkingLevel: 'LOW' },
+          thinkingConfig: { thinkingLevel: 'LOW' as any },
           responseMimeType: 'application/json'
         }
       });
