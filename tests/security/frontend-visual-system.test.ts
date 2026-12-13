@@ -65,7 +65,8 @@ describe('Mudaala-informed HAL visual system', () => {
   it('records the product-wide rules and leaves focused control boundaries intact', () => {
     expect(decisions.toLowerCase()).toContain('open canvas by default');
     expect(decisions).toContain('Do not flatten');
-    expect(styles).toContain('Inputs, tables, dialogs and intentionally distinct states retain their boundaries.');
+    expect(styles).toContain('Surfaces are simplified in the components that own them; no blanket flattening selector.');
+    expect(styles).not.toContain('.hal-mobile-workspace :where(div, section, article)[class*="bg-bg-raised"]');
   });
 
   it('keeps the Home workspace on an open canvas instead of nested summary cards', () => {
@@ -95,7 +96,7 @@ describe('Mudaala-informed HAL visual system', () => {
   it('uses quiet channel, recipient and dispatch controls in Engage', () => {
     expect(engage).toContain('lg:col-span-5 min-w-0 space-y-4 py-3');
     expect(engage).toContain('lg:col-span-7 min-w-0 space-y-4 py-3');
-    expect(engage).toContain('border-l-2 border-amber-500');
+    expect(engage).toContain('border-l-amber-500');
     expect(engage).toContain('border-b border-border-dim/60 flex items-center justify-between');
     expect(engage).not.toContain('rounded-2xl bg-bg-raised border border-border-dim p-4');
   });
