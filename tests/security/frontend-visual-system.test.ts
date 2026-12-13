@@ -13,6 +13,8 @@ const engage = read('src/components/UnifiedCommunicationsHub.tsx');
 const overview = read('src/components/OverviewPanel.tsx');
 const leads = read('src/components/LeadsPanel.tsx');
 const landingStudio = read('src/components/LandingPageStudioPanel.tsx');
+const sectionEditor = read('src/components/landing/SectionEditor.tsx');
+const deliveryHub = read('src/components/DeliveryHub.tsx');
 const workQueue = read('src/components/WorkQueuePanel.tsx');
 const delivery = read('src/components/DeliveryHub.tsx');
 const empty = read('src/components/ui/EmptyState.tsx');
@@ -107,6 +109,28 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(landingStudio).toContain('border-b border-border-dim/70');
     expect(landingStudio).toContain('border-amber-500 text-amber-600');
     expect(landingStudio).toContain('bg-accent hover:bg-accent/90 text-accent-contrast');
+  });
+
+  it('reflows Landing Studio actions at phone widths without splitting publish controls', () => {
+    expect(landingStudio).toContain('flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between');
+    expect(landingStudio).toContain('w-full sm:w-auto flex flex-wrap items-center gap-2');
+    expect(landingStudio).toContain('whitespace-nowrap shrink-0');
+    expect(landingStudio).toContain("hidden lg:inline-flex min-h-9");
+    expect(landingStudio).toContain('flex md:hidden w-full items-center gap-5 border-y border-border-dim/70');
+  });
+
+  it('presents Build section ordering as rows, not stacked section cards', () => {
+    expect(sectionEditor).toContain('Page layout & order');
+    expect(sectionEditor).toContain('Drag to arrange sections');
+    expect(sectionEditor).toContain('border-b border-border-dim/60 border-l-2 transition-colors');
+    expect(sectionEditor).not.toContain('rounded-xl border transition');
+    expect(sectionEditor).toContain('bg-bg-raised border border-border-dim text-text-primary');
+  });
+
+  it('uses one concise, responsive eyebrow for Deliver', () => {
+    expect(deliveryHub).toContain('Client operations');
+    expect(deliveryHub).not.toContain('CLIENT ONBOARDING & PROJECT DELIVERY HUB');
+    expect(deliveryHub).not.toContain('Phase 4: Operations & Fulfillment');
   });
 
   it('flattens Operate task containers without removing input affordances', () => {
