@@ -68,6 +68,8 @@ export async function callNemotronWithTools(
 ): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }> {
   const apiKey = process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error('NVIDIA_API_KEY is not configured.');
+
+  const model = 'nvidia/nemotron-3.5-bolt-e4b';
   const declarations = tools.map(tool => ({
     type: 'function',
     function: {
@@ -76,89 +78,94 @@ export async function callNemotronWithTools(
       parameters: tool.inputSchema
     }
   }));
-  const candidates = [
-    'nvidia/nemotron-3.5-lightning-30b-a3b',
-    'nvidia/nemotron-3-nano-30b-a3b',
-  ];
+  const conversation: any[] = messages.map(message => ({ ...message }));
+  const toolCalls: Array<{ name: string; result: any }> = [];
   const overallDeadline = AbortSignal.timeout(30_000);
-  let lastError: any = null;
 
-  for (const model of candidates) {
-    const conversation: any[] = messages.map(message => ({ ...message }));
-    const toolCalls: Array<{ name: string; result: any }> = [];
-    try {
-      for (let round = 0; round < 5; round += 1) {
-        const response = await apiFetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-          signal: AbortSignal.any([overallDeadline, AbortSignal.timeout(10_000)]),
-          body: JSON.stringify({
-            model,
-            messages: conversation,
-            temperature,
-            tools: declarations,
-            tool_choice: 'auto'
-          })
-        });
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`Nemotron tool call failed on ${model} (${response.status}): ${errorText.slice(0, 500)}`);
-        }
-        const data = await response.json();
-        const assistantMessage = data.choices?.[0]?.message;
-        if (!assistantMessage) throw new Error(`Nemotron ${model} returned no message.`);
-        if (!Array.isArray(assistantMessage.tool_calls) || assistantMessage.tool_calls.length === 0) {
-          const text = typeof assistantMessage.content === 'string' ? assistantMessage.content : '';
-          return { text, toolCalls };
-        }
+  try {
+    for (let round = 0; round < 4; round += 1) {
+      const response = await apiFetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.any([overallDeadline, AbortSignal.timeout(12_000)]),
+        body: JSON.stringify({
+          model,
+          messages: conversation,
+          temperature,
+          tools: declarations,
+          tool_choice: 'auto',
+          stream: false
+        })
+      });
 
-        const selectedToolCalls = assistantMessage.tool_calls.slice(0, 4);
-        conversation.push({ ...assistantMessage, tool_calls: selectedToolCalls });
-        for (const toolCall of selectedToolCalls) {
-          const name = toolCall.function?.name;
-          const callId = toolCall.id;
-          if (typeof name !== 'string' || typeof callId !== 'string') continue;
-          let args: Record<string, any> = {};
-          try {
-            const parsed = JSON.parse(toolCall.function?.arguments || '{}');
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
-          } catch {
-            args = {};
-          }
-          let result: any;
-          try {
-            result = await execute(name, args);
-          } catch (toolError: any) {
-            result = { success: false, error: String(toolError?.message || 'Tool execution failed.').slice(0, 500) };
-          }
-          toolCalls.push({ name, result });
-          conversation.push({
-            role: 'tool',
-            tool_call_id: callId,
-            content: JSON.stringify(result ?? null).slice(0, 16000)
-          });
-        }
+      if (!response.ok) {
+        const detail = (await response.text()).slice(0, 500);
+        throw new Error(`Nemotron tool call failed on ${model} (${response.status}): ${detail}`);
       }
+
+      const data = await response.json();
+      const assistantMessage = data.choices?.[0]?.message;
+      if (!assistantMessage) throw new Error(`Nemotron ${model} returned no message.`);
+
+      if (!Array.isArray(assistantMessage.tool_calls) || assistantMessage.tool_calls.length === 0) {
+        const text = typeof assistantMessage.content === 'string'
+          ? assistantMessage.content
+          : typeof assistantMessage.reasoning_content === 'string'
+            ? assistantMessage.reasoning_content
+            : '';
+        if (!text.trim() && toolCalls.length === 0) {
+          throw new Error(`Nemotron ${model} returned an empty response.`);
+        }
+        return { text, toolCalls };
+      }
+
+      const selectedToolCalls = assistantMessage.tool_calls.slice(0, 3);
+      conversation.push({ ...assistantMessage, tool_calls: selectedToolCalls });
+
+      for (const toolCall of selectedToolCalls) {
+        const name = toolCall.function?.name;
+        const callId = toolCall.id;
+        if (typeof name !== 'string' || typeof callId !== 'string') continue;
+
+        let args: Record<string, any> = {};
+        try {
+          const parsed = JSON.parse(toolCall.function?.arguments || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed;
+        } catch {
+          args = {};
+        }
+
+        let result: any;
+        try {
+          result = await execute(name, args);
+        } catch (toolError: any) {
+          result = { success: false, error: String(toolError?.message || 'Tool execution failed.').slice(0, 500) };
+        }
+        toolCalls.push({ name, result });
+        conversation.push({
+          role: 'tool',
+          tool_call_id: callId,
+          content: JSON.stringify(result ?? null).slice(0, 16_000)
+        });
+      }
+    }
+
+    return {
+      text: toolCalls.length
+        ? 'The available tool calls were processed, but Nemotron did not return a final explanation within the allowed rounds.'
+        : '',
+      toolCalls
+    };
+  } catch (error: any) {
+    if (toolCalls.length) {
       return {
-        text: toolCalls.length
-          ? 'The available tool calls were processed, but the model did not return a final explanation.'
-          : '',
+        text: 'Tool calls were processed before the Nemotron connection failed. Check each recorded outcome in Work Queue and Work History; completed tools were not repeated.',
         toolCalls
       };
-    } catch (err: any) {
-      if (toolCalls.length) {
-        return {
-          text: 'Tool calls were processed before the model connection failed. Check each recorded success or failure in Work Queue and Work History; no tool was retried automatically.',
-          toolCalls
-        };
-      }
-      lastError = err;
-      console.warn(`[Nemotron function calling] ${model} unavailable:`, err?.message || err);
     }
+    throw error;
   }
-  throw lastError || new Error('All Nemotron function-calling models failed.');
 }
-
 /**
  * Query NVIDIA Nemotron models through the OpenAI-compatible NIM protocol
  */
@@ -168,58 +175,40 @@ export async function callNemotron(
   jsonMode: boolean = false
 ): Promise<string> {
   const apiKey = process.env.NVIDIA_API_KEY;
-  if (!apiKey) {
-    throw new Error("NVIDIA_API_KEY is not defined.");
+  if (!apiKey) throw new Error('NVIDIA_API_KEY is not configured.');
+
+  const model = 'nvidia/nemotron-3.5-bolt-e4b';
+  const payload: Record<string, unknown> = {
+    model,
+    messages,
+    temperature,
+    stream: false
+  };
+  if (jsonMode) payload.response_format = { type: 'json_object' };
+
+  const response = await apiFetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(15_000),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    throw new Error(`Nemotron request failed on ${model} (${response.status}): ${detail}`);
   }
 
-  // Active models verified on NVIDIA NIM API catalog
-  const candidateModels = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",         // Active flagship 30B Nemotron structured model
-    "nvidia/nemotron-3-nano-30b-a3b",  // Fast reasoning-specialized Nemotron
-  ];
-
-  let lastError: any = null;
-
-  for (const model of candidateModels) {
-    try {
-      const payload: any = {
-        model,
-        messages,
-        temperature,
-      };
-
-      if (jsonMode) {
-        payload.response_format = { type: "json_object" };
-      }
-
-      const response = await apiFetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`,
-        },
-        signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify(payload),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const choice = data.choices?.[0]?.message;
-        return choice?.content || choice?.reasoning_content || "";
-      } else {
-        const errText = await response.text();
-        console.warn(`NVIDIA API model ${model} failed with status ${response.status}: ${errText.slice(0, 300)}`);
-        lastError = new Error(`NVIDIA model ${model} call failed with status ${response.status}: ${errText}`);
-      }
-    } catch (err: any) {
-      console.warn(`NVIDIA API network error for model ${model}:`, err?.name === 'AbortError' || err?.name === 'TimeoutError' ? 'request timed out' : 'request failed');
-      lastError = err;
-    }
+  const data = await response.json();
+  const choice = data.choices?.[0]?.message;
+  const text = choice?.content || choice?.reasoning_content || '';
+  if (typeof text !== 'string' || !text.trim()) {
+    throw new Error(`Nemotron ${model} returned an empty response.`);
   }
-
-  throw lastError || new Error("All NVIDIA models failed.");
+  return text;
 }
-
 export type AIModelType = 'gemini' | 'nemotron' | 'dual';
 
 /**
@@ -262,35 +251,22 @@ export async function callGemini(
   jsonMode: boolean = false
 ): Promise<string> {
   const ai = getAIClient();
-  if (!ai) {
-    throw new Error("GEMINI_API_KEY is not configured.");
-  }
+  if (!ai) throw new Error('GEMINI_API_KEY is not configured.');
+
   const config: any = { temperature };
-  if (systemInstruction) {
-    config.systemInstruction = systemInstruction;
-  }
-  if (jsonMode) {
-    config.responseMimeType = "application/json";
-  }
+  if (systemInstruction) config.systemInstruction = systemInstruction;
+  if (jsonMode) config.responseMimeType = 'application/json';
 
-  let lastErr: any = null;
-  for (const model of ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.1-flash-lite"]) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config,
-      });
-      return response.text || "";
-    } catch (err: any) {
-      lastErr = err;
-      console.info(`[Nemotron/Gemini Engine] Model ${model} unavailable (${err?.status || err?.message || 'error'}), attempting candidate fallback...`);
-    }
-  }
-
-  throw lastErr;
+  const model = 'gemini-3.8-flash';
+  const response = await ai.models.generateContent({
+    model,
+    contents: prompt,
+    config,
+  });
+  const text = response.text || '';
+  if (!text.trim()) throw new Error(`Gemini model ${model} returned an empty response.`);
+  return text;
 }
-
 /**
  * Dual-Drive Co-Synthesis: Runs Gemini and Nemotron concurrently and combines their strengths
  */
