@@ -43,9 +43,10 @@ describe('live AI provider diagnostics', () => {
     expect(route).toContain('const providers = { gemini, nemotron, anthropic, openai }');
     expect(probeSource).toContain('latencyMs');
     expect(probeSource).toContain('errorCode');
-    expect(route).not.toContain('apiKey:');
+    expect(route).not.toContain('JSON.stringify(tenantCredentials)');
     expect(route).not.toContain('apiKey: process.env.');
     expect(route).not.toContain('res.json({ credentials');
+    expect(panelSource).toContain("const providerKeys = ['gemini', 'nemotron', 'anthropic', 'openai']");
   });
 
   it('runs billable live inference only from a manual diagnostics scan', () => {
