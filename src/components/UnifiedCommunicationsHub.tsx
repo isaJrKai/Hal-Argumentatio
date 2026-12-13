@@ -504,7 +504,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                 type="button"
                 disabled
                 title="Calendar booking is handled separately and is not available in this dispatch composer."
-                aria-label="Calendar — Booking unavailable"
+                aria-label="Calendar"
                 className="inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-0 py-2 border-b-2 border-transparent font-medium text-text-tertiary opacity-60 cursor-not-allowed"
               >
                 <Calendar className="w-3.5 h-3.5" />
