@@ -33,6 +33,7 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Reduced the visual frame around shared tables while retaining row dividers and header structure.
 - Made secondary buttons quiet by default; outline remains available when an action genuinely needs a control boundary.
 - Reworked the Home summary, Market Context and KPI briefing to use one open canvas, measured spacing and simple data dividers instead of nested cards.
+- Simplified the Engage channel selector into non-wrapping text tabs, shortened channel labels, removed decorative service icon tiles, and kept channel availability explicit.
 - Removed the outer card frames from the forecast and pipeline modules, simplified forecast status treatments, and retained the selectable pipeline stages as controls.
 - Added a workspace-level surface correction for repeated card-like wrappers without changing data contracts or routes.
 
