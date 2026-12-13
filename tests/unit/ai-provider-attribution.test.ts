@@ -21,11 +21,11 @@ describe('AI provider identity and attribution', () => {
   });
 
   it('uses low thinking effort on latency-sensitive Gemini and Hermes paths', () => {
-    expect(geminiSource).toMatch(/thinkingConfig: \\{ thinkingLevel: 'LOW'(?: as any)? \\}/);
+    expect(geminiSource).toMatch(/thinkingConfig: \{ thinkingLevel: 'LOW'(?: as any)? \}/);
     expect(geminiSource).not.toMatch(/temperature:\s*0\.[234],/);
-    expect(hermesSource).toMatch(/thinkingConfig: \\{ thinkingLevel: 'LOW'(?: as any)? \\}/);
-    expect(nemotronSource).toMatch(/thinkingConfig: \\{ thinkingLevel: 'LOW'(?: as any)? \\}/);
-    expect(landingSource).toMatch(/thinkingConfig: \\{ thinkingLevel: 'LOW'(?: as any)? \\}/);
+    expect(hermesSource).toMatch(/thinkingConfig: \{ thinkingLevel: 'LOW'(?: as any)? \}/);
+    expect(nemotronSource).toMatch(/thinkingConfig: \{ thinkingLevel: 'LOW'(?: as any)? \}/);
+    expect(landingSource).toMatch(/thinkingConfig: \{ thinkingLevel: 'LOW'(?: as any)? \}/);
     expect(landingSource).toContain('timeout: 12_000');
     expect(landingSource).not.toContain('gemini-flash-latest');
     expect(landingSource).not.toContain('gemini-3.1-flash-lite');
