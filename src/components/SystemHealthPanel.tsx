@@ -164,9 +164,10 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const configuredProviders = ['gemini', 'nemotron'].filter(key => ai?.engines?.[key]?.configured);
-    const verifiedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
-    const failedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const providerKeys = ['gemini', 'nemotron', 'anthropic', 'openai'];
+    const configuredProviders = providerKeys.filter(key => ai?.engines?.[key]?.configured);
+    const verifiedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
+    const failedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
     const liveProbeUnavailable = !silent && providerProbeResult.status === 'rejected';
     const aiVerified = configuredProviders.length > 0 && verifiedProviders.length === configuredProviders.length;
     const aiDetails = configuredProviders.length
