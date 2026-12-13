@@ -97,7 +97,7 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(engage).toContain('lg:col-span-5 min-w-0 space-y-4 py-3');
     expect(engage).toContain('lg:col-span-7 min-w-0 space-y-4 py-3');
     expect(engage).toContain('border-l-amber-500');
-    expect(engage).toContain('border-b border-border-dim/60 flex items-center justify-between');
+    expect(engage).toContain('className="border-t border-border-dim/70 pt-4 space-y-3"');
     expect(engage).not.toContain('rounded-2xl bg-bg-raised border border-border-dim p-4');
   });
 
