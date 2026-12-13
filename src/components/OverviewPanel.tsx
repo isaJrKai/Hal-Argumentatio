@@ -842,12 +842,12 @@ export default function OverviewPanel({
         </section>
 
         {/* Opportunities Donut Chart & Performance breakdown */}
-        <section className={`border rounded-xl p-5 flex flex-col justify-between min-h-[300px] ${cardBg} lg:col-span-6 md:col-span-1 col-span-1 min-w-0 transition-all`}>
+        <section className="flex flex-col justify-between min-h-[300px] py-4 border-b border-border-dim/70 lg:col-span-6 md:col-span-1 col-span-1 min-w-0">
           <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold tracking-tight text-text-primary">Prospect breakdown</h3>
-                <span className="text-xs font-sans bg-accent-dim text-accent border border-accent/20 px-2 py-0.5 rounded-md font-medium">
+                <span className="text-xs font-medium text-accent">
                   Interactive
                 </span>
               </div>
@@ -858,7 +858,7 @@ export default function OverviewPanel({
             {selectedSegment ? (
               <button
                 onClick={() => setSelectedSegment(null)}
-                className="text-xs font-medium text-text-tertiary hover:text-text-primary flex items-center gap-1 bg-bg-base border border-border-dim px-2.5 py-1 rounded-md transition-colors"
+                className="text-xs font-medium text-text-tertiary hover:text-text-primary flex items-center gap-1 transition-colors"
               >
                 Reset <X className="w-3 h-3" />
               </button>
@@ -921,7 +921,7 @@ export default function OverviewPanel({
                 initial={{ opacity: 0, height: 0, y: -6 }}
                 animate={{ opacity: 1, height: 'auto', y: 0 }}
                 exit={{ opacity: 0, height: 0, y: -6 }}
-                className="my-2 p-3 bg-bg-base/90 rounded-lg border border-border-dim space-y-2.5 overflow-hidden"
+                className="my-3 pl-3 py-2 border-l-2 border-accent space-y-2.5 overflow-hidden"
               >
                 {/* Segment Tactical Header */}
                 <div className="flex items-center justify-between border-b border-border-dim/60 pb-2">
@@ -933,7 +933,7 @@ export default function OverviewPanel({
                     <span className="text-xs font-mono font-bold text-text-primary uppercase tracking-tight">
                       {selectedSegment} Layer
                     </span>
-                    <span className="text-[9.5px] font-mono text-accent font-semibold bg-accent-dim px-1.5 py-0.5 rounded border border-accent/20">
+                    <span className="text-xs font-semibold text-accent">
                       ${segmentStats.totalVal.toLocaleString()} Est. Value
                     </span>
                   </div>
@@ -951,7 +951,7 @@ export default function OverviewPanel({
                 </div>
 
                 {/* HAL Tactical Pitch Angle */}
-                <div className="p-2 bg-bg-raised/70 rounded border border-border-dim/50 text-[10px] font-sans">
+                <div className="py-2 border-y border-border-dim/50 text-xs font-sans">
                   <div className="flex items-center gap-1.5 text-accent font-mono font-bold mb-1 text-[9px] uppercase tracking-wider">
                     <Sparkles className="w-2.5 h-2.5 text-accent" />
                     HAL Tactical Intelligence
@@ -967,13 +967,13 @@ export default function OverviewPanel({
                     <div 
                       key={lead.id} 
                       onClick={() => setSelectedLeadForDetail(lead)}
-                      className="p-2 bg-bg-raised rounded border border-border-dim flex items-center justify-between text-[10px] font-mono hover:border-accent/60 transition-all cursor-pointer group"
+                      className="py-2 border-b border-border-dim/50 flex items-center justify-between text-xs hover:bg-bg-subtle/30 transition-colors cursor-pointer group"
                     >
                       <div className="space-y-0.5 min-w-0 pr-2">
                         <div className="font-bold text-text-primary truncate flex items-center gap-1.5 group-hover:text-accent transition-colors">
                           {lead.businessName}
                           {lead.sslStatus === 'missing' && (
-                            <span className="text-[8px] bg-negative/10 text-negative border border-negative/20 px-1 py-0.2 rounded uppercase font-bold shrink-0">
+                            <span className="text-[10px] text-negative font-semibold uppercase shrink-0">
                               No SSL
                             </span>
                           )}
@@ -1019,10 +1019,10 @@ export default function OverviewPanel({
                 <button
                   key={d.name}
                   onClick={() => setSelectedSegment(prev => prev === d.name ? null : (d.name as any))}
-                  className={`flex flex-col items-center text-center p-1.5 rounded-lg border transition-all cursor-pointer ${
+                  className={`flex flex-col items-start text-left py-2 border-b-2 transition-colors cursor-pointer ${
                     isSelected 
-                      ? 'bg-bg-base border-accent shadow-xs scale-102' 
-                      : 'bg-transparent border-transparent hover:bg-bg-subtle/60 hover:border-border-dim'
+                      ? 'border-accent text-accent' 
+                      : 'border-transparent text-text-secondary hover:text-text-primary'
                   }`}
                   title={`Click to drill into ${d.name}`}
                 >
@@ -1042,7 +1042,7 @@ export default function OverviewPanel({
         </section>
 
         {/* CONNECTED BUSINESS APPS */}
-        <section className={`border rounded-xl p-5 flex flex-col justify-between min-h-[300px] ${cardBg} lg:col-span-6 md:col-span-2 col-span-1 min-w-0 transition-all`}>
+        <section className="flex flex-col justify-between min-h-[300px] py-4 border-b border-border-dim/70 lg:col-span-6 md:col-span-2 col-span-1 min-w-0">
           <div>
             <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
               <div>
@@ -1083,7 +1083,7 @@ export default function OverviewPanel({
                   <div 
                     key={c.id} 
                     onClick={() => setActiveTab('connectors')}
-                    className={`p-3 rounded-lg border flex flex-col justify-between cursor-pointer transition-all hover:border-accent hover:shadow-xs group min-h-[74px] ${innerBg} ${borderCol}`}
+                    className={`py-3 border-b border-border-dim/60 flex flex-col justify-between cursor-pointer transition-colors hover:bg-bg-subtle/30 group min-h-[74px]`}
                     title={`Click to manage ${displayName} integration`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-2">
@@ -1125,7 +1125,7 @@ export default function OverviewPanel({
         </section>
 
         {/* One honest task state; the full schedule remains available on demand. */}
-        <section className={`border rounded-xl p-5 shadow-sm ${cardBg} lg:col-span-5 md:col-span-2 col-span-1 flex flex-col justify-between`}>
+        <section className="py-4 border-b border-border-dim/70 lg:col-span-5 md:col-span-2 col-span-1 flex flex-col justify-between">
           <div>
             <span className="text-xs font-semibold text-text-primary">Tasks</span>
             <p className="text-sm text-text-secondary mt-2">Task status is not yet tracked on this overview.</p>
@@ -1136,7 +1136,7 @@ export default function OverviewPanel({
         </section>
 
         {/* RECENT BUSINESS ACTIVITY */}
-        <section className={`border rounded-xl p-5 shadow-sm ${cardBg} lg:col-span-7 md:col-span-2 col-span-1 flex flex-col justify-between`}>
+        <section className="py-4 border-b border-border-dim/70 lg:col-span-7 md:col-span-2 col-span-1 flex flex-col justify-between">
           <div>
             <div className="flex justify-between items-center mb-4">
               <div>
