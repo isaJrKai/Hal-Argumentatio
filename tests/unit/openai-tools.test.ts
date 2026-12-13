@@ -33,6 +33,37 @@ describe('OpenAI workspace-keyed chat adapter', () => {
     expect(payload.input).toEqual([{ role: 'user', content: 'Return the health marker.' }]);
   });
 
+  it('does not invite a fallback provider to repeat tools after OpenAI fails after execution', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        output: [{
+          type: 'function_call',
+          call_id: 'call_once',
+          name: 'hal_get_operational_context',
+          arguments: '{}'
+        }]
+      }))
+      .mockResolvedValueOnce(jsonResponse({ error: { message: 'temporary outage' } }, 503));
+    vi.stubGlobal('fetch', fetchMock);
+    const execute = vi.fn().mockResolvedValue({ success: true, recentTasks: [] });
+
+    const result = await callOpenAIWithTools({
+      apiKey: 'workspace-openai-key',
+      messages: [{ role: 'user', content: 'Inspect my tasks.' }],
+      tools: [{
+        name: 'hal_get_operational_context',
+        description: 'Read tenant-scoped context.',
+        inputSchema: { type: 'object', properties: {} }
+      }],
+      execute
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.toolCalls).toHaveLength(1);
+    expect(result.text).toContain('completed actions were not repeated');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('executes only server-supplied tools and returns their tool result to OpenAI', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({
