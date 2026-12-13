@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { Activity, Compass, Send, Sparkles, Briefcase, MoreHorizontal } from 'lucide-react';
+import { Activity, Compass, Send, Sparkles, Briefcase, MoreHorizontal, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { getVisibleWorkspaceShortcuts, getWorkspaceForTab, type NavigationGroup } from '../../app/navigation';
 
-export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
-  activeTab: string; groups: NavigationGroup[]; onNavigate: (tab: string) => void;
+export function WorkspaceHeader({ activeTab, groups, onNavigate, sidebarCollapsed, onToggleSidebar }: {
+  activeTab: string;
+  groups: NavigationGroup[];
+  onNavigate: (tab: string) => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }) {
   const workspace = getWorkspaceForTab(activeTab);
   const group = groups.find(g => g.id === workspace.id) ?? workspace;
@@ -15,6 +19,19 @@ export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
   return (
     <header className="hal-workspace-header" aria-label={`${workspace.group} workspace`}>
       <div className="hal-workspace-heading">
+        <button
+          type="button"
+          className="hal-sidebar-toggle"
+          onClick={onToggleSidebar}
+          aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="hal-primary-sidebar"
+          title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+        >
+          {sidebarCollapsed
+            ? <PanelLeftOpen aria-hidden="true" />
+            : <PanelLeftClose aria-hidden="true" />}
+        </button>
         <h1>{workspace.group}</h1>
       </div>
       <nav id={shortcutsId} className="hal-workspace-shortcuts" aria-label={`${workspace.group} sections`}>

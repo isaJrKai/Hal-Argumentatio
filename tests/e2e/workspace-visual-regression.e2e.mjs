@@ -56,3 +56,19 @@ test('captures each workspace at phone, tablet and desktop widths and verifies U
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Find', exact: true })).toBeVisible();
 });
+
+
+test('lets desktop operators hide and restore the primary sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?review=1&tab=overview');
+  const sidebar = page.locator('#hal-primary-sidebar');
+  await expect(sidebar).toBeVisible();
+  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole('button', { name: 'Show sidebar' }).click();
+  await expect(sidebar).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeHidden();
+  await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
+});
