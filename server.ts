@@ -49,6 +49,8 @@ import {
 } from './src/lib/gemini';
 
 import { callNemotron } from './src/services/nemotron.ts';
+import { callOpenAI } from './src/services/openai.ts';
+import { callAnthropicWithTools } from './src/services/anthropic.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
@@ -5557,7 +5559,7 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
         }
         return toolResult;
       }
-    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, hermesTenantId: contractorId, hermesConversationId: conversationId });
+    }, { gemini: tenantAiCredentials.gemini, nvidia: tenantAiCredentials.nvidia, anthropic: tenantAiCredentials.anthropic, openai: tenantAiCredentials.openai, hermesTenantId: contractorId, hermesConversationId: conversationId });
     providerUsed = result.provider || null;
     modelUsed = result.model || null;
 
@@ -9291,7 +9293,7 @@ app.post('/api/connectors/credentials', authenticate, async (req, res) => {
   const allowedServices = new Set([
     'stripe', 'twilio', 'sendgrid', 'googleMaps', 'googleDrive', 'linkedin',
     'salesforce', 'hubspot', 'mailchimp', 'notion', 'googleAds', 'metaAds',
-    'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'openai', 'anthropic', 'metaAdsAccountId'
+    'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'nvidia', 'openai', 'anthropic', 'metaAdsAccountId'
   ]);
   if (typeof service !== 'string' || !allowedServices.has(service)) {
     return res.status(400).json({ error: 'A supported connector service is required.' });
@@ -9658,21 +9660,37 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   lastAiProviderDiagnosticAt = now;
 
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
-  const [gemini, nemotron] = await Promise.all([
-    runProviderProbe(Boolean(process.env.GEMINI_API_KEY), () =>
-      callGemini(probePrompt, 'You are performing a provider connectivity check. Follow the requested exact response.', 0)
+  const contractorId = String((req as any).contractorId || '');
+  const tenantCredentials = await getTenantConnectorCredentials(contractorId);
+  const geminiKey = tenantCredentials.gemini || process.env.GEMINI_API_KEY || '';
+  const nvidiaKey = tenantCredentials.nvidia || process.env.NVIDIA_API_KEY || '';
+  const anthropicKey = tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY || '';
+  const openaiKey = tenantCredentials.openai || process.env.OPENAI_API_KEY || '';
+  const [gemini, nemotron, anthropic, openai] = await Promise.all([
+    runProviderProbe(Boolean(geminiKey), () =>
+      callGemini(probePrompt, 'You are performing a provider connectivity check. Follow the requested exact response.', 0, geminiKey)
     ),
-    runProviderProbe(Boolean(process.env.NVIDIA_API_KEY), () =>
-      callNemotron([{ role: 'user', content: probePrompt }], 0, false)
-    )
+    runProviderProbe(Boolean(nvidiaKey), () =>
+      callNemotron([{ role: 'user', content: probePrompt }], 0, false, nvidiaKey)
+    ),
+    runProviderProbe(Boolean(anthropicKey), async () => {
+      const result = await callAnthropicWithTools({
+        apiKey: anthropicKey,
+        system: 'You are performing a provider connectivity check. Follow the requested exact response.',
+        messages: [{ role: 'user', content: probePrompt }]
+      });
+      return result.text;
+    }),
+    runProviderProbe(Boolean(openaiKey), () => callOpenAI(openaiKey, probePrompt))
   ]);
 
-  const configuredCount = Number(gemini.configured) + Number(nemotron.configured);
-  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified');
+  const providers = { gemini, nemotron, anthropic, openai };
+  const configuredCount = Object.values(providers).filter(provider => provider.configured).length;
+  const verifiedCount = Object.values(providers).filter(provider => provider.status === 'verified').length;
   return res.json({
     testedAt: new Date().toISOString(),
     overall: configuredCount === 0 ? 'not_configured' : verifiedCount === configuredCount ? 'verified' : 'degraded',
-    providers: { gemini, nemotron }
+    providers
   });
 });
 
@@ -9683,18 +9701,24 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   } catch {
     console.warn('[HAL AI status] Tenant credentials unavailable; checking deployment-level keys only.');
   }
-  // The current inference services read the deployment-level Gemini key only.
-  // A tenant-saved Gemini credential is stored securely but is not yet wired into request-scoped inference.
-  const geminiKeySet = !!process.env.GEMINI_API_KEY;
+  // Match runtime routing: tenant credentials override deployment defaults and
+  // remain server-side. The browser receives booleans only, never secret values.
+  const geminiKeySet = Boolean(tenantCredentials.gemini || process.env.GEMINI_API_KEY);
   const tenantGeminiCredentialSaved = Boolean(tenantCredentials.gemini);
-  const nvidiaKeySet = !!process.env.NVIDIA_API_KEY;
+  const nvidiaKeySet = Boolean(tenantCredentials.nvidia || process.env.NVIDIA_API_KEY);
+  const anthropicKeySet = Boolean(tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY);
+  const openaiKeySet = Boolean(tenantCredentials.openai || process.env.OPENAI_API_KEY);
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
+    requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
+    requestedPreference === 'openai' && openaiKeySet ? 'openai' :
     geminiKeySet ? 'gemini' :
-    nvidiaKeySet ? 'nemotron' : 'unavailable';
+    nvidiaKeySet ? 'nemotron' :
+    anthropicKeySet ? 'anthropic' :
+    openaiKeySet ? 'openai' : 'unavailable';
   const tenantLearning = getTenantAutonomousLearning(String((req as any).contractorId || ''));
   await tenantLearning.initializeFromDb();
   const learningState = tenantLearning.getState();
@@ -9723,9 +9747,27 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
         name: 'NVIDIA Nemotron',
         model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
         configured: nvidiaKeySet,
+        tenantCredentialSaved: Boolean(tenantCredentials.nvidia),
         status: nvidiaKeySet ? 'configured_unverified' : 'not_configured',
         role: 'High-Throughput Policy & Structured Execution',
         capabilities: ['Rapid JSON Ingest', 'Deterministic Synthesis', 'Low-Latency Fallback']
+      },
+      anthropic: {
+        name: 'Anthropic Claude',
+        configured: anthropicKeySet,
+        tenantCredentialSaved: Boolean(tenantCredentials.anthropic),
+        status: anthropicKeySet ? 'configured_unverified' : 'not_configured',
+        role: 'Assistant reasoning and tool execution',
+        capabilities: ['Tool Use', 'Conversation Fallback']
+      },
+      openai: {
+        name: 'OpenAI',
+        model: process.env.HAL_OPENAI_MODEL || 'gpt-6.3-astra',
+        configured: openaiKeySet,
+        tenantCredentialSaved: Boolean(tenantCredentials.openai),
+        status: openaiKeySet ? 'configured_unverified' : 'not_configured',
+        role: 'Assistant reasoning and tool execution',
+        capabilities: ['Chat Completions', 'Tool Use', 'Conversation Fallback']
       },
       agent_reach: {
         name: 'Agent Reach Autonomous Prospector',
