@@ -113,7 +113,7 @@ export function buildCampaignPerformanceRows(
       impressions: row.impressions, clicks: row.clicks, leads: row.leads,
       qualified: row.qualified, sal: row.sal, customers: row.customers,
       revenueUsd: Number(row.revenueUsd.toFixed(2)),
-      cac: currencyCode && spend !== null && row.customers > 0 ? Number((spend / row.customers).toFixed(2)) : null,
+      cac: currencyCode && spend !== null && spend > 0 && row.customers > 0 ? Number((spend / row.customers).toFixed(2)) : null,
       roas: currencyCode === 'USD' && spend !== null && spend > 0 && row.revenueUsd > 0 ? Number((row.revenueUsd / spend).toFixed(4)) : null,
     };
   });
@@ -159,10 +159,10 @@ export function buildCampaignAttributionSummary(
     totalSpend, spendCurrencyCode, totalAttributedLeads: attributedLeadIds.size,
     totalAttributedQualified: qualified, totalAttributedSal: sal, totalAttributedCustomers: customers,
     totalAttributedRevenueUsd: Number(revenueUsd.toFixed(2)),
-    costPerLead: totalSpend !== null && attributedLeadIds.size > 0 ? Number((totalSpend / attributedLeadIds.size).toFixed(2)) : null,
-    costPerQualifiedLead: totalSpend !== null && qualified > 0 ? Number((totalSpend / qualified).toFixed(2)) : null,
-    costPerSal: totalSpend !== null && sal > 0 ? Number((totalSpend / sal).toFixed(2)) : null,
-    cac: totalSpend !== null && customers > 0 ? Number((totalSpend / customers).toFixed(2)) : null,
+    costPerLead: totalSpend !== null && totalSpend > 0 && attributedLeadIds.size > 0 ? Number((totalSpend / attributedLeadIds.size).toFixed(2)) : null,
+    costPerQualifiedLead: totalSpend !== null && totalSpend > 0 && qualified > 0 ? Number((totalSpend / qualified).toFixed(2)) : null,
+    costPerSal: totalSpend !== null && totalSpend > 0 && sal > 0 ? Number((totalSpend / sal).toFixed(2)) : null,
+    cac: totalSpend !== null && totalSpend > 0 && customers > 0 ? Number((totalSpend / customers).toFixed(2)) : null,
     roas: spendCurrencyCode === 'USD' && totalSpend !== null && totalSpend > 0 && revenueUsd > 0 ? Number((revenueUsd / totalSpend).toFixed(4)) : null,
     attributedLeadIds,
     leadsWithAmbiguousCampaign: leads.filter(lead => {
