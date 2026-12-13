@@ -30,7 +30,7 @@ describe('OpenAI workspace-keyed chat adapter', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
     const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(payload.model).toBe('gpt-6.3-astra');
-    expect(payload.stream).toBe(false);
+    expect(payload.input).toEqual([{ role: 'user', content: 'Return the health marker.' }]);
   });
 
   it('executes only server-supplied tools and returns their tool result to OpenAI', async () => {
