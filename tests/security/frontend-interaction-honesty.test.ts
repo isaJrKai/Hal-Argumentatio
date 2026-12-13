@@ -50,6 +50,6 @@ describe('HAL communications UI and capability honesty', () => {
   it('does not make unsupported booking dispatch selectable', () => {
     expect(hub).toContain('disabled');
     expect(hub).toContain('Calendar booking is handled separately');
-    expect(hub).toContain('Booking unavailable');
+    expect(hub).toContain('aria-label="Calendar"');
   });
 });
