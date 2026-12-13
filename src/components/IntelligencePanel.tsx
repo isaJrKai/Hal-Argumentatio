@@ -118,9 +118,9 @@ export default function IntelligencePanel({
   // Grounding state
   const [enableGrounding, setEnableGrounding] = useState(false);
   const [lastInferenceLabel, setLastInferenceLabel] = useState('');
-  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic'>(() => {
+  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
     const saved = localStorage.getItem('hal_active_ai');
-    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic') ? saved : 'gemini';
+    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
   });
   
   // Chat state
@@ -512,6 +512,26 @@ export default function IntelligencePanel({
                     >
                       Nemotron
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveAi('openai');
+                        localStorage.setItem('hal_active_ai', 'openai');
+                        toast({
+                          variant: 'success',
+                          title: 'OpenAI selected',
+                          description: 'OpenAI is selected as the preferred provider. HAL falls back to other configured providers if it is unavailable.'
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase transition-all ${
+                        activeAi === 'openai'
+                          ? 'bg-positive/10 text-positive border border-positive/20'
+                          : 'text-text-tertiary hover:text-text-secondary border border-transparent'
+                      }`}
+                      title="OpenAI is selected for HAL chat when a workspace or deployment credential is available."
+                    >
+                      OpenAI
+                    </button>
                   </div>
 
                   {lastInferenceLabel && (
@@ -543,7 +563,7 @@ export default function IntelligencePanel({
                   </button>
 
                   <span className="text-[9px] font-mono text-text-tertiary hidden xl:inline">
-                    SELECTED ROUTE: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : 'NVIDIA NEMOTRON'}
+                    SELECTED ROUTE: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : activeAi === 'anthropic' ? 'ANTHROPIC CLAUDE' : activeAi === 'openai' ? 'OPENAI' : 'NVIDIA NEMOTRON'}
                   </span>
                 </div>
               </div>
