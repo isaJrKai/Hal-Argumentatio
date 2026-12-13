@@ -190,36 +190,58 @@ export async function startHermesQueueWorker(options: HermesQueueWorkerOptions):
   const workerId = options.workerId;
   const pollIntervalMs = boundedInteger(options.pollIntervalMs, 750, 250, 30_000);
   const batchSize = boundedInteger(options.batchSize, 1, 1, 5);
-  let lastHeartbeat = 0;
+  let lastTick: HermesQueueWorkerTick | null = null;
+  let lastError: string | null = null;
 
-  await writeHeartbeat(workerId, 'starting', { pollIntervalMs, batchSize, taskTypes: [...HERMES_QUEUE_TASK_TYPES] });
-  console.info('[HAL Hermes queue worker] Started.', { workerId, pollIntervalMs, batchSize });
-
-  while (!options.signal?.aborted) {
-    try {
-      const tick = await runHermesQueueWorkerTick(batchSize, workerId);
-      if (tick.discovered > 0) {
-        console.info('[HAL Hermes queue worker] Tick complete.', tick);
-      }
-      if (Date.now() - lastHeartbeat >= 10_000) {
-        await writeHeartbeat(workerId, 'healthy', { pollIntervalMs, batchSize, lastTick: tick });
-        lastHeartbeat = Date.now();
-      }
-    } catch (error) {
-      console.error('[HAL Hermes queue worker] Tick failed.', {
+  const heartbeatTimer = setInterval(() => {
+    void writeHeartbeat(workerId, lastError ? 'degraded' : 'healthy', {
+      pollIntervalMs,
+      batchSize,
+      lastTick,
+      ...(lastError ? { lastError } : {}),
+    }).catch((error) => {
+      console.error('[HAL Hermes queue worker] Heartbeat write failed.', {
         errorName: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message.slice(0, 300) : 'Unknown worker failure',
       });
-      await writeHeartbeat(workerId, 'degraded', {
-        pollIntervalMs,
-        batchSize,
-        lastError: error instanceof Error ? error.name : 'UnknownError',
-      }).catch(() => undefined);
-      lastHeartbeat = Date.now();
-    }
-    await sleep(pollIntervalMs, options.signal);
-  }
+    });
+  }, 10_000);
+  heartbeatTimer.unref?.();
 
-  await writeHeartbeat(workerId, 'stopping', { stoppedAt: new Date().toISOString() }).catch(() => undefined);
-  console.info('[HAL Hermes queue worker] Stopped.', { workerId });
+  try {
+    await writeHeartbeat(workerId, 'starting', {
+      pollIntervalMs,
+      batchSize,
+      taskTypes: [...HERMES_QUEUE_TASK_TYPES],
+    });
+    console.info('[HAL Hermes queue worker] Started.', { workerId, pollIntervalMs, batchSize });
+
+    while (!options.signal?.aborted) {
+      try {
+        lastTick = await runHermesQueueWorkerTick(batchSize, workerId);
+        lastError = null;
+        if (lastTick.discovered > 0) {
+          console.info('[HAL Hermes queue worker] Tick complete.', lastTick);
+        }
+      } catch (error) {
+        lastError = error instanceof Error
+          ? `${error.name}: ${error.message.slice(0, 250)}`
+          : 'Unknown worker failure';
+        console.error('[HAL Hermes queue worker] Tick failed.', {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+          message: error instanceof Error ? error.message.slice(0, 300) : 'Unknown worker failure',
+        });
+        await writeHeartbeat(workerId, 'degraded', {
+          pollIntervalMs,
+          batchSize,
+          lastTick,
+          lastError,
+        }).catch(() => undefined);
+      }
+      await sleep(pollIntervalMs, options.signal);
+    }
+  } finally {
+    clearInterval(heartbeatTimer);
+    await writeHeartbeat(workerId, 'stopping', { stoppedAt: new Date().toISOString() }).catch(() => undefined);
+    console.info('[HAL Hermes queue worker] Stopped.', { workerId });
+  }
 }
