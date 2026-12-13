@@ -432,7 +432,7 @@ Generate the complete, unshortened asset now in valid JSON format.`;
           config: {
             systemInstruction,
             responseMimeType: 'application/json',
-          thinkingConfig: { thinkingLevel: 'LOW' }
+          thinkingConfig: { thinkingLevel: 'LOW' as any }
           }
         });
         parsedResponse = safeExtractJson(resp.text || '{}');
@@ -892,7 +892,7 @@ Respond in the required JSON format.`;
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
-          thinkingConfig: { thinkingLevel: 'LOW' }
+          thinkingConfig: { thinkingLevel: 'LOW' as any }
         }
       });
       parsed = safeExtractJson(resp.text || '{}');
