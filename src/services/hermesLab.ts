@@ -808,6 +808,8 @@ Respond in the required JSON format.`;
 
   let parsed: any = null;
   let toolCallResults: Array<{ name: string; result: any }> = [];
+  let geminiToolProviderAttempted = false;
+  let nemotronToolProviderAttempted = false;
 
   // When Hermes is assigned a Work Queue task, allow it to inspect the same
   // tenant-scoped MCP tools as HAL Assistant. Only read/analysis tools are passed
@@ -816,13 +818,19 @@ Respond in the required JSON format.`;
     const runtime = executionContext.toolRuntime;
     const providers: Array<() => Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }>> = [];
     if (process.env.GEMINI_API_KEY) {
-      providers.push(() => callGeminiWithTools(prompt, systemInstruction, runtime.tools, runtime.execute, 'application/json'));
+      providers.push(() => {
+        geminiToolProviderAttempted = true;
+        return callGeminiWithTools(prompt, systemInstruction, runtime.tools, runtime.execute, 'application/json');
+      });
     }
     if (process.env.NVIDIA_API_KEY) {
-      providers.push(() => callNemotronWithTools([
-        { role: 'system', content: systemInstruction },
-        { role: 'user', content: prompt }
-      ], runtime.tools, runtime.execute, 0.4));
+      providers.push(() => {
+        nemotronToolProviderAttempted = true;
+        return callNemotronWithTools([
+          { role: 'system', content: systemInstruction },
+          { role: 'user', content: prompt }
+        ], runtime.tools, runtime.execute, 0.4);
+      });
     }
     for (const invoke of providers) {
       try {
@@ -869,7 +877,7 @@ Respond in the required JSON format.`;
 
   // Priority 3: Gemini 2.5 Flash
   const gemini = getGeminiClient();
-  if (!parsed && gemini) {
+  if (!parsed && !geminiToolProviderAttempted && gemini) {
     try {
       const resp = await gemini.models.generateContent({
         model: 'gemini-3.8-flash',
@@ -886,7 +894,7 @@ Respond in the required JSON format.`;
   }
 
   // Priority 4: NVIDIA NIM
-  if (!parsed && process.env.NVIDIA_API_KEY) {
+  if (!parsed && !nemotronToolProviderAttempted && process.env.NVIDIA_API_KEY) {
     try {
       const raw = await callNemotron([
         { role: 'system', content: systemInstruction },
