@@ -68,7 +68,7 @@ import { generateContractorLandingPage, regenerateLandingSection } from './src/s
 import { generateLandingPageHtml } from './src/components/landing/htmlGenerator';
 import { validateCrmTransition, isKnownCrmStage } from './src/lib/crmStateMachine';
 import { buildFinancialSnapshotCore } from './src/lib/financialSnapshot';
-import { buildCampaignPerformanceRows } from './src/lib/revenueCampaignMetrics';
+import { buildCampaignPerformanceRows, buildCampaignAttributionSummary } from './src/lib/revenueCampaignMetrics';
 import { getRevenueAmountUsd } from './src/lib/revenueAmounts';
 import { buildPasswordResetResponse } from './src/lib/passwordResetResponse';
 import { verifyFirebaseGoogleIdToken } from './src/lib/firebaseGoogleIdentity';
@@ -10947,7 +10947,7 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
     const perfRecords = await pgDb.select().from(googleAdsDailyPerformance).where(eq(googleAdsDailyPerformance.contractorId, contractorId));
     const contractorLeads = await pgDb.select().from(leads).where(eq(leads.contractorId, contractorId));
     const contractorLeadIds = contractorLeads.map(l => l.id);
-    const contractorAttributions = contractorLeadIds.length > 0 
+    const contractorAttributions = contractorLeadIds.length > 0
       ? await pgDb.select().from(leadAttribution).where(inArray(leadAttribution.leadId, contractorLeadIds))
       : [];
     const contractorEvents = contractorLeadIds.length > 0
@@ -10955,105 +10955,113 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
       : [];
     const contractorRevenues = await pgDb.select().from(revenueRecords).where(eq(revenueRecords.contractorId, contractorId));
 
-    // Calculate funnel metrics
-    let totalSpend = perfRecords.reduce((acc, r) => acc + r.cost, 0);
-    let totalImpressions = perfRecords.reduce((acc, r) => acc + r.impressions, 0);
-    let totalClicks = perfRecords.reduce((acc, r) => acc + r.clicks, 0);
-    
-    let totalLeads = contractorLeads.length;
-    let totalQualified = contractorLeads.filter(l => l.status === 'qualified' || l.status === 'sal' || l.status === 'customer' || l.status === 'closed_won').length;
-    let totalSal = contractorLeads.filter(l => l.status === 'sal' || l.status === 'customer' || l.status === 'closed_won').length;
-    let totalAppointments = contractorEvents.filter(e => e.eventType === 'AppointmentBooked').length;
-    let totalOpportunities = contractorLeads.filter(l => l.predictedLtv && l.predictedLtv > 0).length;
-    let totalCustomers = contractorLeads.filter(l => l.status === 'customer' || l.status === 'closed_won').length;
-    let totalRevenue = contractorRevenues.reduce((acc, r) => acc + r.amountUsd, 0);
+    const performanceInput = perfRecords.map(record => ({
+      campaignName: record.campaignName,
+      cost: record.cost,
+      impressions: record.impressions,
+      clicks: record.clicks,
+      currencyCode: record.currencyCode
+    }));
+    const attributionSummary = buildCampaignAttributionSummary(
+      performanceInput, contractorLeads, contractorAttributions, contractorRevenues
+    );
+    const totalImpressions = perfRecords.reduce((sum, record) => sum + Number(record.impressions || 0), 0);
+    const totalClicks = perfRecords.reduce((sum, record) => sum + Number(record.clicks || 0), 0);
+    const totalLeads = contractorLeads.length;
+    const totalQualified = contractorLeads.filter(lead => ['qualified', 'sal', 'customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalSal = contractorLeads.filter(lead => ['sal', 'customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalCustomers = contractorLeads.filter(lead => ['customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalRevenue = contractorRevenues.reduce((sum, revenue) => sum + Number(revenue.amountUsd || 0), 0);
+    const totalAppointments = contractorEvents.filter(event =>
+      attributionSummary.attributedLeadIds.has(event.leadId) && event.eventType === 'AppointmentBooked'
+    ).length;
+    const totalOpportunities = contractorLeads.filter(lead =>
+      attributionSummary.attributedLeadIds.has(lead.id) && Number(lead.predictedLtv || 0) > 0
+    ).length;
 
-    const attributedLeadIds = new Set(contractorAttributions.map(a => a.leadId));
-    const attributedLeads = contractorLeads.filter(lead => attributedLeadIds.has(lead.id));
-    const attributedLeadCount = attributedLeads.length;
-    const attributedQualified = attributedLeads.filter(lead => ['qualified', 'sal', 'customer', 'closed_won'].includes(lead.status)).length;
-    const attributedSal = attributedLeads.filter(lead => ['sal', 'customer', 'closed_won'].includes(lead.status)).length;
-    const attributedCustomers = attributedLeads.filter(lead => ['customer', 'closed_won'].includes(lead.status)).length;
-    const attributedRevenue = contractorRevenues.reduce((sum, revenue) => sum + (attributedLeadIds.has(revenue.leadId) ? Number(revenue.amountUsd || 0) : 0), 0);
-    const cpl = attributedLeadCount > 0 ? totalSpend / attributedLeadCount : null;
-    const costPerQualified = attributedQualified > 0 ? totalSpend / attributedQualified : null;
-    const costPerSal = attributedSal > 0 ? totalSpend / attributedSal : null;
-    const costPerAppointment = null;
-    const cac = attributedCustomers > 0 ? totalSpend / attributedCustomers : null;
-    const roas = totalSpend > 0 && attributedRevenue > 0 ? attributedRevenue / totalSpend : null;
-
-    // Campaign economics use only unambiguous lead-to-campaign attribution.
-    // A lead with multiple campaign names is excluded until an attribution policy
-    // is selected; an unattributed lead is never assigned to a synthetic default row.
     const byCampaign = buildCampaignPerformanceRows(
-      perfRecords,
-      contractorLeads,
-      contractorAttributions,
-      contractorRevenues
+      performanceInput, contractorLeads, contractorAttributions, contractorRevenues
     );
 
-    // Dimensional: By Search Term
-    const searchTermMap: Record<string, { spend: number; leads: number; sal: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (p.searchTerm) {
-        if (!searchTermMap[p.searchTerm]) searchTermMap[p.searchTerm] = { spend: 0, leads: 0, sal: 0, revenue: 0 };
-        searchTermMap[p.searchTerm].spend += p.cost;
-        searchTermMap[p.searchTerm].leads += Math.round(p.conversions);
-        searchTermMap[p.searchTerm].revenue += p.conversionValue;
-      }
+    const searchTermMap: Record<string, { spend: number; leads: number; conversionValue: number; currencies: Set<string>; unknownCurrency: boolean }> = {};
+    for (const record of perfRecords) {
+      if (!record.searchTerm) continue;
+      const term = record.searchTerm;
+      if (!searchTermMap[term]) searchTermMap[term] = { spend: 0, leads: 0, conversionValue: 0, currencies: new Set<string>(), unknownCurrency: false };
+      searchTermMap[term].spend += Number(record.cost || 0);
+      searchTermMap[term].leads += Math.round(Number(record.conversions || 0));
+      searchTermMap[term].conversionValue += Number(record.conversionValue || 0);
+      if (record.currencyCode && /^[A-Za-z]{3}$/.test(String(record.currencyCode))) searchTermMap[term].currencies.add(String(record.currencyCode).toUpperCase());
+      else searchTermMap[term].unknownCurrency = true;
     }
-    const bySearchTerm = Object.entries(searchTermMap).map(([term, data]) => ({
-      searchTerm: term,
-      ...data,
-      roas: data.spend > 0 ? data.revenue / data.spend : 0
-    }));
+    const bySearchTerm = Object.entries(searchTermMap).map(([term, data]) => {
+      const currencyCode = !data.unknownCurrency && data.currencies.size === 1 ? Array.from(data.currencies)[0] : null;
+      const spend = currencyCode ? Number(data.spend.toFixed(2)) : null;
+      const conversionValue = currencyCode ? Number(data.conversionValue.toFixed(2)) : null;
+      return {
+        searchTerm: term, spend, currencyCode, leads: data.leads, conversionValue,
+        roas: currencyCode === 'USD' && spend !== null && spend > 0 && conversionValue !== null && conversionValue > 0
+          ? Number((conversionValue / spend).toFixed(4)) : null
+      };
+    });
 
-    // Dimensional: By Geo
-    const geoMap: Record<string, { spend: number; leads: number; customers: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (p.geo) {
-        if (!geoMap[p.geo]) geoMap[p.geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
-        geoMap[p.geo].spend += p.cost;
-      }
+    const geoMap: Record<string, { spend: number; leads: number; customers: number; revenueUsd: number; currencies: Set<string>; unknownCurrency: boolean }> = {};
+    for (const record of perfRecords) {
+      if (!record.geo) continue;
+      if (!geoMap[record.geo]) geoMap[record.geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
+      geoMap[record.geo].spend += Number(record.cost || 0);
+      if (record.currencyCode && /^[A-Za-z]{3}$/.test(String(record.currencyCode))) geoMap[record.geo].currencies.add(String(record.currencyCode).toUpperCase());
+      else geoMap[record.geo].unknownCurrency = true;
     }
     for (const lead of contractorLeads) {
-      const geo = lead.city || 'National / Default';
-      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
+      const geo = lead.city || 'Unspecified';
+      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
       geoMap[geo].leads += 1;
-      if (lead.status === 'customer' || lead.status === 'closed_won') {
-        geoMap[geo].customers += 1;
-      }
+      if (['customer', 'closed_won'].includes(String(lead.status).toLowerCase())) geoMap[geo].customers += 1;
     }
     for (const revenue of contractorRevenues) {
       const revenueLead = contractorLeads.find(lead => lead.id === revenue.leadId);
       if (!revenueLead) continue;
       const geo = revenueLead.city || 'Unspecified';
-      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
-      geoMap[geo].revenue += Number(revenue.amountUsd || 0);
+      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
+      geoMap[geo].revenueUsd += Number(revenue.amountUsd || 0);
+    }
+    const byGeo = Object.entries(geoMap).map(([geo, data]) => {
+      const spendCurrencyCode = !data.unknownCurrency && data.currencies.size === 1 ? Array.from(data.currencies)[0] : null;
+      return {
+        geo,
+        spend: spendCurrencyCode ? Number(data.spend.toFixed(2)) : null,
+        spendCurrencyCode,
+        leads: data.leads,
+        customers: data.customers,
+        revenueUsd: Number(data.revenueUsd.toFixed(2)),
+        cac: null,
+        roas: null
+      };
+    });
+
+    const healthWarnings: string[] = [];
+    if (attributionSummary.leadsWithoutUnambiguousCampaign > 0) {
+      healthWarnings.push(`${attributionSummary.leadsWithoutUnambiguousCampaign} lead(s) lack one unambiguous campaign attribution linked to imported performance data.`);
+    }
+    if (attributionSummary.leadsWithAmbiguousCampaign > 0) {
+      healthWarnings.push(`${attributionSummary.leadsWithAmbiguousCampaign} lead(s) have multiple campaign attributions and are excluded from campaign economics.`);
+    }
+    if (attributionSummary.spendCurrencyCode === 'MIXED') {
+      healthWarnings.push('Ad performance contains multiple currencies. Aggregate spend and cost metrics are unavailable until currencies are reconciled.');
+    } else if (attributionSummary.spendCurrencyCode === 'UNKNOWN') {
+      healthWarnings.push('Some ad performance rows have no valid currency code. Aggregate spend and cost metrics are unavailable.');
+    } else if (attributionSummary.spendCurrencyCode && attributionSummary.spendCurrencyCode !== 'USD') {
+      healthWarnings.push(`Ad spend is recorded in ${attributionSummary.spendCurrencyCode}; USD revenue ROAS is withheld because no verified FX conversion is configured.`);
+    }
+    if (perfRecords.length > 0 && attributionSummary.totalAttributedLeads === 0) {
+      healthWarnings.push('Ad spend exists, but no leads with an unambiguous campaign attribution match the imported performance records.');
     }
 
-    const byGeo = Object.entries(geoMap).map(([geo, data]) => ({
-      geo,
-      ...data,
-      // City-level spend and CRM revenue are not directly linked at lead level.
-      // Keep these economics unavailable until explicit geo attribution exists.
-      cac: null,
-      roas: null
-    }));
-
-    // Attribution Health Checks
-    const leadsWithoutAttribution = contractorLeads.filter(l => !contractorAttributions.some(a => a.leadId === l.id)).length;
-    const healthWarnings = [];
-    if (leadsWithoutAttribution > 0) {
-      healthWarnings.push(`${leadsWithoutAttribution} lead(s) detected without first-touch click attribution markers (GCLID/UTM).`);
-    }
-    if (totalSpend > 0 && totalLeads === 0) {
-      healthWarnings.push(`Active ad spend detected ($${totalSpend}) with zero attributable leads recorded.`);
-    }
-
-    res.json({
+    return res.json({
       summary: {
-        totalSpend,
+        totalSpend: attributionSummary.totalSpend,
+        spendCurrencyCode: attributionSummary.spendCurrencyCode,
         totalImpressions,
         totalClicks,
         totalLeads,
@@ -11062,14 +11070,18 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
         totalAppointments,
         totalOpportunities,
         totalCustomers,
-        totalAttributedLeads: attributedLeadCount,
+        totalAttributedLeads: attributionSummary.totalAttributedLeads,
+        totalAttributedQualified: attributionSummary.totalAttributedQualified,
+        totalAttributedSal: attributionSummary.totalAttributedSal,
+        totalAttributedCustomers: attributionSummary.totalAttributedCustomers,
+        totalAttributedRevenueUsd: attributionSummary.totalAttributedRevenueUsd,
         totalRevenue,
-        cpl,
-        costPerQualified,
-        costPerSal,
-        costPerAppointment,
-        cac,
-        roas
+        cpl: attributionSummary.costPerLead,
+        costPerQualified: attributionSummary.costPerQualifiedLead,
+        costPerSal: attributionSummary.costPerSal,
+        costPerAppointment: null,
+        cac: attributionSummary.cac,
+        roas: attributionSummary.roas
       },
       byCampaign,
       bySearchTerm,
@@ -11077,15 +11089,15 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
       health: {
         status: healthWarnings.length === 0 ? 'healthy' : 'warning',
         warnings: healthWarnings,
-        leadsWithoutAttribution,
-        totalAttributedLeads: contractorLeads.length - leadsWithoutAttribution
+        leadsWithoutAttribution: attributionSummary.leadsWithoutUnambiguousCampaign,
+        leadsWithAmbiguousCampaign: attributionSummary.leadsWithAmbiguousCampaign,
+        totalAttributedLeads: attributionSummary.totalAttributedLeads
       }
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
-
 app.post('/api/ads/ingest', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { items } = req.body;
