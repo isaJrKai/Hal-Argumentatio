@@ -307,7 +307,7 @@ export default function OverviewPanel({
       <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 auto-rows-max min-w-0">
       
       {/* WORKSPACE SUMMARY */}
-      <section className="lg:col-span-8 md:col-span-2 col-span-1 min-w-0">
+      <section className="hal-overview-surface lg:col-span-8 md:col-span-2 col-span-1 min-w-0">
         <div className="space-y-6 w-full">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
@@ -365,7 +365,7 @@ export default function OverviewPanel({
       </section>
 
       {/* MARKET CONTEXT */}
-      <section className="lg:col-span-4 md:col-span-2 col-span-1 min-w-0">
+      <section className="hal-overview-surface lg:col-span-4 md:col-span-2 col-span-1 min-w-0">
         <div className="flex h-full flex-col justify-between gap-5">
           <div className="space-y-4">
             <div className="space-y-1">
@@ -492,7 +492,7 @@ export default function OverviewPanel({
         </section>
 
         {/* Evidence-gated TimesFM demand forecast */}
-        <section className="flex flex-col justify-between lg:col-span-7 md:col-span-2 col-span-1 min-w-0 py-4">
+        <section className="hal-overview-surface flex flex-col justify-between lg:col-span-7 md:col-span-2 col-span-1 min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
@@ -654,7 +654,7 @@ export default function OverviewPanel({
         </section>
 
         {/* Pipeline Overview Funnel */}
-        <section className="flex flex-col justify-between min-h-[300px] lg:col-span-5 md:col-span-2 col-span-1 min-w-0 py-4">
+        <section className="hal-overview-surface flex flex-col justify-between min-h-[300px] lg:col-span-5 md:col-span-2 col-span-1 min-w-0">
           <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
@@ -842,7 +842,7 @@ export default function OverviewPanel({
         </section>
 
         {/* Opportunities Donut Chart & Performance breakdown */}
-        <section className="flex flex-col justify-between min-h-[300px] py-4 border-b border-border-dim/70 lg:col-span-6 md:col-span-1 col-span-1 min-w-0">
+        <section className="hal-overview-surface flex flex-col justify-between min-h-[300px] lg:col-span-6 md:col-span-1 col-span-1 min-w-0">
           <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
             <div>
               <div className="flex items-center gap-2">
@@ -1042,7 +1042,7 @@ export default function OverviewPanel({
         </section>
 
         {/* CONNECTED BUSINESS APPS */}
-        <section className="flex flex-col justify-between min-h-[300px] py-4 border-b border-border-dim/70 lg:col-span-6 md:col-span-2 col-span-1 min-w-0">
+        <section className="hal-overview-surface flex flex-col justify-between min-h-[300px] lg:col-span-6 md:col-span-2 col-span-1 min-w-0">
           <div>
             <div className="flex justify-between items-start mb-3 pb-3 border-b border-border-dim/40">
               <div>
@@ -1083,7 +1083,7 @@ export default function OverviewPanel({
                   <div 
                     key={c.id} 
                     onClick={() => setActiveTab('connectors')}
-                    className={`py-3 border-b border-border-dim/60 flex flex-col justify-between cursor-pointer transition-colors hover:bg-bg-subtle/30 group min-h-[74px]`}
+                    className={`rounded-md border border-border-dim/70 bg-bg-raised/40 p-3 flex flex-col justify-between cursor-pointer transition-colors hover:border-border-default hover:bg-bg-subtle/45 group min-h-[88px]`}
                     title={`Click to manage ${displayName} integration`}
                   >
                     <div className="flex items-center justify-between gap-1 mb-2">

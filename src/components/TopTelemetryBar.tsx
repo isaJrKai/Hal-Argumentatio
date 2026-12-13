@@ -87,13 +87,13 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           title="Search prospects, deals or tools"
           aria-label="Search ⌘K"
           onClick={onOpenCommandPalette}
-          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-transparent hover:bg-bg-subtle border-0 rounded-md px-2.5 sm:px-3 py-1.5 transition-colors cursor-pointer shadow-none group min-w-0 min-h-9 font-sans text-left"
+          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-raised hover:bg-bg-subtle border border-border-dim hover:border-border-default rounded-lg px-2.5 sm:px-3 py-1.5 transition-colors cursor-pointer shadow-none group min-w-0 min-h-9 font-sans text-left"
         >
           <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-5 h-5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
             <span className="hidden sm:inline text-sm font-sans truncate">Search</span>
           </span>
-          <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-medium text-text-tertiary shrink-0">
+          <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-border-dim bg-bg-base px-2 py-1 text-[10px] font-mono font-medium text-text-secondary shrink-0">
             ⌘K
           </kbd>
         </button>
