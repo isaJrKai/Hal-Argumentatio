@@ -1,4 +1,4 @@
-export type ChatProvider = 'anthropic' | 'gemini' | 'nemotron' | 'dual';
+export type ChatProvider = 'anthropic' | 'gemini' | 'nemotron' | 'openai' | 'dual';
 
 export interface ChatProviderAvailability {
   requestedProvider?: string;
@@ -6,6 +6,7 @@ export interface ChatProviderAvailability {
   geminiConfigured: boolean;
   nemotronConfigured: boolean;
   anthropicConfigured: boolean;
+  openaiConfigured: boolean;
 }
 
 /**
@@ -19,6 +20,7 @@ export function resolveChatProvider(availability: ChatProviderAvailability): Cha
     geminiConfigured,
     nemotronConfigured,
     anthropicConfigured,
+    openaiConfigured,
   } = availability;
   const requested = requestedProvider?.trim().toLowerCase();
 
@@ -30,14 +32,17 @@ export function resolveChatProvider(availability: ChatProviderAvailability): Cha
   if (requested === 'anthropic' && anthropicConfigured) return 'anthropic';
   if (requested === 'gemini' && geminiConfigured) return 'gemini';
   if (requested === 'nemotron' && nemotronConfigured) return 'nemotron';
+  if (requested === 'openai' && openaiConfigured) return 'openai';
   if (requested === 'dual' && geminiConfigured && nemotronConfigured) return 'dual';
 
   const requestedProviderUnavailable =
     (requested === 'anthropic' && !anthropicConfigured) ||
     (requested === 'gemini' && !geminiConfigured) ||
-    (requested === 'nemotron' && !nemotronConfigured);
+    (requested === 'nemotron' && !nemotronConfigured) ||
+    (requested === 'openai' && !openaiConfigured);
 
   if (requestedProviderUnavailable && anthropicConfigured) return 'anthropic';
+  if (requestedProviderUnavailable && openaiConfigured) return 'openai';
 
   if (requested === 'dual') {
     if (geminiConfigured) return 'gemini';
@@ -48,11 +53,13 @@ export function resolveChatProvider(availability: ChatProviderAvailability): Cha
     if (geminiConfigured) return 'gemini';
     if (nemotronConfigured) return 'nemotron';
     if (anthropicConfigured) return 'anthropic';
+    if (openaiConfigured) return 'openai';
   }
 
   if (geminiConfigured) return 'gemini';
   if (nemotronConfigured) return 'nemotron';
   if (anthropicConfigured) return 'anthropic';
+  if (openaiConfigured) return 'openai';
 
-  throw new Error('No AI provider is configured. Add a Gemini, NVIDIA Nemotron, or Anthropic key in Settings before starting a chat.');
+  throw new Error('No AI provider is configured. Add a Gemini, NVIDIA Nemotron, Anthropic, or OpenAI key in Settings before starting a chat.');
 }
