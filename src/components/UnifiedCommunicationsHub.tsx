@@ -288,17 +288,17 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   return (
     <div className="space-y-6">
       {/* ─── TOP BRIDGE CONNECTION TELEMETRY STRIP ─── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3 border-y border-border-dim/70">
         {/* WhatsApp Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-emerald-600 dark:text-emerald-400">
                 <WhatsAppIcon className="w-4 h-4" />
               </span>
               <span className="text-xs font-bold text-text-primary">WhatsApp</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
               <span className={bridges?.whatsapp.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>Outbound unavailable</span>
             </span>
@@ -314,15 +314,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Email Sequence Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sky-600 dark:text-sky-400">
                 <Mail className="w-4 h-4" />
               </span>
               <span className="text-xs font-bold text-text-primary">Email</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
               <span className={bridges?.email.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>{bridges?.email.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
             </span>
@@ -338,15 +338,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Twilio SMS Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-amber-600 dark:text-amber-400">
                 <Phone className="w-4 h-4" />
               </span>
               <span className="text-xs font-bold text-text-primary">SMS</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
               <span className={bridges?.sms.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>{bridges?.sms.status === 'configured_verified' ? 'Live ready' :
                 bridges?.sms.status === 'sender_verification_required' ? 'Verify sender' :
@@ -366,15 +366,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Calendar Sync Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-purple-600 dark:text-purple-400">
                 <Calendar className="w-4 h-4" />
               </span>
               <span className="text-xs font-bold text-text-primary">Calendar Booking</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-purple-600 dark:text-purple-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-purple-600 dark:text-purple-400 font-mono">
               <span className={bridges?.calendar.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>{bridges?.calendar.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
             </span>
@@ -394,7 +394,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Left Column: Targeted Prospect Directory (5 cols) */}
-        <div className="lg:col-span-5 rounded-2xl bg-bg-raised border border-border-dim p-4 space-y-4">
+        <div className="lg:col-span-5 min-w-0 space-y-4 py-3">
           <div className="flex items-center justify-between pb-2 border-b border-border-dim">
             <div>
               <h3 className="text-sm font-bold text-text-primary">Harvested Prospect Directory</h3>
@@ -430,10 +430,10 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                   <div
                     key={ld.id}
                     onClick={() => setSelectedLead(ld)}
-                    className={`p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-3 ${
+                    className={`px-2 py-3 border-b border-border-dim/60 border-l-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                       isSelected
-                        ? 'bg-amber-500/10 border-amber-500/60 shadow-sm'
-                        : 'bg-bg-base/60 border-border-dim hover:border-border-default'
+                        ? 'bg-amber-500/5 border-l-amber-500'
+                        : 'bg-transparent border-l-transparent hover:bg-bg-subtle/40'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -463,7 +463,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Right Column: Multi-Channel Composer & Dispatch Studio (7 cols) */}
-        <div className="lg:col-span-7 rounded-2xl bg-bg-raised border border-border-dim p-5 space-y-4">
+        <div className="lg:col-span-7 min-w-0 space-y-4 py-3 lg:border-l lg:border-border-dim lg:pl-6">
           {/* Channel Selector Tab Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border-dim">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" role="group" aria-label="Draft channel">
@@ -535,7 +535,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
           )}
           {/* Active Target Banner */}
           {selectedLead && (
-            <div className="p-3 rounded-xl bg-bg-base border border-border-dim flex items-center justify-between text-xs">
+            <div className="py-3 border-y border-border-dim/60 flex items-center justify-between gap-3 text-xs">
               <div>
                 <span className="text-[10px] text-text-tertiary uppercase tracking-wider block font-semibold">Recipient</span>
                 <span className="font-bold text-text-primary">{selectedLead.businessName}</span>
@@ -570,7 +570,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                   `Operator guidance: ${redactAssistantContactDetails(customInstructions).slice(0, 800) || 'none'}`,
                 ].join('\n'),
               })}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/15"
+              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" /> Ask HAL to review draft
             </button>
@@ -616,14 +616,14 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               onChange={(e) => setCustomInstructions(e.target.value)}
               className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-bg-base border border-border-dim text-text-primary placeholder-text-tertiary focus:outline-none focus:border-amber-400"
             />
-            <div className="flex items-center gap-1 rounded-lg border border-border-dim bg-bg-base p-1">
-            <button type="button" onClick={() => setDispatchMode('simulation')} className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'simulation' ? 'bg-bg-overlay text-text-primary' : 'text-text-secondary'}`}>Simulation</button>
+            <div className="flex items-center gap-4 border-b border-border-dim/70">
+            <button type="button" onClick={() => setDispatchMode('simulation')} className={`px-0 py-2 border-b-2 text-xs font-semibold ${dispatchMode === 'simulation' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}>Simulation</button>
             <button
               type="button"
               onClick={() => setDispatchMode('live')}
               disabled={!liveDispatchAvailable}
               title={liveDispatchAvailable ? (activeChannel === 'sms' ? 'Submit a consented SMS through the verified Twilio sender' : 'Submit an email through the configured Resend sender') : liveDispatchBlockedReason}
-              className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'live' ? 'bg-amber-500 text-white' : 'text-text-secondary'} disabled:opacity-40 disabled:cursor-not-allowed`}
+              className={`px-0 py-2 border-b-2 text-xs font-semibold ${dispatchMode === 'live' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'} disabled:opacity-40 disabled:cursor-not-allowed`}
             >
               Live {activeChannel === 'sms' ? 'SMS' : activeChannel === 'email' ? 'email' : 'unavailable'}
             </button>
@@ -632,7 +632,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
             type="button"
             disabled={isDispatching || (dispatchMode === 'live' && !liveDispatchAvailable)}
             onClick={handleDispatch}
-            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-accent-contrast font-black text-xs transition flex items-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-2 shadow-none cursor-pointer disabled:opacity-50"
           >
             {isDispatching ? (
               <>
@@ -651,7 +651,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       </div>
 
       {/* ─── LIVE DISPATCH & CONVERSION AUDIT LEDGER ─── */}
-      <div className="rounded-2xl bg-bg-raised border border-border-dim p-5 space-y-3">
+      <div className="border-t border-border-dim/70 pt-4 space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-border-dim">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />

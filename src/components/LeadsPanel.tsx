@@ -908,7 +908,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-mono shrink-0">
-            <div className="px-3.5 py-1.5 border border-border-dim rounded bg-bg-raised text-center min-w-[100px]">
+            <div className="min-w-[88px] text-left">
               <span className="block text-[10px] text-text-secondary uppercase">Total Records</span>
               <span className="text-sm font-semibold text-text-primary mt-0.5 block">{leads.length}</span>
             </div>
@@ -924,7 +924,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
       {/* List Panel */}
       <div className="xl:col-span-2 space-y-4">
         {/* Phase 2 Intelligent Lead Harvester */}
-        <div className="bg-card-dark border border-border-dark rounded-sm p-4 space-y-4">
+        <div className="space-y-3 py-3 border-b border-border-dark/60">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <Cpu className="w-4 h-4 text-brand animate-pulse" />
@@ -934,7 +934,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
             </div>
             <button
               onClick={() => setShowHarvester(!showHarvester)}
-              className="text-[10px] font-mono text-brand border border-brand/20 px-2 py-0.5 rounded-sm hover:bg-brand-glow transition-all"
+              className="text-xs font-semibold text-brand hover:text-text-primary underline-offset-4 hover:underline transition-colors"
             >
               {showHarvester ? 'Close' : 'Find prospects'}
             </button>
@@ -1177,7 +1177,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
         </div>
 
         {/* Spreadsheet Integration & Export Center */}
-        <div className="bg-card-dark border border-border-dark rounded-sm p-4 space-y-4">
+        <div className="space-y-4 py-3 border-b border-border-dark/60">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <Download className="w-4 h-4 text-brand animate-pulse" />
@@ -1191,7 +1191,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 setImportMessage(null);
                 setParsedLeads([]);
               }}
-              className="text-[10px] font-mono text-brand border border-brand/20 px-2 py-0.5 rounded-sm hover:bg-brand-glow transition-all"
+              className="text-xs font-semibold text-brand hover:text-text-primary underline-offset-4 hover:underline transition-colors"
             >
               {showImportExport ? 'Close' : 'OPEN SPREADSHEET CONSOLE [+]'}
             </button>
@@ -1442,7 +1442,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center bg-card-dark p-4 border border-border-dark rounded-sm">
+        <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center py-3 border-y border-border-dark/60">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-text-dim" />
             <input
@@ -1454,12 +1454,12 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             />
           </div>
 
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="leads-filter-actions grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto">
             <select
               aria-label="Filter prospects by city"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm px-2 sm:px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL CITIES</option>
               {cities.map(c => <option key={c} value={c}>{c.toUpperCase()}</option>)}
@@ -1469,7 +1469,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               aria-label="Filter prospects by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm px-2 sm:px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL STATUSES</option>
               <option value="new">UNTOUCHED</option>
@@ -1480,7 +1480,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
 
             <button
               onClick={() => setShowCreateModal(true)}
-              className="bg-brand text-black hover:bg-brand-dim px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors"
+              className="w-full justify-center bg-brand text-black hover:bg-brand-dim px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> Add Lead
             </button>
@@ -1488,7 +1488,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             <button
               onClick={handleVerifyAllGrounding}
               disabled={verifyingAllGrounding}
-              className="bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors disabled:opacity-50"
+              className="w-full justify-center bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors disabled:opacity-50"
               title="Run DNS & Network Grounding Probe on all leads"
             >
               {verifyingAllGrounding ? (
@@ -1517,7 +1517,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
         )}
 
         {viewMode === 'map' ? (
-          <div className="bg-card-dark border border-border-dark p-4.5 rounded-sm">
+          <div className="py-2">
             <LeadMap 
               leads={mappedLeadsForMap} 
               center={mapCenter} 
@@ -1531,11 +1531,11 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             />
           </div>
         ) : filteredLeads.length === 0 ? (
-          <div className="bg-card-dark border border-border-dark rounded-sm py-12 text-center text-text-dim font-mono text-xs uppercase tracking-wider">
+          <div className="py-10 text-left text-text-secondary text-sm">
             No prospects found matching selected filter criteria.
           </div>
         ) : (
-          <div className="bg-card-dark border border-border-dark rounded-sm overflow-hidden">
+          <div className="border-y border-border-dark/60 overflow-hidden">
             <div className="divide-y divide-border-dark/60">
               {filteredLeads.map((l) => {
                 const isActive = selectedLead?.id === l.id;
@@ -1611,7 +1611,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
       </div>
 
       {/* Details / Activity Panel */}
-      <div ref={detailsRef} className="bg-card-dark border border-border-dark rounded-sm p-5 flex flex-col justify-between h-fit min-h-[500px]">
+      <div ref={detailsRef} className={`flex flex-col justify-between h-fit ${selectedLead ? 'min-h-[500px] border-t xl:border-t-0 xl:border-l border-border-dark/60 pt-4 xl:pt-0 xl:pl-5' : 'py-3'}`}>
         {selectedLead ? (() => {
           const isSelectedSynthetic = Boolean(
             selectedLead.isSynthetic || 
@@ -2118,9 +2118,9 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
           </div>
         );
       })() : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-16 text-text-dim space-y-3">
-            <MessageSquare className="w-8 h-8 text-border-dark" />
-            <p className="font-mono text-[10px] uppercase tracking-wider max-w-[240px] leading-relaxed">Select a prospect from the left column to view operational metrics and audit logs.</p>
+          <div className="flex-1 flex flex-col items-start justify-center text-left py-12 text-text-secondary space-y-3">
+            <MessageSquare className="w-6 h-6 text-border-dark" />
+            <p className="font-sans text-sm max-w-[280px] leading-relaxed">Select a prospect to view operational details and activity.</p>
           </div>
         )}
       </div>
