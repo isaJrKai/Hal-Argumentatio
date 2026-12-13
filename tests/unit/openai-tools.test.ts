@@ -17,7 +17,8 @@ describe('OpenAI workspace-keyed chat adapter', () => {
   it('uses the supplied workspace key and returns a direct provider response', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse({
       model: 'gpt-6.3-astra',
-      choices: [{ message: { role: 'assistant', content: 'HAL_PROVIDER_HEALTH_OK' } }]
+      output_text: 'HAL_PROVIDER_HEALTH_OK',
+      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'HAL_PROVIDER_HEALTH_OK' }] }]
     }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -26,27 +27,26 @@ describe('OpenAI workspace-keyed chat adapter', () => {
     expect(result).toBe('HAL_PROVIDER_HEALTH_OK');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer workspace-openai-key');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
     const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(payload.model).toBe('gpt-6.3-astra');
-    expect(payload.stream).toBe(false);
+    expect(payload.input).toEqual([{ role: 'user', content: 'Return the health marker.' }]);
   });
 
   it('executes only server-supplied tools and returns their tool result to OpenAI', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse({
-        choices: [{ message: {
-          role: 'assistant',
-          content: null,
-          tool_calls: [{
-            id: 'call_1',
-            type: 'function',
-            function: { name: 'hal_get_operational_context', arguments: '{}' }
-          }]
-        } }]
+        output: [{
+          type: 'function_call',
+          call_id: 'call_1',
+          name: 'hal_get_operational_context',
+          arguments: '{}'
+        }]
       }))
       .mockResolvedValueOnce(jsonResponse({
         model: 'gpt-6.3-astra',
-        choices: [{ message: { role: 'assistant', content: 'I inspected the workspace.' } }]
+        output_text: 'I inspected the workspace.',
+        output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'I inspected the workspace.' }] }]
       }));
     vi.stubGlobal('fetch', fetchMock);
     const execute = vi.fn().mockResolvedValue({ success: true, recentTasks: [] });
@@ -67,6 +67,9 @@ describe('OpenAI workspace-keyed chat adapter', () => {
     expect(result.text).toBe('I inspected the workspace.');
     expect(result.toolCalls).toHaveLength(1);
     const secondPayload = JSON.parse(fetchMock.mock.calls[1][1].body as string);
-    expect(secondPayload.messages.some((message: any) => message.role === 'tool' && message.tool_call_id === 'call_1')).toBe(true);
+    expect(secondPayload.input.some((item: any) => item.type === 'function_call_output' && item.call_id === 'call_1')).toBe(true);
+    expect(secondPayload.input.some((item: any) => item.type === 'function_call' && item.call_id === 'call_1')).toBe(true);
+    expect(secondPayload.tools[0].name).toBe('hal_get_operational_context');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
   });
 });

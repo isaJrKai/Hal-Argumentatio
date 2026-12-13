@@ -7,9 +7,31 @@ export type OpenAITool = {
   inputSchema: { type: 'object'; properties: Record<string, any>; required?: string[] };
 };
 
+type OpenAIResponseItem = {
+  type?: string;
+  name?: string;
+  call_id?: string;
+  arguments?: string;
+  content?: Array<{ type?: string; text?: string }>;
+  [key: string]: any;
+};
+
+function responseText(payload: any): string {
+  if (typeof payload?.output_text === 'string') return payload.output_text.trim();
+  const chunks: string[] = [];
+  for (const item of payload?.output || []) {
+    if (item?.type !== 'message' || !Array.isArray(item.content)) continue;
+    for (const part of item.content) {
+      if (part?.type === 'output_text' && typeof part.text === 'string') chunks.push(part.text);
+    }
+  }
+  return chunks.join('\n').trim();
+}
+
 /**
- * OpenAI Chat Completions adapter. Credentials are supplied per authenticated
- * workspace by the server and are never read from browser storage.
+ * OpenAI Responses API adapter. GPT-6.3 Astra requires Responses for
+ * function calling. Credentials are supplied per authenticated workspace
+ * by the server and are never read from browser storage.
  */
 export async function callOpenAIWithTools(args: {
   apiKey: string;
@@ -21,14 +43,16 @@ export async function callOpenAIWithTools(args: {
   const apiKey = args.apiKey?.trim();
   if (!apiKey) throw new Error('OpenAI API key is not configured.');
   const model = args.model || process.env.HAL_OPENAI_MODEL || 'gpt-6.3-astra';
-  const messages: OpenAIChatMessage[] = args.messages.map(message => ({ ...message }));
+  const input: any[] = args.messages.map(message => ({
+    role: message.role,
+    content: message.content
+  }));
   const tools = (args.tools || []).map(tool => ({
     type: 'function',
-    function: {
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.inputSchema
-    }
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema,
+    strict: false
   }));
   const toolCalls: Array<{ name: string; result: any }> = [];
   const deadline = AbortSignal.timeout(45_000);
@@ -36,7 +60,7 @@ export async function callOpenAIWithTools(args: {
   for (let round = 0; round < 4; round += 1) {
     let response: Response;
     try {
-      response = await apiFetch('https://api.openai.com/v1/chat/completions', {
+      response = await apiFetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -45,8 +69,7 @@ export async function callOpenAIWithTools(args: {
         signal: deadline,
         body: JSON.stringify({
           model,
-          messages,
-          stream: false,
+          input,
           ...(tools.length && args.execute ? { tools, tool_choice: 'auto' } : {})
         })
       });
@@ -63,43 +86,45 @@ export async function callOpenAIWithTools(args: {
 
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 500);
-      throw new Error(`OpenAI Chat Completions failed (${response.status}): ${detail}`);
+      throw new Error(`OpenAI Responses API failed (${response.status}): ${detail}`);
     }
 
     const payload: any = await response.json();
-    const assistant = payload.choices?.[0]?.message;
-    if (!assistant) throw new Error('OpenAI returned no assistant message.');
-    const calls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls.slice(0, 4) : [];
+    const output = Array.isArray(payload.output) ? payload.output as OpenAIResponseItem[] : [];
+    const calls = output.filter(item => item?.type === 'function_call').slice(0, 4);
 
     if (!calls.length || !args.execute) {
-      const text = typeof assistant.content === 'string' ? assistant.content.trim() : '';
+      const text = responseText(payload);
       if (!text && toolCalls.length === 0) throw new Error('OpenAI returned an empty response.');
       return { text, toolCalls, model: payload.model || model };
     }
 
-    messages.push(assistant);
+    // Responses API requires the complete returned output items to be supplied
+    // again before their corresponding function_call_output items.
+    input.push(...output);
     for (const call of calls) {
-      const name = call.function?.name;
-      const callId = call.id;
+      const name = call.name;
+      const callId = call.call_id;
       if (typeof name !== 'string' || typeof callId !== 'string') continue;
-      let input: Record<string, any> = {};
+      let params: Record<string, any> = {};
       try {
-        const parsed = JSON.parse(call.function?.arguments || '{}');
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) input = parsed;
+        const parsed = JSON.parse(call.arguments || '{}');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) params = parsed;
       } catch {
-        input = {};
+        params = {};
       }
+
       let result: any;
       try {
-        result = await args.execute(name, input);
+        result = await args.execute(name, params);
       } catch (error: any) {
         result = { success: false, error: String(error?.message || 'HAL tool execution failed.').slice(0, 500) };
       }
       toolCalls.push({ name, result });
-      messages.push({
-        role: 'tool',
-        tool_call_id: callId,
-        content: JSON.stringify(result ?? null).slice(0, 12_000)
+      input.push({
+        type: 'function_call_output',
+        call_id: callId,
+        output: JSON.stringify(result ?? null).slice(0, 12_000)
       });
     }
   }
