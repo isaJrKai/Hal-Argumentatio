@@ -452,7 +452,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
         });
         return;
       }
-      if (queued.task.status !== 'queued') {
+      if (!['queued', 'running'].includes(queued.task.status)) {
         toast({
           title: 'Hermes task not started',
           message: `The existing task is currently ${queued.task.status}. Check Work Queue for its execution state.`,
@@ -482,7 +482,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
       const artifactResponse = await apiFetch('/api/hermes/artifacts', { headers: getAuthHeaders() });
       const artifactData = await artifactResponse.json().catch(() => ({}));
       const savedArtifact = Array.isArray(artifactData.artifacts)
-        ? artifactData.artifacts.find((artifact: LabArtifact) => artifact.id === result.receipt.artifactId)
+        ? artifactData.artifacts.find((artifact: LabArtifact) => artifact.id === result.artifactId)
         : null;
       if (!savedArtifact) {
         throw new Error('Hermes completed the task, but the saved artifact could not be reloaded. The execution receipt is in Work Queue.');
