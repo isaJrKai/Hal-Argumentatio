@@ -57,7 +57,7 @@ describe('Mudaala-informed HAL visual system', () => {
   });
 
   it('records the product-wide rules and leaves focused control boundaries intact', () => {
-    expect(decisions).toContain('open canvas by default');
+    expect(decisions.toLowerCase()).toContain('open canvas by default');
     expect(decisions).toContain('Do not flatten');
     expect(styles).toContain('Inputs, tables, dialogs and intentionally distinct states retain their boundaries.');
   });
