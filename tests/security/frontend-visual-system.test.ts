@@ -21,9 +21,13 @@ const table = read('src/components/ui/Table.tsx');
 const button = read('src/components/ui/Button.tsx');
 const decisions = read('docs/HAL_VISUAL_SYSTEM_DECISIONS.md');
 
-describe('Mudaala-informed HAL visual system', () => {
-  it('keeps global actions unboxed and visually subordinate to the work', () => {
-    expect(topbar).toContain('bg-transparent hover:bg-bg-subtle border-0');
+describe('HAL purposeful visual system', () => {
+  it('bounds Search and its shortcut while keeping Ask HAL open', () => {
+    expect(topbar).toContain('hal-global-search-control flex-1 max-w-lg');
+    expect(topbar).toContain('bg-bg-raised hover:bg-bg-subtle border border-border-dim');
+    expect(topbar).toContain('rounded-md border border-border-dim bg-bg-base');
+    expect(topbar).toContain('aria-label="Ask HAL"');
+    expect(topbar).toContain('border-0 bg-transparent hover:bg-bg-subtle');
     expect(topbar).not.toContain('hover:border-accent/60');
     expect(topbar).not.toContain('border-l border-border-dim');
     expect(chrome).not.toContain('hal-workspace-eyebrow">Workspace');
@@ -82,12 +86,15 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(overview).not.toContain('bg-bg-base/90 px-2 py-0.5 rounded-md border');
   });
 
-  it('keeps the Home workspace on an open canvas instead of nested summary cards', () => {
+  it('contains distinct Home modules while keeping KPI and task summaries open', () => {
+    expect((overview.match(/hal-overview-surface/g) || []).length).toBe(6);
+    expect(styles).toContain('.hal-overview-surface {');
     expect(overview).not.toContain('p-3.5 rounded-lg border ${innerBg} ${borderCol}');
     expect(overview).not.toContain('border rounded-xl p-5 relative overflow-hidden flex flex-col justify-between');
     expect(overview).toContain('Recent activity');
     expect(overview).toContain('Local market context');
     expect(overview).toContain('border-y border-border-dim/70');
+    expect(overview).toContain('Task status is not yet tracked on this overview.');
   });
 
   it('keeps channel selection readable without a boxed segmented control', () => {
@@ -130,12 +137,14 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(delivery).toContain('bg-bg-dark border border-border-dim');
   });
 
-  it('flattens the remaining Home analytics sections without removing drilldowns', () => {
+  it('groups Home analytics and provider configuration states without removing drilldowns', () => {
+    expect(overview).toContain('hal-overview-surface flex flex-col justify-between min-h-[300px]');
     expect(overview).not.toContain('border rounded-xl p-5 flex flex-col justify-between min-h-[300px]');
     expect(overview).not.toContain('border rounded-xl p-5 shadow-sm');
     expect(overview).toContain('my-3 pl-3 py-2 border-l-2 border-accent');
-    expect(overview).toContain('border-b border-border-dim/60 flex flex-col justify-between');
-    expect(overview).toContain('py-3 border-b border-border-dim/60 flex flex-col justify-between');
+    expect(overview).toContain('rounded-md border border-border-dim/70 bg-bg-raised/40 p-3');
+    expect(overview).toContain('Not configured');
+    expect(overview).toContain('Configured · unverified');
   });
 
   it('removes the remaining Prospect converted-count tile', () => {
