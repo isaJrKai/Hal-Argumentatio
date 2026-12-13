@@ -68,6 +68,7 @@ import { generateContractorLandingPage, regenerateLandingSection } from './src/s
 import { generateLandingPageHtml } from './src/components/landing/htmlGenerator';
 import { validateCrmTransition, isKnownCrmStage } from './src/lib/crmStateMachine';
 import { buildFinancialSnapshotCore } from './src/lib/financialSnapshot';
+import { buildCampaignPerformanceRows } from './src/lib/revenueCampaignMetrics';
 import { getRevenueAmountUsd } from './src/lib/revenueAmounts';
 import { buildPasswordResetResponse } from './src/lib/passwordResetResponse';
 import { verifyFirebaseGoogleIdToken } from './src/lib/firebaseGoogleIdentity';
@@ -10981,44 +10982,15 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
     const cac = attributedCustomers > 0 ? totalSpend / attributedCustomers : null;
     const roas = totalSpend > 0 && attributedRevenue > 0 ? attributedRevenue / totalSpend : null;
 
-    // Dimensional: By Campaign
-    const campaignMap: Record<string, { spend: number; impressions: number; clicks: number; leads: number; qualified: number; sal: number; customers: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (!campaignMap[p.campaignName]) {
-        campaignMap[p.campaignName] = { spend: 0, impressions: 0, clicks: 0, leads: 0, qualified: 0, sal: 0, customers: 0, revenue: 0 };
-      }
-      campaignMap[p.campaignName].spend += p.cost;
-      campaignMap[p.campaignName].impressions += p.impressions;
-      campaignMap[p.campaignName].clicks += p.clicks;
-    }
-
-    // Map leads to campaign via attribution
-    for (const lead of contractorLeads) {
-      const attr = contractorAttributions.find(a => a.leadId === lead.id);
-      const campName = attr?.utmCampaign || 'Default Campaign';
-      if (!campaignMap[campName]) {
-        campaignMap[campName] = { spend: 0, impressions: 0, clicks: 0, leads: 0, qualified: 0, sal: 0, customers: 0, revenue: 0 };
-      }
-      campaignMap[campName].leads += 1;
-      if (lead.status === 'qualified' || lead.status === 'sal' || lead.status === 'customer') campaignMap[campName].qualified += 1;
-      if (lead.status === 'sal' || lead.status === 'customer') campaignMap[campName].sal += 1;
-      if (lead.status === 'customer' || lead.status === 'closed_won') {
-        campaignMap[campName].customers += 1;
-      }
-    }
-
-    for (const revenue of contractorRevenues) {
-      const attribution = contractorAttributions.find(a => a.leadId === revenue.leadId);
-      const campaignName = attribution?.utmCampaign;
-      if (campaignName && campaignMap[campaignName]) campaignMap[campaignName].revenue += Number(revenue.amountUsd || 0);
-    }
-
-    const byCampaign = Object.entries(campaignMap).map(([name, data]) => ({
-      campaign: name,
-      ...data,
-      cac: null,
-      roas: null
-    }));
+    // Campaign economics use only unambiguous lead-to-campaign attribution.
+    // A lead with multiple campaign names is excluded until an attribution policy
+    // is selected; an unattributed lead is never assigned to a synthetic default row.
+    const byCampaign = buildCampaignPerformanceRows(
+      perfRecords,
+      contractorLeads,
+      contractorAttributions,
+      contractorRevenues
+    );
 
     // Dimensional: By Search Term
     const searchTermMap: Record<string, { spend: number; leads: number; sal: number; revenue: number }> = {};
@@ -11063,8 +11035,10 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
     const byGeo = Object.entries(geoMap).map(([geo, data]) => ({
       geo,
       ...data,
-      cac: data.customers > 0 ? data.spend / data.customers : 0,
-      roas: data.spend > 0 ? data.revenue / data.spend : 0
+      // City-level spend and CRM revenue are not directly linked at lead level.
+      // Keep these economics unavailable until explicit geo attribution exists.
+      cac: null,
+      roas: null
     }));
 
     // Attribution Health Checks
