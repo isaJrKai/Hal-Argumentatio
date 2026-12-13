@@ -33,6 +33,7 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Reduced the visual frame around shared tables while retaining row dividers and header structure.
 - Made secondary buttons quiet by default; outline remains available when an action genuinely needs a control boundary.
 - Reworked the Home summary, Market Context and KPI briefing to use one open canvas, measured spacing and simple data dividers instead of nested cards.
+- Replaced the Home pipeline's full-width colour-filled stage pills with selectable text rows, thin dividers and a narrow active-stage marker; stage counts and conversion rates remain visible without count capsules.
 - Simplified the Engage channel selector into non-wrapping text tabs, shortened channel labels, removed decorative service icon tiles, and kept channel availability explicit.
 - Reworked Find prospect harvesting, spreadsheet/export disclosures, filters and empty states as open rows rather than nested panels; input and select boundaries remain.
 - Flattened the Engage bridge telemetry, prospect directory, recipient summary and dispatch history; selectable prospects now use a quiet left-edge selection marker.
