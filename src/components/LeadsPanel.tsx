@@ -1442,24 +1442,24 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center py-3 border-y border-border-dark/60">
-          <div className="relative flex-1 w-full">
+        <div className="flex flex-col gap-3 py-3 border-y border-border-dark/60 min-w-0">
+          <div className="relative w-full min-w-0">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-text-dim" />
             <input
               type="text"
               placeholder="Search by name, owner, or niche..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-card-inner border border-border-dark rounded-sm pl-9 pr-4 py-2 text-xs text-text-primary focus:outline-none focus:border-brand font-sans placeholder-text-dim"
+              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm pl-9 pr-4 py-2 text-xs text-text-primary focus:outline-none focus:border-brand font-sans placeholder-text-dim"
             />
           </div>
 
-          <div className="leads-filter-actions grid grid-cols-2 gap-2 w-full sm:flex sm:w-auto">
+          <div className="leads-filter-actions grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0">
             <select
               aria-label="Filter prospects by city"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm px-2 sm:px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 truncate bg-card-inner border border-border-dark rounded-sm px-2 py-2 text-[11px] text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL CITIES</option>
               {cities.map(c => <option key={c} value={c}>{c.toUpperCase()}</option>)}
@@ -1469,7 +1469,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               aria-label="Filter prospects by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm px-2 sm:px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 truncate bg-card-inner border border-border-dark rounded-sm px-2 py-2 text-[11px] text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL STATUSES</option>
               <option value="new">UNTOUCHED</option>
@@ -1479,24 +1479,29 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             </select>
 
             <button
+              type="button"
               onClick={() => setShowCreateModal(true)}
-              className="w-full justify-center bg-brand text-black hover:bg-brand-dim px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors"
+              aria-label="Add lead"
+              title="Add a lead"
+              className="w-full min-w-0 justify-center bg-brand text-black hover:bg-brand-dim px-2 py-2 rounded-sm font-mono text-[11px] flex items-center gap-1 font-bold uppercase tracking-normal transition-colors whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> Add Lead
+              <Plus className="w-3 h-3 stroke-[2.5]" /> Add
             </button>
 
             <button
+              type="button"
               onClick={handleVerifyAllGrounding}
               disabled={verifyingAllGrounding}
-              className="w-full justify-center bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors disabled:opacity-50"
-              title="Run DNS & Network Grounding Probe on all leads"
+              aria-label="Verify all leads"
+              className="w-full min-w-0 justify-center bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-2 py-2 rounded-sm font-mono text-[11px] flex items-center gap-1 font-bold uppercase tracking-normal transition-colors disabled:opacity-50 whitespace-nowrap"
+              title="Run DNS and network verification for all leads"
             >
               {verifyingAllGrounding ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />
               ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                <ShieldCheck className="w-3 h-3 text-emerald-400" />
               )}
-              {verifyingAllGrounding ? 'PROBING...' : 'VERIFY ALL'}
+              {verifyingAllGrounding ? 'Checking…' : 'Verify'}
             </button>
           </div>
         </div>

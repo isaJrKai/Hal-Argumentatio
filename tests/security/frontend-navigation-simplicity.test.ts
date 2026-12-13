@@ -48,6 +48,17 @@ describe('HAL premium, single-home navigation contract', () => {
     expect(styles).toContain('.hal-mobile-bottom-nav');
   });
 
+  it('allows the desktop sidebar to be hidden and restored from the workspace header', () => {
+    expect(app).toContain('const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)');
+    expect(app).toContain("style={isSidebarCollapsed ? { display: 'none' } : undefined}");
+    expect(app).toContain('id="hal-primary-sidebar"');
+    expect(chrome).toContain("aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}");
+    expect(chrome).toContain('aria-controls="hal-primary-sidebar"');
+    expect(chrome).toContain('PanelLeftClose');
+    expect(chrome).toContain('PanelLeftOpen');
+    expect(styles).toContain('.hal-sidebar-toggle');
+  });
+
   it('uses unboxed sidebar glyphs and keeps navigation accessible', () => {
     expect(app).toContain('aria-current={active ?');
     expect(app).toContain('aria-label="Main navigation"');

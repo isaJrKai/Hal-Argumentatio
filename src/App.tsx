@@ -361,6 +361,7 @@ export default function App() {
   const [sseConnected, setSseConnected] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSidebarHovered, setIsSidebarHovered] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const mobileDrawerRef = useRef<HTMLElement | null>(null);
 
@@ -1242,7 +1243,13 @@ export default function App() {
       <div className="flex-1 flex flex-row overflow-hidden w-full h-full min-w-0">
         
         {/* FIXED HIGH-DENSITY SIDEBAR NAV */}
-        <aside className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full transition-colors ${sidebarBg}`}>
+        <aside
+          id="hal-primary-sidebar"
+          aria-label="Primary navigation"
+          aria-hidden={isSidebarCollapsed}
+          style={isSidebarCollapsed ? { display: 'none' } : undefined}
+          className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full transition-colors ${sidebarBg}`}
+        >
           
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
@@ -1316,7 +1323,13 @@ export default function App() {
           
           {/* THE HAL INTELLIGENCE SIGNATURE BAR (1px, scan) */}
           <div className="hal-intelligence-bar shrink-0" />
-          <WorkspaceHeader activeTab={activeTab} groups={navigationGroups} onNavigate={setActiveTab} />
+          <WorkspaceHeader
+            activeTab={activeTab}
+            groups={navigationGroups}
+            onNavigate={setActiveTab}
+            sidebarCollapsed={isSidebarCollapsed}
+            onToggleSidebar={() => setIsSidebarCollapsed(current => !current)}
+          />
 
           {/* WORKSPACE AREA */}
           <main className="hal-workspace-main flex-1 overflow-y-auto flex flex-col relative transition-colors bg-bg-base min-w-0">

@@ -171,7 +171,11 @@ describe('HAL purposeful visual system', () => {
   });
 
   it('keeps Find filters usable on a phone and removes the empty detail-card frame', () => {
-    expect(leads).toContain('leads-filter-actions grid grid-cols-2');
+    expect(leads).toContain('leads-filter-actions grid grid-cols-2 sm:grid-cols-4');
+    expect(leads).toContain('aria-label="Add lead"');
+    expect(leads).toContain('aria-label="Verify all leads"');
+    expect(leads).toContain('> Add');
+    expect(leads).toContain("verifyingAllGrounding ? 'Checking…' : 'Verify'");
     expect(leads).toContain('w-full min-w-0 bg-card-inner border border-border-dark');
     expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm p-5 flex flex-col justify-between h-fit min-h-[500px]');
     expect(leads).toContain('Select a prospect to view operational details and activity.');
