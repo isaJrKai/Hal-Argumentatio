@@ -9709,7 +9709,7 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   const anthropicKeySet = Boolean(tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY);
   const openaiKeySet = Boolean(tenantCredentials.openai || process.env.OPENAI_API_KEY);
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
-  const requestedPreference = process.env.HAL_ACTIVE_AI;
+  const requestedPreference = req.get('x-active-ai') || process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
@@ -9745,7 +9745,7 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       },
       nemotron: {
         name: 'NVIDIA Nemotron',
-        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        model: 'nvidia/nemotron-3.5-bolt-e4b',
         configured: nvidiaKeySet,
         tenantCredentialSaved: Boolean(tenantCredentials.nvidia),
         status: nvidiaKeySet ? 'configured_unverified' : 'not_configured',
@@ -9810,12 +9810,23 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       }
     },
     fallbackChain: activeAiPreference === 'dual'
-      ? ['Dual-Drive (Gemini + Nemotron)', 'HAL Self-Taught Autonomous Neural Engine']
+      ? [
+          'Dual-Drive (Gemini + Nemotron)',
+          ...(anthropicKeySet ? ['Anthropic Claude'] : []),
+          ...(openaiKeySet ? ['OpenAI'] : []),
+          'HAL Self-Taught Autonomous Neural Engine'
+        ]
       : activeAiPreference === 'unavailable'
         ? []
         : [
-            activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
-            activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
+            activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron'
+              : activeAiPreference === 'anthropic' ? 'Anthropic Claude'
+              : activeAiPreference === 'openai' ? 'OpenAI'
+              : 'Google Gemini',
+            ...(geminiKeySet && activeAiPreference !== 'gemini' ? ['Google Gemini'] : []),
+            ...(nvidiaKeySet && activeAiPreference !== 'nemotron' ? ['NVIDIA Nemotron'] : []),
+            ...(anthropicKeySet && activeAiPreference !== 'anthropic' ? ['Anthropic Claude'] : []),
+            ...(openaiKeySet && activeAiPreference !== 'openai' ? ['OpenAI'] : []),
             'HAL Self-Taught Autonomous Neural Engine'
           ]
   });

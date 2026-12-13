@@ -879,14 +879,8 @@ RESPONSE STANDARD
           } catch (err: any) {
             lastError = err;
             if (usedGrounding) {
-              console.warn(`[HAL Gemini] Search Grounding failed on ${model}, retrying without Google Search...`);
-              try {
-                const ungroundedConfig = { ...config };
-                if (usedGrounding) delete ungroundedConfig.tools;
-                if (geminiTools.length) ungroundedConfig.tools = [{ functionDeclarations: geminiTools }];
-                response = await ai.models.generateContent({ model, contents, config: ungroundedConfig });
-                if (response?.text) break;
-              } catch (innerErr) { lastError = innerErr; }
+              // Never silently turn a grounded request into an ungrounded answer.
+              console.warn(`[HAL Gemini] Search Grounding failed on ${model}; preserving the grounding requirement.`);
             }
           }
         }
@@ -920,6 +914,13 @@ RESPONSE STANDARD
           return {
             text: 'HAL processed tool calls before the Gemini response failed. Check each recorded success or failure in Work Queue and Work History; no tool was retried automatically.',
             toolCalls,
+            provider: 'gemini',
+            model: 'gemini-3.8-flash'
+          };
+        }
+        if (enableGrounding) {
+          return {
+            text: 'Gemini Search Grounding is temporarily unavailable. HAL has not substituted an ungrounded answer; retry when Google Search is available.',
             provider: 'gemini',
             model: 'gemini-3.8-flash'
           };

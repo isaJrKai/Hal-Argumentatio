@@ -40,6 +40,30 @@ export function resolveChatProvider(availability: ChatProviderAvailability): Cha
     if (nemotronConfigured) return 'nemotron';
   }
 
+  // Provider-specific fallback order preserves the product's normal routing:
+  // Gemini -> Nemotron -> Anthropic -> OpenAI, except when a requested
+  // provider has its own explicit, tested fallback preference.
+  if (requested === 'gemini' && !geminiConfigured) {
+    if (anthropicConfigured) return 'anthropic';
+    if (nemotronConfigured) return 'nemotron';
+    if (openaiConfigured) return 'openai';
+  }
+  if (requested === 'nemotron' && !nemotronConfigured) {
+    if (geminiConfigured) return 'gemini';
+    if (anthropicConfigured) return 'anthropic';
+    if (openaiConfigured) return 'openai';
+  }
+  if (requested === 'anthropic' && !anthropicConfigured) {
+    if (geminiConfigured) return 'gemini';
+    if (nemotronConfigured) return 'nemotron';
+    if (openaiConfigured) return 'openai';
+  }
+  if (requested === 'openai' && !openaiConfigured) {
+    if (geminiConfigured) return 'gemini';
+    if (nemotronConfigured) return 'nemotron';
+    if (anthropicConfigured) return 'anthropic';
+  }
+
   if (!requested) {
     if (geminiConfigured) return 'gemini';
     if (nemotronConfigured) return 'nemotron';
