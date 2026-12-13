@@ -63,3 +63,16 @@ This is a product-wide visual-system and representative high-use route correctio
 ## Verification required
 
 Run type-check, the complete test suite and production build. Review the global shell and representative routes at phone, tablet and desktop widths. Confirm keyboard focus and text selection, and inspect the authenticated experience rather than relying only on the sign-in page.
+
+
+## Corrective refinement — intentional containment (13 December 2026)
+
+The first open-canvas pass overcorrected on selected screens: removing a frame is not automatically a usability improvement. Visual boundaries must distinguish independent controls, functional areas and configuration responsibilities where proximity alone is not enough.
+
+- Global Search is a bounded control and its `⌘K` shortcut is a distinct, lightly bounded keycap. Ask HAL remains open and unframed because it is a conversational entry point, not a search field.
+- Home's workspace summary, market context, demand forecast, pipeline, prospect breakdown and connected-apps modules each receive a quiet, consistent surface. These are independent areas with different information and actions; the boundary prevents adjacent content from visually running together.
+- Each connected-app tile has its own restrained boundary so its provider, configuration state and Configure action read as one unit.
+- The KPI briefing keeps its ruled strip and internal dividers rather than becoming another card. The small task and recent-activity summaries remain open because spacing and a simple divider are sufficient.
+- Configuration screens retain section-level boundaries around separate responsibilities. Inputs, selects, status messages, dialogs and selectable controls retain their own functional affordances.
+
+This is a selective correction, not a return to wrapping every element in a card. Do not propagate `hal-overview-surface` to every section by default; add a surface only when it represents a distinct task, independent control group or information domain.

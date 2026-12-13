@@ -1718,3 +1718,20 @@ aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child,
     white-space: nowrap;
   }
 }
+
+
+/* Purposeful containment on Home: independent, information-dense work areas
+   receive one quiet surface; KPI and task/activity flows remain open. */
+.hal-overview-surface {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border-dim);
+  border-radius: 12px;
+  background: var(--bg-raised);
+}
+@media (max-width: 767px) {
+  .hal-overview-surface {
+    padding: 16px;
+    border-radius: 10px;
+  }
+}
