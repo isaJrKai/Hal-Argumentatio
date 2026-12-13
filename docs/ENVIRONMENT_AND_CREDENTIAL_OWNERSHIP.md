@@ -21,7 +21,7 @@ AI provider runtime wiring:
 - Gemini, NVIDIA Nemotron, Anthropic and OpenAI keys can be stored per tenant in the encrypted connector vault.
 - The authenticated chat route resolves each tenant key and passes it to the corresponding server-side SaaS adapter. A tenant key takes precedence over the deployment-level provider key.
 - The NVIDIA Nemotron key is a first-class Settings field. If NVIDIA's hosted function-calling tool becomes degraded before a tool executes, HAL retries that response as text-only. No tool success is claimed.
-- OpenAI keys are now consumed by the OpenAI Chat Completions adapter for chat and server-provided function calls; the default model is `gpt-6.3-astra` and can be overridden with the deployment setting `HAL_OPENAI_MODEL`.
+- OpenAI keys are now consumed by the OpenAI Responses API adapter for chat and server-provided function calls; the default model is `gpt-6.3-astra` and can be overridden with the deployment setting `HAL_OPENAI_MODEL`.
 - The admin-only live AI diagnostics endpoint probes the same tenant-first credentials for all four providers. A saved flag alone is not proof of connectivity; use the live probe.
 - Resend password-reset delivery still reads deployment-level `RESEND_API_KEY` or a legacy bootstrap path; saving a tenant Resend key is not proof it is used.
 - Meta credentials are stored in the tenant vault. The access token and ad-account identifier are configuration only; Meta API connectivity and ad operations are not verified by saving them.
