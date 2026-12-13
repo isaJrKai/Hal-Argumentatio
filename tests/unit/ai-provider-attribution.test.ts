@@ -8,8 +8,8 @@ describe('AI provider identity and attribution', () => {
   it('uses NVIDIA Nemotron model IDs only and avoids retired or unrelated model families', () => {
     expect(nemotronSource).not.toContain('openai/gpt-oss-20b');
     expect(nemotronSource).not.toContain('meta/llama-3.2-11b-vision-instruct');
-    expect(nemotronSource).toContain('nvidia/nemotron-3.5-lightning-30b-a3b');
-    expect(nemotronSource).toContain('nvidia/nemotron-3-nano-30b-a3b');
+    expect(nemotronSource).toContain('nvidia/nemotron-3.5-bolt-e4b');
+    expect(nemotronSource).not.toContain('nvidia/nemotron-3-nano-30b-a3b');
     expect(nemotronSource).not.toContain('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
   });
 
