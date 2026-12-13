@@ -70,7 +70,7 @@ describe('Mudaala-informed HAL visual system', () => {
 
   it('keeps Home pipeline stages as selectable rows rather than coloured pill cards', () => {
     expect(overview).toContain('aria-pressed={selectedStage === \'new\'}');
-    expect(overview).toContain('border-l-2 border-border-dim/70');
+    expect(overview).toContain('border-b border-border-dim/70 border-l-2');
     expect(overview).toContain('↓ {rate1to2}% qualification');
     expect(overview).not.toContain('rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border');
     expect(overview).not.toContain('bg-indigo-500/20');
