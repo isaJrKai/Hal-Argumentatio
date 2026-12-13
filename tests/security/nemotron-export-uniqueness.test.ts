@@ -5,7 +5,7 @@ const source = readFileSync('src/services/nemotron.ts', 'utf8');
 
 describe('Nemotron service export contract', () => {
   it('declares each public service export exactly once', () => {
-    const exportedNames = [...source.matchAll(/^\\s*export\\s+(?:async\\s+)?(?:function|type|const|class)\\s+(\\w+)/gm)]
+    const exportedNames = [...source.matchAll(/^\s*export\s+(?:async\s+)?(?:function|type|const|class)\s+(\w+)/gm)]
       .map((match) => match[1]);
     const expected = [
       'cleanJSONResponse',
