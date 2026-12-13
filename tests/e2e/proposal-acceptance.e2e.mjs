@@ -37,7 +37,12 @@ test('Document Studio persists, approves, and captures client proposal acceptanc
     }, token);
     await page.goto('/');
     await page.locator('aside.w-60').getByRole('button', { name: 'Build', exact: true }).click();
-    await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Documents', exact: true }).click();
+    const buildShortcuts = page.locator('.hal-workspace-shortcuts');
+    const documentsShortcut = buildShortcuts.getByRole('button', { name: 'Documents', exact: true });
+    if (await documentsShortcut.count() === 0) {
+      await buildShortcuts.getByRole('button', { name: /^More \\(/ }).click();
+    }
+    await buildShortcuts.getByRole('button', { name: 'Documents', exact: true }).click();
     await expect(page.getByText('Persisted client proposals')).toBeVisible();
 
     await page.getByLabel('Saved lead').selectOption(leadId);
