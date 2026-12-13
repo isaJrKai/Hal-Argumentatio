@@ -11,6 +11,10 @@ const badge = read('src/components/ui/Badge.tsx');
 const metric = read('src/components/ui/MetricCard.tsx');
 const engage = read('src/components/UnifiedCommunicationsHub.tsx');
 const overview = read('src/components/OverviewPanel.tsx');
+const leads = read('src/components/LeadsPanel.tsx');
+const landingStudio = read('src/components/LandingPageStudioPanel.tsx');
+const workQueue = read('src/components/WorkQueuePanel.tsx');
+const delivery = read('src/components/DeliveryHub.tsx');
 const empty = read('src/components/ui/EmptyState.tsx');
 const table = read('src/components/ui/Table.tsx');
 const button = read('src/components/ui/Button.tsx');
@@ -78,6 +82,54 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(engage).toContain('aria-label="Calendar"');
     expect(engage).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl');
     expect(engage).not.toContain('p-1.5 rounded-lg bg-emerald-500/15');
+  });
+
+  it('keeps prospect discovery tools and lists on an open canvas', () => {
+    expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm p-4 space-y-4');
+    expect(leads).not.toContain('bg-card-dark border border-border-dark rounded-sm overflow-hidden');
+    expect(leads).toContain('border-y border-border-dark/60');
+    expect(leads).toContain('text-xs font-semibold text-brand hover:text-text-primary');
+    expect(leads).toContain('py-10 text-left text-text-secondary');
+  });
+
+  it('uses quiet channel, recipient and dispatch controls in Engage', () => {
+    expect(engage).toContain('lg:col-span-5 min-w-0 space-y-4 py-3');
+    expect(engage).toContain('lg:col-span-7 min-w-0 space-y-4 py-3');
+    expect(engage).toContain('border-l-2 border-amber-500');
+    expect(engage).toContain('border-b border-border-dim/60 flex items-center justify-between');
+    expect(engage).not.toContain('rounded-2xl bg-bg-raised border border-border-dim p-4');
+  });
+
+  it('turns Landing Studio segmented control trays into text tabs', () => {
+    expect(landingStudio).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs');
+    expect(landingStudio).not.toContain('bg-gradient-to-r from-amber-500 to-orange-500');
+    expect(landingStudio).toContain('border-b border-border-dim/70');
+    expect(landingStudio).toContain('border-amber-500 text-amber-600');
+    expect(landingStudio).toContain('bg-accent hover:bg-accent/90 text-accent-contrast');
+  });
+
+  it('flattens Operate task containers without removing input affordances', () => {
+    expect(workQueue).toContain('form onSubmit={createTask} className="border-y border-border-dim/70 py-4 space-y-3"');
+    expect(workQueue).toContain('mt-1 w-full rounded-md bg-bg-base border border-border-default');
+    expect(workQueue).not.toContain('form onSubmit={createTask} className="border border-border-default bg-bg-raised rounded-xl');
+    expect(workQueue).not.toContain('border border-border-default bg-bg-raised rounded-lg p-4');
+    expect(workQueue).toContain('border-b border-border-dim/70 py-4');
+  });
+
+  it('keeps Delivery project and milestone structure without stacking cards', () => {
+    expect(delivery).toContain('py-3 border-y border-border-dim/70 space-y-3');
+    expect(delivery).toContain('px-2 py-3 border-b border-l-2 cursor-pointer');
+    expect(delivery).toContain('py-3 border-b border-border-dim/50');
+    expect(delivery).not.toContain('bg-bg-raised border border-border-dim rounded-sm p-5 space-y-4');
+    expect(delivery).not.toContain('p-3.5 rounded-sm border transition-all');
+    expect(delivery).toContain('bg-bg-raised border border-border-dim rounded-sm max-w-md');
+  });
+
+  it('keeps the Home pipeline selectable without rounded stage pills', () => {
+    expect(overview).toContain('min-h-10 px-2 py-2 flex items-center justify-between');
+    expect(overview).not.toContain('w-full text-left relative h-10 rounded-lg px-3.5');
+    expect(overview).toContain('border-l-2 border-accent font-semibold');
+    expect(overview).toContain('absolute bottom-0 left-0 h-px');
   });
 
   it('marks navigation selection without a rounded tile', () => {
