@@ -21,7 +21,7 @@ describe('AI provider identity and attribution', () => {
 
   it('uses low thinking effort on latency-sensitive Gemini and Hermes paths', () => {
     expect(geminiSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
-    expect(geminiSource).not.toMatch(/temperature:\\s*0\\.[234],/);
+    expect(geminiSource).not.toMatch(/temperature:\s*0\.[234],/);
     expect(hermesSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
     expect(nemotronSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
   });
