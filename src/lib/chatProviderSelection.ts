@@ -35,15 +35,6 @@ export function resolveChatProvider(availability: ChatProviderAvailability): Cha
   if (requested === 'openai' && openaiConfigured) return 'openai';
   if (requested === 'dual' && geminiConfigured && nemotronConfigured) return 'dual';
 
-  const requestedProviderUnavailable =
-    (requested === 'anthropic' && !anthropicConfigured) ||
-    (requested === 'gemini' && !geminiConfigured) ||
-    (requested === 'nemotron' && !nemotronConfigured) ||
-    (requested === 'openai' && !openaiConfigured);
-
-  if (requestedProviderUnavailable && anthropicConfigured) return 'anthropic';
-  if (requestedProviderUnavailable && openaiConfigured) return 'openai';
-
   if (requested === 'dual') {
     if (geminiConfigured) return 'gemini';
     if (nemotronConfigured) return 'nemotron';

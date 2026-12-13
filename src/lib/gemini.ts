@@ -724,7 +724,7 @@ RESPONSE STANDARD
         { role: 'user' as const, content: message }
       ];
       const result = await callAnthropicWithTools({
-        apiKey: providerApiKeys!.anthropic!,
+        apiKey: providerApiKeys?.anthropic || process.env.ANTHROPIC_API_KEY || '',
         system: systemInstruction,
         messages: anthropicMessages,
         tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
