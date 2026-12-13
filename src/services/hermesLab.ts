@@ -431,7 +431,8 @@ Generate the complete, unshortened asset now in valid JSON format.`;
           contents: userPrompt,
           config: {
             systemInstruction,
-            responseMimeType: 'application/json'
+            responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: 'LOW' }
           }
         });
         parsedResponse = safeExtractJson(resp.text || '{}');
@@ -890,7 +891,8 @@ Respond in the required JSON format.`;
         contents: prompt,
         config: {
           systemInstruction,
-          responseMimeType: 'application/json'
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingLevel: 'LOW' }
         }
       });
       parsed = safeExtractJson(resp.text || '{}');
