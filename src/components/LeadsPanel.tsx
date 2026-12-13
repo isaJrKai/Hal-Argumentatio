@@ -912,7 +912,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
               <span className="block text-[10px] text-text-secondary uppercase">Total Records</span>
               <span className="text-sm font-semibold text-text-primary mt-0.5 block">{leads.length}</span>
             </div>
-            <div className="px-3.5 py-1.5 border border-border-dim rounded bg-bg-raised text-center min-w-[100px]">
+            <div className="min-w-[88px] text-left">
               <span className="block text-[10px] text-text-secondary uppercase">Converted</span>
               <span className="text-sm font-semibold text-positive mt-0.5 block">{leads.filter(l => l.status === 'converted' || l.status === 'closed_won').length}</span>
             </div>
