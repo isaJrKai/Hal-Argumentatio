@@ -50,7 +50,8 @@ test('HAL typography and icon proportions stay consistent across breakpoints', a
     const mobile = viewport.width < 768;
     expect(measured.bodySize, `body text at ${viewport.width}px`).toBe(mobile ? '16px' : '15px');
     expect(measured.headingSize, `workspace title at ${viewport.width}px`).toBe(mobile ? '20px' : '22px');
-    expect(measured.eyebrowSize, `workspace eyebrow at ${viewport.width}px`).toBe('12px');
+    // The generic Workspace eyebrow is intentionally removed to reduce redundant chrome.
+    expect(measured.eyebrowSize).toBeNull();
     expect(measured.navLabelSize, `navigation label at ${viewport.width}px`).toBe('14px');
     expect(measured.navIconWidth, `navigation icon at ${viewport.width}px`).toBe('18px');
     expect(measured.actionIconWidth, `global action icon at ${viewport.width}px`).toBe('17px');
