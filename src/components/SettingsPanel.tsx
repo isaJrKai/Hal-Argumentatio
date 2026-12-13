@@ -323,6 +323,7 @@ export default function SettingsPanel({
   // Real connector API keys configuration state
   const [connectorKeys, setConnectorKeys] = useState({
     gemini: '',
+    nvidia: '',
     openai: '',
     anthropic: '',
     stripe: '',
@@ -346,7 +347,7 @@ export default function SettingsPanel({
   const [assistantProviderPreference, setAssistantProviderPreference] = useState(() => {
     if (typeof window === 'undefined') return 'auto';
     const saved = window.localStorage.getItem('hal_active_ai');
-    return saved && ['gemini', 'nemotron', 'anthropic', 'dual'].includes(saved) ? saved : 'auto';
+    return saved && ['gemini', 'nemotron', 'anthropic', 'openai', 'dual'].includes(saved) ? saved : 'auto';
   });
   const [connectorSaving, setConnectorSaving] = useState<Record<string, boolean>>({});
   const [googleAdsSyncing, setGoogleAdsSyncing] = useState(false);
@@ -1070,7 +1071,7 @@ export default function SettingsPanel({
         <p className="text-xs text-inherit opacity-80 leading-relaxed font-sans">
           Add credentials only for integrations that your workspace is authorized to use. Saved secrets are encrypted server-side. A saved key is not proof of provider connectivity or an enabled feature.
         </p>
-        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini and Claude are available to HAL's central assistant when a valid server or tenant credential is available. Provider choice is configured above; no model picker is shown inside everyday workspaces. OpenAI credentials can be stored but are not yet connected to inference.</p>
+        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini, NVIDIA Nemotron, Claude and OpenAI can be used by HAL's central assistant through the authenticated server routes. Workspace keys are encrypted and take precedence for that workspace; deployment keys remain available as defaults.</p>
 
         <div className={`mt-4 p-4 rounded-xl border ${innerBg} ${borderCol} space-y-2`}>
           <label htmlFor="hal-assistant-provider" className="block text-xs font-semibold text-text-primary">HAL assistant model preference</label>
@@ -1093,13 +1094,14 @@ export default function SettingsPanel({
             <option value="gemini">Google Gemini</option>
             <option value="nemotron">NVIDIA Nemotron</option>
             <option value="anthropic">Anthropic Claude</option>
+            <option value="openai">OpenAI</option>
             <option value="dual">Gemini + Nemotron</option>
           </select>
           <p className="text-[11px] leading-relaxed text-text-secondary">
             This is a preference, not a credential. HAL verifies that the selected provider is configured and falls back to another available provider when needed. Choose Automatic to let HAL route each conversation.
           </p>
           <p className="text-[11px] leading-relaxed text-text-tertiary">
-            Claude can be selected here, but it is usable only when an Anthropic key is configured below. OpenAI keys can currently be stored, but OpenAI chat inference is not yet connected.
+            A selected provider is tried first. If it is unavailable, HAL falls back to other configured providers. API keys are never returned to the browser.
           </p>
         </div>
 
@@ -1113,6 +1115,7 @@ export default function SettingsPanel({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-sans">
             {([
               { id: 'gemini', label: 'Google Gemini', placeholder: 'Google AI Studio API key', env: 'GEMINI_API_KEY', brand: 'googlegemini' },
+              { id: 'nvidia', label: 'NVIDIA Nemotron', placeholder: 'NVIDIA NIM API key', env: 'NVIDIA_API_KEY', brand: 'nvidia' },
               { id: 'openai', label: 'OpenAI', placeholder: 'OpenAI API key', env: 'OPENAI_API_KEY', brand: 'openai' },
               { id: 'anthropic', label: 'Anthropic Claude', placeholder: 'Anthropic API key', env: 'ANTHROPIC_API_KEY', brand: 'anthropic' }
             ] as const).map(provider => (
@@ -1137,7 +1140,7 @@ export default function SettingsPanel({
                     {connectorSaving[provider.id] ? 'Saving…' : 'Save credential'}
                   </button>
                 </div>
-                <span className="text-[11px] text-text-secondary block">Stored encrypted. Saving does not test provider access.</span>
+                <span className="text-[11px] text-text-secondary block">Stored encrypted. HAL uses this workspace key for live assistant requests; System Health can test provider access.</span>
               </div>
             ))}
             {/* Stripe */}
