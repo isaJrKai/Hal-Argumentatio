@@ -65,7 +65,7 @@ async function chooseMobileNavigation(page, label) {
     await expect(shortcuts).toBeVisible();
     let section = shortcuts.getByRole('button', { name: label, exact: true });
     if (await section.count() === 0) {
-      await shortcuts.getByRole('button', { name: /^More \\(/ }).click();
+      await shortcuts.getByRole('button', { name: /^More/ }).click();
       section = shortcuts.getByRole('button', { name: label, exact: true });
     }
     await section.scrollIntoViewIfNeeded();

@@ -40,7 +40,7 @@ test('Document Studio persists, approves, and captures client proposal acceptanc
     const buildShortcuts = page.locator('.hal-workspace-shortcuts');
     const documentsShortcut = buildShortcuts.getByRole('button', { name: 'Documents', exact: true });
     if (await documentsShortcut.count() === 0) {
-      await buildShortcuts.getByRole('button', { name: /^More \\(/ }).click();
+      await buildShortcuts.getByRole('button', { name: /^More/ }).click();
     }
     await buildShortcuts.getByRole('button', { name: 'Documents', exact: true }).click();
     await expect(page.getByText('Persisted client proposals')).toBeVisible();
