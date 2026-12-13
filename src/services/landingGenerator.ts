@@ -79,7 +79,7 @@ export async function generateContractorLandingPage(params: ContractorGeneratorP
   let generatedCopyApplied = false;
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 12_000, retryOptions: { attempts: 1 } } });
     const systemPrompt = `You are HAL's master direct-response landing page copywriter enforcing the non-negotiable Landing Page Builder Rules.
 Strict rules:
 1. One primary conversion goal: ${primaryGoal || 'Request a quote or assessment'}. Competing primary CTAs are banned.
@@ -108,7 +108,7 @@ Return ONLY a JSON object matching this schema:
 }`;
 
     let responseText: string | null = null;
-    const candidateModels = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+    const candidateModels = ['gemini-3.8-flash'];
 
     for (const model of candidateModels) {
       try {
@@ -117,7 +117,7 @@ Return ONLY a JSON object matching this schema:
           contents: `Contractor Description: "${prompt}"\nTrade: ${trade}\nCity: ${city}\nBusiness Name: ${baseTemplate.businessName}\nPhone: ${baseTemplate.phone}`,
           config: {
             systemInstruction: systemPrompt,
-            temperature: 0.3,
+            thinkingConfig: { thinkingLevel: 'LOW' },
             responseMimeType: 'application/json'
           }
         });
@@ -363,7 +363,7 @@ STRICT RULES:
 Current Section Data:
 ${JSON.stringify(currentData, null, 2)}`;
 
-  const candidateModels = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.1-flash-lite'];
+  const candidateModels = ['gemini-3.8-flash'];
   for (const model of candidateModels) {
     try {
       const response = await ai.models.generateContent({
@@ -371,7 +371,7 @@ ${JSON.stringify(currentData, null, 2)}`;
         contents: `Polish this section based on: "${prompt}"`,
         config: {
           systemInstruction: systemPrompt,
-          temperature: 0.3,
+          thinkingConfig: { thinkingLevel: 'LOW' },
           responseMimeType: 'application/json'
         }
       });
