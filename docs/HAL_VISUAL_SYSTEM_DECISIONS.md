@@ -25,13 +25,15 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 
 - Simplified the global header: territory selection, search, Ask HAL, notifications and account actions no longer default to bordered mini-cards.
 - Changed workspace shortcuts from filled bordered pills to plain text destinations with a restrained active underline.
-- Removed decorative icon tiles from desktop and mobile primary navigation.
+- Removed decorative icon tiles from desktop and mobile primary navigation; current selection is indicated by an accent line instead of a filled rounded tile.
 - Removed the unverified static v2.0 marker.
 - Flattened default shared Card and MetricCard surfaces; explicit raised/accent/error/warning/success treatments remain available when a page needs them.
 - Made the shared Badge textual by default, with small semantic dots only for active, warning and danger states.
 - Rewrote shared empty states around the reason, next useful action and expected outcome without a dashed card or icon medallion.
 - Reduced the visual frame around shared tables while retaining row dividers and header structure.
 - Made secondary buttons quiet by default; outline remains available when an action genuinely needs a control boundary.
+- Reworked the Home summary, Market Context and KPI briefing to use one open canvas, measured spacing and simple data dividers instead of nested cards.
+- Removed the outer card frames from the forecast and pipeline modules, simplified forecast status treatments, and retained the selectable pipeline stages as controls.
 - Added a workspace-level surface correction for repeated card-like wrappers without changing data contracts or routes.
 
 ## Audit coverage and limitations
