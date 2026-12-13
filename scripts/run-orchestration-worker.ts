@@ -1,8 +1,9 @@
 import 'dotenv/config';
-import { getPostgresPool } from '../src/db/postgres';
+import { createPool } from '../src/db/index';
 import { applyDatabaseMigrations } from '../src/db/migrations/runner';
 import { createDefaultWorkflowHandlers } from '../src/orchestration/worker/handlers';
 import { startWorkflowWorker } from '../src/orchestration/worker/runtime';
+import { startHermesQueueWorker } from '../src/services/hermesQueueWorker';
 
 function readInteger(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name];
@@ -15,7 +16,7 @@ function readInteger(name: string, fallback: number, min: number, max: number): 
 }
 
 async function main(): Promise<void> {
-  const pool = getPostgresPool();
+  const pool = createPool();
   if (!pool) {
     throw new Error('PostgreSQL is required for the orchestration worker.');
   }
@@ -78,16 +79,26 @@ async function main(): Promise<void> {
       batchSize,
       leaseSeconds,
       enabledHandlers: ['workspace_context_read', 'task_create'],
+      hermesTaskQueue: 'enabled',
+      hermesTaskTypes: ['hermes_lab_asset', 'hermes_agent_task'],
       externalMessaging: false,
     });
 
-    await startWorkflowWorker(pool, createDefaultWorkflowHandlers(), {
-      workerId,
-      pollIntervalMs,
-      batchSize,
-      leaseSeconds,
-      signal: controller.signal,
-    });
+    await Promise.all([
+      startWorkflowWorker(pool, createDefaultWorkflowHandlers(), {
+        workerId,
+        pollIntervalMs,
+        batchSize,
+        leaseSeconds,
+        signal: controller.signal,
+      }),
+      startHermesQueueWorker({
+        workerId: `${workerId}:hermes-queue`,
+        pollIntervalMs: readInteger('HAL_HERMES_QUEUE_POLL_INTERVAL_MS', 750, 250, 30000),
+        batchSize: readInteger('HAL_HERMES_QUEUE_BATCH_SIZE', 1, 1, 5),
+        signal: controller.signal,
+      }),
+    ]);
   } finally {
     await pool.end();
   }
