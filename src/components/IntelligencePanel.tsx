@@ -118,9 +118,9 @@ export default function IntelligencePanel({
   // Grounding state
   const [enableGrounding, setEnableGrounding] = useState(false);
   const [lastInferenceLabel, setLastInferenceLabel] = useState('');
-  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
+  const [activeAi, setActiveAi] = useState<'auto' | 'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
     const saved = localStorage.getItem('hal_active_ai');
-    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
+    return (saved === 'auto' || saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'auto';
   });
   
   // Chat state
@@ -455,6 +455,26 @@ export default function IntelligencePanel({
                     <button
                       type="button"
                       onClick={() => {
+                        setActiveAi('auto');
+                        localStorage.setItem('hal_active_ai', 'auto');
+                        toast({
+                          variant: 'success',
+                          title: 'Automatic routing selected',
+                          description: 'HAL chooses the first available provider and falls back when a service is unavailable.'
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase transition-all ${
+                        activeAi === 'auto'
+                          ? 'bg-accent/15 text-accent border border-accent/20'
+                          : 'text-text-tertiary hover:text-text-secondary border border-transparent'
+                      }`}
+                      title="HAL automatically chooses an available AI provider for each conversation."
+                    >
+                      Auto
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
                         setActiveAi('gemini');
                         localStorage.setItem('hal_active_ai', 'gemini');
                         toast({
@@ -563,7 +583,7 @@ export default function IntelligencePanel({
                   </button>
 
                   <span className="text-[9px] font-mono text-text-tertiary hidden xl:inline">
-                    SELECTED ROUTE: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : activeAi === 'anthropic' ? 'ANTHROPIC CLAUDE' : activeAi === 'openai' ? 'OPENAI' : 'NVIDIA NEMOTRON'}
+                    SELECTED ROUTE: {activeAi === 'auto' ? 'AUTO ROUTING' : activeAi === 'gemini' ? 'GOOGLE GEMINI' : activeAi === 'anthropic' ? 'ANTHROPIC CLAUDE' : activeAi === 'openai' ? 'OPENAI' : 'NVIDIA NEMOTRON'}
                   </span>
                 </div>
               </div>
