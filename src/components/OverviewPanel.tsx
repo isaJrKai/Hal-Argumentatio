@@ -694,20 +694,18 @@ export default function OverviewPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'new' ? null : 'new')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
-                        selectedStage === 'new'
-                          ? 'bg-indigo-500/20 border-indigo-500/50 shadow-xs ring-1 ring-indigo-500/40'
-                          : 'bg-indigo-500/10 hover:bg-indigo-500/15 border-indigo-500/20'
+                      className={`w-full text-left relative min-h-10 px-2 py-2 flex items-center justify-between text-xs transition-colors cursor-pointer border-b border-border-dim/60 hover:bg-bg-subtle/40 ${
+                        selectedStage === 'new' ? 'bg-bg-subtle/40 border-l-2 border-accent font-semibold' : 'border-l-2 border-transparent'
                       }`}
                     >
                       {/* Background visual proportional track */}
-                      <div className="absolute inset-y-0 left-0 bg-indigo-500/15 w-full -z-0 pointer-events-none" />
+                      <div className="absolute bottom-0 left-0 h-px bg-indigo-500/60 pointer-events-none"  />
                       <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
                         <span className="w-2 h-2 rounded-full bg-indigo-500 shadow-xs" />
                         1. New Prospects
                       </span>
                       <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-indigo-500/30">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">
                           {c1}
                         </span>
                         <span className="text-[11px] font-sans font-medium text-text-primary">100% pool</span>
@@ -716,7 +714,7 @@ export default function OverviewPanel({
                     {/* Funnel Bridge 1 -> 2 */}
                     <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
                       <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
+                      <span className="text-[11px] font-sans font-medium text-text-secondary">
                         ↓ {rate1to2}% qualification
                       </span>
                       <span className="h-2 w-px bg-border-dim" />
@@ -728,14 +726,12 @@ export default function OverviewPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'contacted' ? null : 'contacted')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
-                        selectedStage === 'contacted'
-                          ? 'bg-info-dim border-info/50 shadow-xs ring-1 ring-info/40'
-                          : 'bg-info-dim/60 hover:bg-info-dim border-info/20'
+                      className={`w-full text-left relative min-h-10 px-2 py-2 flex items-center justify-between text-xs transition-colors cursor-pointer border-b border-border-dim/60 hover:bg-bg-subtle/40 ${
+                        selectedStage === 'contacted' ? 'bg-bg-subtle/40 border-l-2 border-accent font-semibold' : 'border-l-2 border-transparent'
                       }`}
                     >
                       <div 
-                        className="absolute inset-y-0 left-0 bg-info/10 -z-0 pointer-events-none" 
+                        className="absolute bottom-0 left-0 h-px bg-info/70 pointer-events-none"  
                         style={{ width: `${Math.min(100, Math.max(12, (c2 / (c1 || 1)) * 100))}%` }} 
                       />
                       <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
@@ -743,7 +739,7 @@ export default function OverviewPanel({
                         2. Audited & Qualified
                       </span>
                       <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-info/30">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">
                           {c2}
                         </span>
                         <span className="text-[11px] font-sans text-info font-medium">{rate1to2}% retained</span>
@@ -752,7 +748,7 @@ export default function OverviewPanel({
                     {/* Funnel Bridge 2 -> 3 */}
                     <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
                       <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
+                      <span className="text-[11px] font-sans font-medium text-text-secondary">
                         ↓ {rate2to3}% proposal rate
                       </span>
                       <span className="h-2 w-px bg-border-dim" />
@@ -764,14 +760,12 @@ export default function OverviewPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'proposal' ? null : 'proposal')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
-                        selectedStage === 'proposal'
-                          ? 'bg-warning-dim border-warning/50 shadow-xs ring-1 ring-warning/40'
-                          : 'bg-warning-dim/60 hover:bg-warning-dim border-warning/20'
+                      className={`w-full text-left relative min-h-10 px-2 py-2 flex items-center justify-between text-xs transition-colors cursor-pointer border-b border-border-dim/60 hover:bg-bg-subtle/40 ${
+                        selectedStage === 'proposal' ? 'bg-bg-subtle/40 border-l-2 border-accent font-semibold' : 'border-l-2 border-transparent'
                       }`}
                     >
                       <div 
-                        className="absolute inset-y-0 left-0 bg-warning/10 -z-0 pointer-events-none" 
+                        className="absolute bottom-0 left-0 h-px bg-warning/70 pointer-events-none"  
                         style={{ width: `${Math.min(100, Math.max(12, (c3 / (c1 || 1)) * 100))}%` }} 
                       />
                       <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
@@ -779,7 +773,7 @@ export default function OverviewPanel({
                         3. Proposals Sent
                       </span>
                       <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-warning/30">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">
                           {c3}
                         </span>
                         <span className="text-[11px] font-sans text-warning font-medium">{rate2to3}% accepted</span>
@@ -788,7 +782,7 @@ export default function OverviewPanel({
                     {/* Funnel Bridge 3 -> 4 */}
                     <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
                       <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
+                      <span className="text-[11px] font-sans font-medium text-text-secondary">
                         ↓ {rate3to4}% close rate
                       </span>
                       <span className="h-2 w-px bg-border-dim" />
@@ -800,14 +794,12 @@ export default function OverviewPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'converted' ? null : 'converted')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
-                        selectedStage === 'converted'
-                          ? 'bg-positive-dim border-positive/50 shadow-xs ring-1 ring-positive/40'
-                          : 'bg-positive-dim/60 hover:bg-positive-dim border-positive/20'
+                      className={`w-full text-left relative min-h-10 px-2 py-2 flex items-center justify-between text-xs transition-colors cursor-pointer border-b border-border-dim/60 hover:bg-bg-subtle/40 ${
+                        selectedStage === 'converted' ? 'bg-bg-subtle/40 border-l-2 border-accent font-semibold' : 'border-l-2 border-transparent'
                       }`}
                     >
                       <div 
-                        className="absolute inset-y-0 left-0 bg-positive/10 -z-0 pointer-events-none" 
+                        className="absolute bottom-0 left-0 h-px bg-positive/70 pointer-events-none"  
                         style={{ width: `${Math.min(100, Math.max(12, (c4 / (c1 || 1)) * 100))}%` }} 
                       />
                       <span className="text-positive flex items-center gap-2 relative z-10 font-semibold">
@@ -815,7 +807,7 @@ export default function OverviewPanel({
                         4. Clients Converted
                       </span>
                       <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-positive bg-bg-base/90 px-2 py-0.5 rounded-md border border-positive/30">
+                        <span className="font-mono text-sm font-semibold text-positive tabular-nums">
                           {c4}
                         </span>
                         <span className="text-[11px] font-sans text-positive font-semibold">Closed Won</span>
@@ -834,7 +826,7 @@ export default function OverviewPanel({
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="my-2 p-3 bg-bg-base rounded-lg border border-accent/30 space-y-2 overflow-hidden"
+                className="my-3 border-l-2 border-accent pl-3 py-2 space-y-2 overflow-hidden" 
               >
                 <div className="flex items-center justify-between text-[10px] font-mono border-b border-border-dim/60 pb-1.5">
                   <span className="font-bold text-accent uppercase flex items-center gap-1">
@@ -859,7 +851,7 @@ export default function OverviewPanel({
 
                 <div className="space-y-1.5 max-h-[140px] overflow-y-auto pr-1">
                   {(selectedStage ? stageFilteredLeads.slice(0, 4) : leads.slice(0, 3)).map((lead, idx) => (
-                    <div key={lead.id || idx} className="p-2 bg-bg-raised rounded border border-border-dim flex items-center justify-between text-[10.5px] font-mono hover:border-accent/50 transition-colors">
+                    <div key={lead.id || idx} className="py-2 border-b border-border-dim/50 flex items-center justify-between text-xs hover:bg-bg-subtle/30 transition-colors" >
                       <div className="space-y-0.5 min-w-0 pr-2">
                         <div className="font-bold text-text-primary truncate">{lead.businessName}</div>
                         <div className="text-[9px] text-text-secondary flex items-center gap-2 truncate">
