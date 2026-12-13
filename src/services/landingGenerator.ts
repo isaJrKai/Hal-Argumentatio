@@ -347,7 +347,7 @@ export async function regenerateLandingSection(params: SectionRegenerateParams):
     return { updatedData: currentData };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 12_000, retryOptions: { attempts: 1 } } });
   const systemPrompt = `You are HAL's master landing page copywriter.
 Task: Regenerate and polish the JSON data for section "${sectionKey}" of a high-converting contractor landing page.
 Business: ${businessName || 'Local Contractor'}
