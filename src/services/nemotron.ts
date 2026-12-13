@@ -253,7 +253,7 @@ export async function callGemini(
   const ai = getAIClient();
   if (!ai) throw new Error('GEMINI_API_KEY is not configured.');
 
-  const config: any = { temperature };
+  const config: any = { thinkingConfig: { thinkingLevel: 'LOW' } };
   if (systemInstruction) config.systemInstruction = systemInstruction;
   if (jsonMode) config.responseMimeType = 'application/json';
 
