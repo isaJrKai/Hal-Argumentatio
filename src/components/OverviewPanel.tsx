@@ -721,7 +721,7 @@ export default function OverviewPanel({
                         <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-indigo-500/30">
                           {c1}
                         </span>
-                        <span className="text-[11px] font-sans text-text-tertiary">100% pool</span>
+                        <span className="text-[11px] font-sans font-medium text-text-primary">100% pool</span>
                       </div>
                     </button>
                     {/* Funnel Bridge 1 -> 2 */}
