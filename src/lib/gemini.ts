@@ -952,16 +952,22 @@ RESPONSE STANDARD
             0.3,
             providerApiKeys?.nvidia
           );
-          return {
-            text: result.text || (result.toolCalls.length
-              ? 'I processed the available tool calls, but the model did not return a final explanation. Review Work Queue and Work History for their results.'
-              : 'Nemotron returned no response.'),
-            toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
-            provider: 'nvidia'
-          };
+          if (result.toolFallback && ((hasAnthropic && !anthropicAttempted) || (hasOpenAI && !openaiAttempted))) {
+            console.warn('[HAL Nemotron] Tool runtime degraded; continuing to another configured tool-capable provider.');
+          } else {
+            return {
+              text: result.text || (result.toolCalls.length
+                ? 'I processed the available tool calls, but the model did not return a final explanation. Review Work Queue and Work History for their results.'
+                : 'Nemotron returned no response.'),
+              toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+              provider: 'nvidia'
+            };
+          }
         }
-        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
-        return { text, provider: 'nvidia' };
+        if (!toolRuntime || !geminiTools.length) {
+          const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
+          return { text, provider: 'nvidia' };
+        }
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot fallback error:", err);
       }
@@ -990,17 +996,23 @@ RESPONSE STANDARD
             0.3,
             providerApiKeys?.nvidia
           );
-          return {
-            text: result.text || (result.toolCalls.length
-              ? 'I processed the available tool calls, but the model did not return a final explanation. Review Work Queue and Work History for their results.'
-              : 'Nemotron returned no response.'),
-            toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
-            provider: 'nvidia'
-          };
+          if (result.toolFallback && (hasGemini || (hasAnthropic && !anthropicAttempted) || (hasOpenAI && !openaiAttempted))) {
+            console.warn('[HAL Nemotron] Tool runtime degraded; continuing to another configured tool-capable provider.');
+          } else {
+            return {
+              text: result.text || (result.toolCalls.length
+                ? 'I processed the available tool calls, but the model did not return a final explanation. Review Work Queue and Work History for their results.'
+                : 'Nemotron returned no response.'),
+              toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+              provider: 'nvidia'
+            };
+          }
         }
 
-        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
-        return { text, provider: 'nvidia' };
+        if (!toolRuntime || !geminiTools.length) {
+          const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
+          return { text, provider: 'nvidia' };
+        }
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot error, trying Gemini fallback:", err);
       }

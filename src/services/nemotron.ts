@@ -66,7 +66,7 @@ export async function callNemotronWithTools(
   execute: (name: string, args: Record<string, any>) => Promise<any>,
   temperature: number = 0.3,
   apiKeyOverride?: string
-): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }> {
+): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }>; toolFallback?: boolean }> {
   const apiKey = apiKeyOverride || process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error('NVIDIA_API_KEY is not configured.');
 
@@ -168,7 +168,7 @@ export async function callNemotronWithTools(
     // function as degraded (HTTP 400). Retry once without tools so HAL can
     // still provide a normal answer; it must not claim that tools ran.
     if (/DEGRADED function cannot be invoked/i.test(String(error?.message || error))) {
-      return { text: await callNemotron(messages, temperature, false, apiKey), toolCalls: [] };
+      return { text: await callNemotron(messages, temperature, false, apiKey), toolCalls: [], toolFallback: true };
     }
     throw error;
   }

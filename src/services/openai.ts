@@ -86,10 +86,29 @@ export async function callOpenAIWithTools(args: {
 
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 500);
+      if (toolCalls.length) {
+        return {
+          text: 'OpenAI returned an error after HAL tool execution. Review Work Queue and Work History; completed actions were not repeated.',
+          toolCalls,
+          model
+        };
+      }
       throw new Error(`OpenAI Responses API failed (${response.status}): ${detail}`);
     }
 
-    const payload: any = await response.json();
+    let payload: any;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      if (toolCalls.length) {
+        return {
+          text: 'OpenAI returned an unreadable response after HAL tool execution. Review Work Queue and Work History; completed actions were not repeated.',
+          toolCalls,
+          model
+        };
+      }
+      throw error;
+    }
     const output = Array.isArray(payload.output) ? payload.output as OpenAIResponseItem[] : [];
     const calls = output.filter(item => item?.type === 'function_call').slice(0, 4);
 
