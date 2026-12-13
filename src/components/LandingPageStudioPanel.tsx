@@ -419,7 +419,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
     <div className="flex flex-col h-full w-full bg-bg-base text-text-primary select-none overflow-hidden font-sans">
       
       {/* ─── TOP STUDIO TOOLBAR ─── */}
-      <header className="px-4 py-2.5 border-b border-border-dim bg-bg-raised/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <header className="px-4 py-3 border-b border-border-dim bg-bg-raised/90 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 shrink-0">
         <button
           type="button"
           onClick={() => openHalAssistantWithContext({ title: 'Landing page draft review', source: 'landing-page-studio', prompt: [
@@ -439,7 +439,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </button>
         
         {/* Left: App Identity & Lander Switcher */}
-        <div className="flex items-center gap-3">
+        <div className="w-full min-w-0 flex items-center gap-3 sm:w-auto">
           <div className="w-8 h-8 flex items-center justify-center text-amber-500">
             <Globe className="w-4 h-4" />
           </div>
@@ -466,7 +466,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </div>
 
         {/* Center: Workspace Layout, Viewport Controls & Tab Navigation */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="w-full sm:w-auto flex items-center gap-2 flex-wrap">
           {/* Studio Tabs */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs border-b border-border-dim/70">
             <button
@@ -631,9 +631,9 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </div>
 
         {/* Right: AI Synthesis, History, Save, Share & Live Actions */}
-        <div className="flex items-center gap-2">
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
           {/* Quick Theme Selector Dropdown */}
-          <div className="flex items-center gap-1 border-b border-border-dim/70">
+          <div className="hidden sm:flex items-center gap-1 border-b border-border-dim/70">
             <Palette className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <select
               aria-label="Landing page colour preset"
@@ -690,7 +690,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             disabled={isSimulatingLead}
             onClick={handleSimulateLead}
             title="Simulate inbound homeowner dispatch request (validates encryption, database persistence, and SSE alert)"
-            className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-positive hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+            className="hidden lg:inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-positive hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
           >
             <Zap className={`w-3.5 h-3.5 ${isSimulatingLead ? 'animate-bounce' : ''}`} />
             <span className="hidden xl:inline">{isSimulatingLead ? 'Routing Lead...' : 'Test Lead'}</span>
@@ -703,7 +703,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               openInspector('landing_config', `${config.businessName} (Lander Settings)`, config);
             }}
             title="Inspect in Workspace Sidebar"
-            className="p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors cursor-pointer"
+            className="hidden md:flex p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors cursor-pointer"
           >
             <Sliders className="w-4 h-4" />
           </button>
@@ -723,7 +723,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={() => setShowHistoryModal(true)}
             title="Rollback & Version History"
-            className="p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hidden sm:flex p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
           >
             <History className="w-4 h-4" />
           </button>
@@ -744,9 +744,9 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             disabled={!savedVersionHash || isSaving || isPublished}
             onClick={handlePublishPage}
-            className="px-3 py-1.5 rounded-xl border border-emerald-600/50 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs transition"
+            className="w-full sm:w-auto min-h-9 px-3 py-2 whitespace-nowrap shrink-0 rounded-sm border border-emerald-600/50 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs transition-colors"
           >
-            {isPublished ? 'Published' : 'Approve & Publish'}
+            {isPublished ? 'Published' : 'Approve & publish'}
           </button>
 
           {/* Copy URL */}
@@ -754,7 +754,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleCopyLink}
             title="Copy Public Landing Page Link"
-            className="p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hidden sm:flex p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
           >
             {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
           </button>
@@ -764,7 +764,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleDownloadHtml}
             title="Export Standalone HTML"
-            className="p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hidden sm:flex p-2 min-h-9 text-text-secondary hover:text-amber-500 transition-colors"
           >
             <Download className="w-4 h-4" />
           </button>
@@ -784,7 +784,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <span
               aria-label="Draft not published"
               title="This draft is private until an explicit publish approval is implemented."
-              className="px-3 py-1.5 rounded-xl bg-bg-subtle text-text-tertiary font-bold text-xs border border-border-dim"
+              className="hidden sm:inline-flex px-3 py-1.5 text-xs font-medium text-text-tertiary"
             >
               Draft · Private
             </span>
@@ -792,12 +792,12 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
         </div>
 
         {/* Mobile View Toggle (Editor vs Preview) */}
-        <div className="flex md:hidden p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs w-full">
+        <div className="flex md:hidden w-full items-center gap-5 border-y border-border-dim/70 py-1 text-xs">
           <button
             type="button"
             onClick={() => setMobileActiveView('editor')}
-            className={`flex-1 py-1.5 rounded-lg font-bold transition flex items-center justify-center gap-1.5 ${
-              mobileActiveView === 'editor' ? 'bg-amber-500 text-accent-contrast shadow' : 'text-text-secondary'
+            className={`flex-1 py-2 border-b-2 font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              mobileActiveView === 'editor' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary'
             }`}
           >
             <Layout className="w-3.5 h-3.5" />
@@ -806,8 +806,8 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <button
             type="button"
             onClick={() => setMobileActiveView('preview')}
-            className={`flex-1 py-1.5 rounded-lg font-bold transition flex items-center justify-center gap-1.5 ${
-              mobileActiveView === 'preview' ? 'bg-amber-500 text-accent-contrast shadow' : 'text-text-secondary'
+            className={`flex-1 py-2 border-b-2 font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+              mobileActiveView === 'preview' ? 'border-amber-500 text-amber-600 dark:text-amber-400' : 'border-transparent text-text-secondary'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
