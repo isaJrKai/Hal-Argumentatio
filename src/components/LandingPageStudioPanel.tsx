@@ -778,7 +778,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               href={liveUrl}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-bg-subtle hover:bg-slate-700 text-text-primary font-bold text-xs transition flex items-center gap-1.5 border border-border-dim"
+              className="hal-studio-live-link px-3 py-1.5 rounded-xl bg-bg-subtle hover:bg-slate-700 text-text-primary font-bold text-xs transition flex items-center gap-1.5 border border-border-dim"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Live</span>
