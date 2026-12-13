@@ -47,13 +47,15 @@ async function main(): Promise<void> {
       work_events: string | null;
       workflow_steps: string | null;
       capability_definitions: string | null;
+      worker_heartbeats: string | null;
     }>(
       `SELECT
         to_regclass('public.contractors')::text AS contractors,
         to_regclass('public.work_tasks')::text AS work_tasks,
         to_regclass('public.work_events')::text AS work_events,
         to_regclass('public.workflow_steps')::text AS workflow_steps,
-        to_regclass('public.capability_definitions')::text AS capability_definitions`
+        to_regclass('public.capability_definitions')::text AS capability_definitions,
+        to_regclass('public.worker_heartbeats')::text AS worker_heartbeats`
     );
     const tables = readiness.rows[0];
     if (!tables || Object.values(tables).some((value) => !value)) {
