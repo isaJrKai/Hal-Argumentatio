@@ -9,6 +9,7 @@ const styles = read('src/index.css');
 const card = read('src/components/ui/Card.tsx');
 const badge = read('src/components/ui/Badge.tsx');
 const metric = read('src/components/ui/MetricCard.tsx');
+const overview = read('src/components/OverviewPanel.tsx');
 const empty = read('src/components/ui/EmptyState.tsx');
 const table = read('src/components/ui/Table.tsx');
 const button = read('src/components/ui/Button.tsx');
@@ -60,6 +61,21 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(decisions.toLowerCase()).toContain('open canvas by default');
     expect(decisions).toContain('Do not flatten');
     expect(styles).toContain('Inputs, tables, dialogs and intentionally distinct states retain their boundaries.');
+  });
+
+  it('keeps the Home workspace on an open canvas instead of nested summary cards', () => {
+    expect(overview).not.toContain('p-3.5 rounded-lg border ${innerBg} ${borderCol}');
+    expect(overview).not.toContain('border rounded-xl p-5 relative overflow-hidden flex flex-col justify-between');
+    expect(overview).toContain('Recent activity');
+    expect(overview).toContain('Local market context');
+    expect(overview).toContain('border-y border-border-dim/70');
+  });
+
+  it('marks navigation selection without a rounded tile', () => {
+    expect(styles).toContain('aside.w-60 .hal-nav-item[aria-current="page"]');
+    expect(styles).toContain('border-radius: 0 !important');
+    expect(styles).toContain('.hal-mobile-bottom-nav button.is-active::before');
+    expect(styles).toContain('background: transparent !important');
   });
 
   it('removes decorative icon tiles and unverified version chrome from the shell', () => {
