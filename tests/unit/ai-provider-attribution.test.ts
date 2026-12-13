@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const nemotronSource = readFileSync('src/services/nemotron.ts', 'utf8');
 const geminiSource = readFileSync('src/lib/gemini.ts', 'utf8');
+const hermesSource = readFileSync('src/services/hermesLab.ts', 'utf8');
 
 describe('AI provider identity and attribution', () => {
   it('uses NVIDIA Nemotron model IDs only and avoids retired or unrelated model families', () => {
@@ -16,6 +17,13 @@ describe('AI provider identity and attribution', () => {
   it('labels Nemotron results as Nemotron and does not claim an incorrect 70B model', () => {
     expect(geminiSource).toContain("source: 'nvidia-nemotron'");
     expect(geminiSource).not.toContain('nvidia-nemotron-70b');
+  });
+
+  it('uses low thinking effort on latency-sensitive Gemini and Hermes paths', () => {
+    expect(geminiSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
+    expect(geminiSource).not.toMatch(/temperature:\\s*0\\.[234],/);
+    expect(hermesSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
+    expect(nemotronSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
   });
 
   it('uses current Gemini 3.8 wording for the configured Gemini 3.8 Flash model', () => {
