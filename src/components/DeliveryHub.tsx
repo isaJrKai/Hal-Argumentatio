@@ -213,12 +213,8 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       {/* HEADER */}
       <div className="border-b border-border-dim/60 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold tracking-wide text-brand uppercase">
-              Phase 4: Operations & Fulfillment
-            </span>
-            <span className="w-1 h-1 rounded-full bg-text-tertiary" />
-            <span className="text-[10px] font-mono text-text-secondary">CLIENT ONBOARDING & PROJECT DELIVERY HUB</span>
+          <div className="text-[11px] font-semibold tracking-wide text-brand uppercase">
+            Client operations
           </div>
           <h2 className="text-xl font-bold tracking-tight text-text-primary mt-1">Client Delivery Hub</h2>
           <p className="text-xs text-text-secondary max-w-2xl mt-0.5">
