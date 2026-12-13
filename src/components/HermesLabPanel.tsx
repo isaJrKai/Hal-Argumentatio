@@ -378,6 +378,37 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
     setPromptOverride(tool.defaultPrompt || '');
   };
 
+  const waitForHermesTask = async (taskId: string) => {
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      const response = await apiFetch('/api/work-tasks?limit=100', {
+        headers: getAuthHeaders()
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(body.error || 'Unable to check Hermes task progress.');
+      }
+      const task = Array.isArray(body.tasks)
+        ? body.tasks.find((item: any) => item.id === taskId)
+        : null;
+      if (!task) {
+        throw new Error('The Hermes task is not visible in this workspace queue.');
+      }
+      if (task.status === 'completed') return task;
+      if (task.status === 'failed') {
+        throw new Error(task.errorMessage || 'Hermes could not complete this task. Check its execution receipt in Work Queue.');
+      }
+      if (task.status === 'awaiting_approval') {
+        throw new Error('This task is waiting for human approval in Work Queue.');
+      }
+      if (task.status === 'cancelled') {
+        throw new Error('This Hermes task was cancelled.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    return null;
+  };
+
   const handleExecuteTool = async () => {
     if (!selectedTool || executing) return;
     setExecuting(true);
@@ -430,27 +461,21 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
         return;
       }
 
-      const executionResponse = await apiFetch('/api/mcp', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: `hermes-lab-${queued.task.id}`,
-          method: 'tools/call',
-          params: {
-            name: 'hal_execute_hermes_work_task',
-            arguments: { taskId: queued.task.id }
-          }
-        })
-      });
-      const execution = await executionResponse.json().catch(() => ({}));
-      if (!executionResponse.ok || execution.error) {
-        throw new Error(execution.error?.message || 'Hermes could not execute the queued task. Check Work Queue for its current state.');
+      // The persistent Hermes queue worker owns execution. The UI only observes
+      // the durable task and receipt; it does not race the worker with a second claim.
+      const completedTask = await waitForHermesTask(queued.task.id);
+      if (!completedTask) {
+        toast({
+          title: 'Hermes is still working',
+          message: 'The task remains in Work Queue. You can leave this screen and return to its recorded result.',
+          type: 'info'
+        });
+        return;
       }
 
-      const result = execution.result?.structuredData;
-      if (!result?.success || !result?.receipt?.artifactId) {
-        throw new Error('Hermes returned no verified artifact receipt. Check Work Queue before retrying.');
+      const result = completedTask.output;
+      if (!result?.artifactId) {
+        throw new Error('Hermes completed without a verified artifact receipt. Check Work Queue before retrying.');
       }
 
       await fetchArtifacts();
