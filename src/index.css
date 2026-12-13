@@ -817,7 +817,7 @@ textarea {
   letter-spacing: 0;
   text-transform: none;
 }
-:where(.badge) { border-radius: 9999px; font-weight: 600; }
+:where(.badge) { border-radius: 0; font-weight: 600; }
 :where(.metric-label, .label) { font-family: var(--font-sans); letter-spacing: 0.045em; }
 :where(.font-display) { font-family: var(--font-sans); }
 
@@ -1513,4 +1513,83 @@ button[aria-label="Open navigation menu"] {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
+}
+
+/* Flat-by-default visual hierarchy: use spacing and type before adding containers. */
+.hal-workspace-header {
+  min-height: 56px;
+  padding: 8px clamp(16px, 2.2vw, 32px);
+  gap: 20px;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-dim);
+}
+.hal-workspace-heading { gap: 0; }
+.hal-workspace-eyebrow { display: none; }
+.hal-workspace-heading h1 {
+  font-size: 22px !important;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.hal-workspace-shortcuts { gap: 16px; }
+.hal-workspace-shortcuts button {
+  min-height: 40px;
+  padding: 8px 2px 7px;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--text-secondary);
+  font-size: 13px !important;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+.hal-workspace-shortcuts button:hover {
+  color: var(--text-primary);
+  background: transparent !important;
+}
+.hal-workspace-shortcuts button.is-active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent) !important;
+  background: transparent !important;
+  font-weight: 600;
+}
+.hal-workspace-shortcuts button.is-overflow-toggle { color: var(--text-tertiary); }
+.hal-workspace-shortcuts button:focus-visible { outline-offset: 1px; }
+.hal-global-search-control { border-radius: 6px !important; }
+.hal-shell-footer { background: var(--bg-base); }
+
+/* Repeated card-like wrappers are flat by default inside workspaces.
+   Inputs, tables, dialogs and intentionally distinct states retain their boundaries. */
+.hal-mobile-workspace :where(div, section, article)[class*="bg-bg-raised"][class~="border"][class*="rounded"]:not([class*="fixed"]):not([class*="absolute"]) {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.hal-mobile-workspace span[class~="rounded-full"]:not([class*="w-"]):not([class*="h-"]) {
+  border-radius: 4px !important;
+}
+.hal-mobile-workspace :where(.badge) {
+  display: inline-flex;
+  align-items: center;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding-inline: 0 !important;
+  box-shadow: none !important;
+}
+
+/* 4px geometry scale: align the frame without forcing every workspace to share a width. */
+@media (max-width: 767px) {
+  .hal-workspace-header { padding-inline: 16px; }
+  .hal-workspace-main > div { padding-inline: 16px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .hal-workspace-header { padding-inline: 24px; }
+  .hal-workspace-main > div { padding-inline: 24px; }
+}
+@media (min-width: 1024px) {
+  .hal-workspace-header { padding-inline: 32px; }
+  .hal-workspace-main > div { padding-inline: 32px; }
 }

@@ -1175,12 +1175,12 @@ export default function App() {
                             }}
                             type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
                             className={`hal-nav-item min-h-[44px] px-3.5 py-2.5 w-full flex items-center text-left rounded-lg transition-all border my-1 cursor-pointer ${
-                              active ? 'text-text-primary bg-bg-subtle border-border-dim font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/60 active:bg-bg-subtle'
+                              active ? 'text-text-primary bg-transparent border-transparent font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50 active:bg-bg-subtle'
                             }`}
                           >
-                            <span className={`mr-3 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary'}`}>
-                              <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
-                            </span>
+                            <span className={`mr-3 inline-flex h-5 w-5 shrink-0 items-center justify-center ${active ? 'text-accent' : 'text-text-tertiary'}`}>
+                            <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
+                          </span>
                             <span className="hal-nav-item-label text-sm font-sans font-medium truncate flex-1">{item.label}</span>
                             {item.id === 'notifications' && notificationsAttentionCount > 0 && (
                               <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
@@ -1258,10 +1258,10 @@ export default function App() {
                         onClick={() => setActiveTab(item.id)}
                         type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
                         className={`hal-nav-item flex items-center h-10 px-2.5 w-full text-left rounded-md transition-all border ${
-                          active ? 'text-text-primary bg-bg-subtle border-border-dim/80 font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50'
+                          active ? 'text-text-primary bg-bg-subtle/60 border-transparent font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/40'
                         }`}
                       >
-                        <span className={`mr-2.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${active ? 'bg-accent-dim border-accent/25 text-accent' : 'bg-bg-subtle/70 border-border-dim/70 text-text-secondary group-hover:text-text-primary'}`}>
+                        <span className={`mr-2.5 inline-flex h-5 w-5 shrink-0 items-center justify-center ${active ? 'text-accent' : 'text-text-tertiary group-hover:text-text-primary'}`}>
                           <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
                         </span>
                         <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
@@ -1285,7 +1285,7 @@ export default function App() {
                 <img src="/hal-mark.svg" alt="" className="w-5 h-5 rounded-md" />
                 <span className="font-semibold text-text-secondary text-[11px]">HALBiz</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-accent-dim text-accent font-bold">v2.0</span>
+              
             </div>
             <button
               type="button"

@@ -36,10 +36,10 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
   const { workspaceConfig, activeCity, supportedCities, setActiveCity, setCity } = useBusinessContext();
 
   return (
-    <div className="w-full bg-bg-raised border-b border-border-dim text-text-primary z-30 shrink-0 transition-colors duration-200">
+    <div className="w-full bg-bg-base border-b border-border-dim text-text-primary z-30 shrink-0 transition-colors duration-200">
       
       {/* ─── ROW 1: PRIMARY BRAND & GLOBAL SEARCH ─── */}
-      <div className="min-h-12 sm:h-13 px-2.5 sm:px-5 flex items-center justify-between border-b border-border-dim gap-2 sm:gap-3">
+      <div className="min-h-12 sm:h-13 px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
         
         {/* Left: Mobile hamburger + Brand */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
@@ -70,7 +70,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             className="flex items-center gap-2.5 cursor-pointer group"
           >
             <div className="flex items-center gap-2.5">
-              <img src="/hal-mark.svg" alt="HAL" className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ring-1 ring-border-dim/80 shadow-sm" />
+              <img src="/hal-mark.svg" alt="HAL" className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
               <span className="text-base sm:text-lg font-semibold tracking-tight text-text-primary font-display">HAL<span className="text-accent">Biz</span></span>
             </div>
             <div className="hidden sm:block h-3.5 w-px bg-border-dim" />
@@ -87,13 +87,13 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           title="Search prospects, deals or tools"
           aria-label="Search ⌘K"
           onClick={onOpenCommandPalette}
-          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9 font-sans text-left"
+          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-transparent hover:bg-bg-subtle border-0 rounded-md px-2.5 sm:px-3 py-1.5 transition-colors cursor-pointer shadow-none group min-w-0 min-h-9 font-sans text-left"
         >
           <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
             <Search className="w-5 h-5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
             <span className="hidden sm:inline text-sm font-sans truncate">Search</span>
           </span>
-          <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
+          <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-medium text-text-tertiary shrink-0">
             ⌘K
           </kbd>
         </button>
@@ -107,7 +107,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
               aria-label="Workspace city"
               value={activeCity}
               onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
-              className="max-w-[160px] px-3 py-2 rounded-md text-sm font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
+              className="max-w-[160px] px-2 py-2 rounded-none text-sm font-sans font-medium bg-transparent text-text-primary border-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer"
             >
               {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
                 <option key={city} value={city}>{city}</option>
@@ -121,7 +121,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             <button
               id="download-app-header-btn"
               onClick={onInstallClick}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/85 text-accent-contrast text-xs font-mono font-bold transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 group shrink-0"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md bg-accent hover:bg-accent/85 text-accent-contrast text-xs font-sans font-semibold transition-colors cursor-pointer shadow-none group shrink-0"
               title="Download & Install HAL Desktop or Mobile App (Disappears once downloaded)"
             >
               <Download className="w-5 h-5 text-accent-contrast group-hover:translate-y-0.5 transition-transform" />
@@ -134,11 +134,11 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           <button
             type="button"
             onClick={onOpenAssistant}
-            className="inline-flex items-center gap-2 rounded-lg border border-border-dim bg-bg-subtle/70 hover:bg-accent-dim hover:border-accent/30 px-2.5 py-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-md border-0 bg-transparent hover:bg-bg-subtle px-2.5 py-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
             title="Ask HAL (Ctrl/⌘ + J)"
             aria-label="Ask HAL"
           >
-            <Sparkles className="w-5 h-5 text-accent" />
+            <Sparkles className="w-4 h-4 text-accent" />
             <span className="hidden sm:inline text-xs font-medium">Ask HAL</span>
           </button>
 
@@ -146,7 +146,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('notifications')}
-            className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-subtle border border-transparent hover:border-border-dim transition-all cursor-pointer"
+            className="relative p-2 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer"
             title="Notifications and follow-ups"
             aria-label={`Notifications, ${unreadNotificationsCount} items need attention`}
           >
@@ -159,16 +159,16 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           </button>
 
           {/* Account Profile */}
-          <div className="flex items-center gap-2 pl-2 border-l border-border-dim text-xs">
+          <div className="flex items-center gap-2 pl-2 text-xs">
             {companyLogo ? (
               <img 
                 src={companyLogo} 
                 alt="Logo" 
-                className="w-6 h-6 rounded object-cover border border-border-dim shadow-xs shrink-0" 
+                className="w-6 h-6 rounded-sm object-cover border-0 shadow-none shrink-0" 
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="w-6 h-6 rounded bg-accent-dim border border-accent/30 flex items-center justify-center text-accent font-bold text-xs font-mono shrink-0">
+              <div className="w-6 h-6 rounded-sm bg-accent-dim border-0 flex items-center justify-center text-accent font-semibold text-xs font-sans shrink-0">
                 {(contractorName || 'HAL').charAt(0).toUpperCase()}
               </div>
             )}
@@ -179,7 +179,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           {onLogout && (
             <button
               onClick={onLogout}
-              className="p-1.5 rounded-lg text-text-tertiary hover:text-negative hover:bg-bg-subtle transition-all cursor-pointer"
+              className="p-2 rounded-md text-text-tertiary hover:text-negative hover:bg-bg-subtle transition-colors cursor-pointer"
               title="Sign Out"
             >
               <LogOut className="w-5 h-5" />
