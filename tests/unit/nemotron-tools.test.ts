@@ -102,6 +102,7 @@ describe('Nemotron authenticated function calling', () => {
 
     expect(result.text).toBe('HAL answered without invoking tools.');
     expect(result.toolCalls).toHaveLength(0);
+    expect(result.toolFallback).toBe(true);
     expect(execute).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer workspace-nvidia-key');
