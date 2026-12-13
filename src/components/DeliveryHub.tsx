@@ -214,7 +214,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       <div className="border-b border-border-dim/60 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-mono font-bold tracking-widest text-brand uppercase bg-brand/10 px-2 py-0.5 rounded">
+            <span className="text-[11px] font-semibold tracking-wide text-brand uppercase">
               Phase 4: Operations & Fulfillment
             </span>
             <span className="w-1 h-1 rounded-full bg-text-tertiary" />
@@ -249,12 +249,12 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
         
         {/* LEFT COLUMN: ACTIVE PROJECTS LIST (4 COLS) */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="bg-bg-raised border border-border-dim rounded-sm p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-border-dim/60 pb-2">
-              <span className="text-[10px] font-mono font-bold text-text-primary uppercase tracking-wider">
+          <div className="py-3 border-y border-border-dim/70 space-y-3">
+            <div className="flex items-center justify-between gap-3 border-b border-border-dim/60 pb-2">
+              <span className="text-xs font-semibold text-text-primary uppercase tracking-wide">
                 Client Projects ({projects.length})
               </span>
-              <span className="text-[9px] font-mono text-brand font-bold uppercase">
+              <span className="text-xs text-brand font-semibold">
                 ${projects.filter(project => ['active', 'active_delivery', 'in_progress'].includes(String(project.status || '').toLowerCase()) && typeof project.monthlyRetainerUsd === 'number' && Number.isFinite(project.monthlyRetainerUsd)).reduce((sum, project) => sum + project.monthlyRetainerUsd, 0).toLocaleString()}/mo contract MRR
               </span>
             </div>
@@ -274,10 +274,10 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                     <div
                       key={project.id}
                       onClick={() => setSelectedProject(project)}
-                      className={`p-3 rounded-sm border cursor-pointer transition-all ${
+                      className={`px-2 py-3 border-b border-l-2 cursor-pointer transition-colors ${
                         isSelected 
-                          ? 'bg-brand/10 border-brand shadow-xs' 
-                          : 'bg-bg-dark border-border-dim hover:border-brand/40'
+                          ? 'bg-brand/5 border-l-brand' 
+                          : 'bg-transparent border-l-transparent hover:bg-bg-subtle/40'
                       }`}
                     >
                       <div className="flex justify-between items-start">
@@ -285,7 +285,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                           <h4 className="text-xs font-bold text-text-primary">{project.businessName}</h4>
                           <span className="text-[10px] font-mono text-text-dim">{project.clientName} • {project.city}</span>
                         </div>
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-bold uppercase ${
+                        <span className={`text-xs font-semibold uppercase ${
                           project.status === 'completed' ? 'bg-positive/20 text-positive' :
                           project.status === 'active_delivery' ? 'bg-brand/20 text-brand' :
                           'bg-warning/20 text-warning'
@@ -294,7 +294,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                         </span>
                       </div>
 
-                      <div className="mt-3 pt-2 border-t border-border-dim/60 flex items-center justify-between text-[10px] font-mono text-text-secondary">
+                      <div className="mt-3 pt-2 border-t border-border-dim/60 flex items-center justify-between text-xs text-text-secondary">
                         <span>Tier: <strong className="text-text-primary">{project.packageTier}</strong></span>
                         <span className="text-brand font-bold">${project.monthlyRetainerUsd}/mo</span>
                       </div>
@@ -332,12 +332,12 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
               />
 
               {/* PROJECT HERO METRICS CARD */}
-              <div className="bg-bg-raised border border-border-dim rounded-sm p-5 space-y-4">
+              <div className="py-4 border-b border-border-dim/70 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border-dim/60 pb-4">
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="text-lg font-bold text-text-primary">{selectedProject.businessName}</h3>
-                      <span className="text-[10px] font-mono bg-brand/10 text-brand border border-brand/20 px-2 py-0.5 rounded font-bold uppercase">
+                      <span className="text-xs font-semibold text-brand uppercase">
                         {selectedProject.packageTier} Retainer
                       </span>
                     </div>
@@ -374,7 +374,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
 
                 {/* DELIVERY PROGRESS — derived only from milestone states */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
-                  <div className="p-3 bg-bg-dark border border-border-dim rounded-sm">
+                  <div className="py-3 border-b border-border-dim/50">
                     <span className="text-[9px] text-text-dim uppercase block font-bold">Milestones Complete</span>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-lg font-bold text-text-primary">{completedMilestones} / {totalMilestones || '—'}</span>
@@ -382,7 +382,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-bg-dark border border-border-dim rounded-sm">
+                  <div className="py-3 border-b border-border-dim/50">
                     <span className="text-[9px] text-text-dim uppercase block font-bold">Delivery Progress</span>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-lg font-bold text-brand">{deliveryProgress !== null ? `${deliveryProgress}%` : 'Not available'}</span>
@@ -390,7 +390,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-bg-dark border border-border-dim rounded-sm">
+                  <div className="py-3 border-b border-border-dim/50">
                     <span className="text-[9px] text-text-dim uppercase block font-bold">Project Status</span>
                     <div className="flex items-baseline gap-2 mt-1">
                       <span className="text-lg font-bold text-text-primary capitalize">{selectedProject.status.replace('_', ' ')}</span>
@@ -401,8 +401,8 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
               </div>
 
               {/* MILESTONE DELIVERY ROADMAP */}
-              <div className="bg-bg-raised border border-border-dim rounded-sm p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-border-dim/60 pb-2">
+              <div className="py-4 border-b border-border-dim/70 space-y-4">
+                <div className="flex items-center justify-between gap-3 border-b border-border-dim/60 pb-2">
                   <div className="flex items-center gap-2">
                     <CheckCheck className="w-4 h-4 text-brand" />
                     <h4 className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">
@@ -416,7 +416,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                   {selectedProject.milestones.map((ms, idx) => (
                     <div 
                       key={ms.id}
-                      className={`p-3.5 rounded-sm border transition-all ${
+                      className={`py-3 border-b border-border-dim/60 transition-colors ${
                         ms.status === 'completed' ? 'bg-positive/5 border-positive/30' :
                         ms.status === 'in_progress' ? 'bg-brand/5 border-brand/40' :
                         'bg-bg-dark border-border-dim/60'
@@ -424,7 +424,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-start gap-2.5">
-                          <span className="w-5 h-5 rounded-full bg-bg-base border border-border-dim flex items-center justify-center text-[10px] font-mono font-bold shrink-0 mt-0.5">
+                          <span className="w-5 shrink-0 mt-0.5 text-xs font-semibold text-text-tertiary tabular-nums">
                             {idx + 1}
                           </span>
                           <div>
@@ -462,8 +462,8 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
               </div>
 
               {/* TECHNICAL ASSET INTAKE CHECKLIST */}
-              <div className="bg-bg-raised border border-border-dim rounded-sm p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-border-dim/60 pb-2">
+              <div className="py-4 border-b border-border-dim/70 space-y-4">
+                <div className="flex items-center justify-between gap-3 border-b border-border-dim/60 pb-2">
                   <div className="flex items-center gap-2">
                     <FolderCheck className="w-4 h-4 text-brand" />
                     <h4 className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">
@@ -475,7 +475,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs">
                   {selectedProject.assets.map(asset => (
-                    <div key={asset.id} className="p-3 bg-bg-dark border border-border-dim rounded-sm flex items-center justify-between">
+                    <div key={asset.id} className="py-3 border-b border-border-dim/50 flex items-center justify-between">
                       <div>
                         <span className="font-bold text-text-primary block">{asset.name}</span>
                         <span className="text-[9px] text-text-dim uppercase">{asset.category.replace('_', ' ')}</span>
@@ -503,7 +503,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
 
             </div>
           ) : (
-            <div className="p-12 text-center text-text-dim font-mono text-xs border border-dashed border-border-dim rounded-sm">
+            <div className="py-10 text-left text-text-secondary text-sm border-y border-border-dim/70">
               Select a project from the left panel to inspect delivery milestones.
             </div>
           )}
