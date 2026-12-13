@@ -1596,3 +1596,34 @@ button[aria-label="Open navigation menu"] {
 @media (max-width: 767px) {
   .hal-workspace-heading h1 { font-size: 20px !important; }
 }
+
+
+/* Selection is a position, not another miniature container. */
+aside.w-60 .hal-nav-item[aria-current="page"],
+.hal-mobile-nav-drawer .hal-nav-item[aria-current="page"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child,
+.hal-mobile-nav-drawer .hal-nav-item[aria-current="page"] > span:first-child {
+  color: var(--accent) !important;
+}
+.hal-mobile-bottom-nav button.is-active {
+  position: relative;
+  background: transparent !important;
+  border-radius: 0 !important;
+  color: var(--accent);
+  font-weight: 600;
+}
+.hal-mobile-bottom-nav button.is-active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+}
