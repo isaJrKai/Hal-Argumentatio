@@ -6,11 +6,25 @@ const available = {
   geminiConfigured: true,
   nemotronConfigured: true,
   anthropicConfigured: true,
+  openaiConfigured: true,
 };
 
 describe('chat provider selection', () => {
   it('prefers Gemini for an unpinned chat when available', () => {
     expect(resolveChatProvider(available)).toBe('gemini');
+  });
+
+  it('uses a tenant OpenAI key when OpenAI is explicitly requested', () => {
+    expect(resolveChatProvider({ ...available, requestedProvider: 'openai' })).toBe('openai');
+  });
+
+  it('falls back to OpenAI when all other providers are unavailable', () => {
+    expect(resolveChatProvider({
+      ...available,
+      geminiConfigured: false,
+      nemotronConfigured: false,
+      anthropicConfigured: false,
+    })).toBe('openai');
   });
 
   it('uses a tenant Anthropic key when Anthropic is explicitly requested', () => {
@@ -73,6 +87,7 @@ describe('chat provider selection', () => {
       geminiConfigured: false,
       nemotronConfigured: false,
       anthropicConfigured: false,
-    })).toThrow(/Add a Gemini, NVIDIA Nemotron, or Anthropic key in Settings/i);
+      openaiConfigured: false,
+    })).toThrow(/Add a Gemini, NVIDIA Nemotron, Anthropic, or OpenAI key in Settings/i);
   });
 });
