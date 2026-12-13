@@ -1593,3 +1593,6 @@ button[aria-label="Open navigation menu"] {
   .hal-workspace-header { padding-inline: 32px; }
   .hal-workspace-main > div { padding-inline: 32px; }
 }
+@media (max-width: 767px) {
+  .hal-workspace-heading h1 { font-size: 20px !important; }
+}
