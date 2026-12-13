@@ -77,7 +77,7 @@ describe('Nemotron authenticated function calling', () => {
     const requestPayload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
     expect(requestPayload.model).toBe('nvidia/nemotron-3.5-bolt-e4b');
     expect(result.toolCalls).toHaveLength(1);
-    expect(result.text).toContain('no tool was retried automatically');
+    expect(result.text).toContain('completed tools were not repeated');
   });
 });
 
