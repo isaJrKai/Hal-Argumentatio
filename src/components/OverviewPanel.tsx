@@ -304,7 +304,7 @@ export default function OverviewPanel({
 
   return (
     <div className="w-full space-y-4">
-      <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 auto-rows-max select-none min-w-0">
+      <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 auto-rows-max min-w-0">
       
       {/* WORKSPACE SUMMARY */}
       <section className="lg:col-span-8 md:col-span-2 col-span-1 min-w-0">
