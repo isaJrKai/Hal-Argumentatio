@@ -337,8 +337,8 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
                       <td className="py-3 px-3">{c.sal}</td>
                       <td className="py-3 px-3">{c.customers}</td>
                       <td className="py-3 px-3 text-emerald-400">${c.revenue.toLocaleString()}</td>
-                      <td className="py-3 px-3">${c.cac.toFixed(0)}</td>
-                      <td className="py-3 px-3 font-bold text-accent">{c.roas.toFixed(2)}x</td>
+                      <td className="py-3 px-3">{c.cac == null ? "Unavailable" : `${Number(c.cac).toFixed(0)}`}</td>
+                      <td className="py-3 px-3 font-bold text-accent">{c.roas == null ? "Unavailable" : `${Number(c.roas).toFixed(2)}x`}</td>
                     </tr>
                   ))
                 )}
