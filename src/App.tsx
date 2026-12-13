@@ -1814,7 +1814,7 @@ export default function App() {
 
               {/* Footer notice */}
               <div className="mt-5 pt-3 border-t border-border-dim flex items-center justify-between text-[8px] font-mono text-text-tertiary">
-                <span>HALBiz · v2.0.0</span>
+                <span>HALBiz</span>
                 <span>SECURED & ISOLATED</span>
               </div>
             </motion.div>
