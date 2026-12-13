@@ -690,109 +690,66 @@ export default function OverviewPanel({
               return (
                 <>
                   {/* Stage 1: New Prospects */}
-                  <div className="space-y-1">
+                  <div>
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'new' ? null : 'new')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
+                      aria-pressed={selectedStage === 'new'}
+                      className={`w-full min-h-10 text-left px-3 py-2 flex items-center justify-between gap-3 border-b border-border-dim/70 border-l-2 transition-colors cursor-pointer ${
                         selectedStage === 'new'
-                          ? 'bg-indigo-500/20 border-indigo-500/50 shadow-xs ring-1 ring-indigo-500/40'
-                          : 'bg-indigo-500/10 hover:bg-indigo-500/15 border-indigo-500/20'
+                          ? 'border-l-indigo-500 bg-bg-subtle/50'
+                          : 'border-l-transparent hover:bg-bg-subtle/30'
                       }`}
                     >
-                      {/* Background visual proportional track */}
-                      <div className="absolute inset-y-0 left-0 bg-indigo-500/15 w-full -z-0 pointer-events-none" />
-                      <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500 shadow-xs" />
-                        1. New Prospects
+                      <span className="font-medium text-text-primary">1. New prospects</span>
+                      <span className="flex items-center gap-4 shrink-0">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">{c1}</span>
+                        <span className="text-xs text-text-secondary">100% pool</span>
                       </span>
-                      <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-indigo-500/30">
-                          {c1}
-                        </span>
-                        <span className="text-[11px] font-sans font-medium text-text-primary">100% pool</span>
-                      </div>
                     </button>
-                    {/* Funnel Bridge 1 -> 2 */}
-                    <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
-                      <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
-                        ↓ {rate1to2}% qualification
-                      </span>
-                      <span className="h-2 w-px bg-border-dim" />
-                    </div>
+                    <div className="pl-5 py-1.5 text-xs text-text-tertiary">↓ {rate1to2}% qualification</div>
                   </div>
 
                   {/* Stage 2: Audited & Qualified */}
-                  <div className="space-y-1">
+                  <div>
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'contacted' ? null : 'contacted')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
+                      aria-pressed={selectedStage === 'contacted'}
+                      className={`w-full min-h-10 text-left px-3 py-2 flex items-center justify-between gap-3 border-b border-border-dim/70 border-l-2 transition-colors cursor-pointer ${
                         selectedStage === 'contacted'
-                          ? 'bg-info-dim border-info/50 shadow-xs ring-1 ring-info/40'
-                          : 'bg-info-dim/60 hover:bg-info-dim border-info/20'
+                          ? 'border-l-info bg-bg-subtle/50'
+                          : 'border-l-transparent hover:bg-bg-subtle/30'
                       }`}
                     >
-                      <div 
-                        className="absolute inset-y-0 left-0 bg-info/10 -z-0 pointer-events-none" 
-                        style={{ width: `${Math.min(100, Math.max(12, (c2 / (c1 || 1)) * 100))}%` }} 
-                      />
-                      <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-info shadow-xs" />
-                        2. Audited & Qualified
+                      <span className="font-medium text-text-primary">2. Audited &amp; qualified</span>
+                      <span className="flex items-center gap-4 shrink-0">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">{c2}</span>
+                        <span className="text-xs text-text-secondary">{rate1to2}% retained</span>
                       </span>
-                      <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-info/30">
-                          {c2}
-                        </span>
-                        <span className="text-[11px] font-sans text-info font-medium">{rate1to2}% retained</span>
-                      </div>
                     </button>
-                    {/* Funnel Bridge 2 -> 3 */}
-                    <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
-                      <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
-                        ↓ {rate2to3}% proposal rate
-                      </span>
-                      <span className="h-2 w-px bg-border-dim" />
-                    </div>
+                    <div className="pl-5 py-1.5 text-xs text-text-tertiary">↓ {rate2to3}% proposal rate</div>
                   </div>
 
                   {/* Stage 3: Proposals Dispatched */}
-                  <div className="space-y-1">
+                  <div>
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'proposal' ? null : 'proposal')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
+                      aria-pressed={selectedStage === 'proposal'}
+                      className={`w-full min-h-10 text-left px-3 py-2 flex items-center justify-between gap-3 border-b border-border-dim/70 border-l-2 transition-colors cursor-pointer ${
                         selectedStage === 'proposal'
-                          ? 'bg-warning-dim border-warning/50 shadow-xs ring-1 ring-warning/40'
-                          : 'bg-warning-dim/60 hover:bg-warning-dim border-warning/20'
+                          ? 'border-l-warning bg-bg-subtle/50'
+                          : 'border-l-transparent hover:bg-bg-subtle/30'
                       }`}
                     >
-                      <div 
-                        className="absolute inset-y-0 left-0 bg-warning/10 -z-0 pointer-events-none" 
-                        style={{ width: `${Math.min(100, Math.max(12, (c3 / (c1 || 1)) * 100))}%` }} 
-                      />
-                      <span className="text-text-primary flex items-center gap-2 relative z-10 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-warning shadow-xs" />
-                        3. Proposals Sent
+                      <span className="font-medium text-text-primary">3. Proposals sent</span>
+                      <span className="flex items-center gap-4 shrink-0">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">{c3}</span>
+                        <span className="text-xs text-text-secondary">{rate2to3}% accepted</span>
                       </span>
-                      <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-text-primary bg-bg-base/90 px-2 py-0.5 rounded-md border border-warning/30">
-                          {c3}
-                        </span>
-                        <span className="text-[11px] font-sans text-warning font-medium">{rate2to3}% accepted</span>
-                      </div>
                     </button>
-                    {/* Funnel Bridge 3 -> 4 */}
-                    <div className="flex items-center justify-center gap-2 py-0.5 text-xs text-text-tertiary">
-                      <span className="h-2 w-px bg-border-dim" />
-                      <span className="px-2 py-0.5 rounded text-[10.5px] font-sans font-medium text-text-secondary bg-bg-base/70 border border-border-dim/60">
-                        ↓ {rate3to4}% close rate
-                      </span>
-                      <span className="h-2 w-px bg-border-dim" />
-                    </div>
+                    <div className="pl-5 py-1.5 text-xs text-text-tertiary">↓ {rate3to4}% close rate</div>
                   </div>
 
                   {/* Stage 4: Clients Converted */}
@@ -800,29 +757,20 @@ export default function OverviewPanel({
                     <button
                       type="button"
                       onClick={() => setSelectedStage(selectedStage === 'converted' ? null : 'converted')}
-                      className={`w-full text-left relative h-10 rounded-lg px-3.5 flex items-center justify-between text-xs transition-all cursor-pointer overflow-hidden border ${
+                      aria-pressed={selectedStage === 'converted'}
+                      className={`w-full min-h-10 text-left px-3 py-2 flex items-center justify-between gap-3 border-b border-border-dim/70 border-l-2 transition-colors cursor-pointer ${
                         selectedStage === 'converted'
-                          ? 'bg-positive-dim border-positive/50 shadow-xs ring-1 ring-positive/40'
-                          : 'bg-positive-dim/60 hover:bg-positive-dim border-positive/20'
+                          ? 'border-l-positive bg-bg-subtle/50'
+                          : 'border-l-transparent hover:bg-bg-subtle/30'
                       }`}
                     >
-                      <div 
-                        className="absolute inset-y-0 left-0 bg-positive/10 -z-0 pointer-events-none" 
-                        style={{ width: `${Math.min(100, Math.max(12, (c4 / (c1 || 1)) * 100))}%` }} 
-                      />
-                      <span className="text-positive flex items-center gap-2 relative z-10 font-semibold">
-                        <span className="w-2 h-2 rounded-full bg-positive shadow-xs" />
-                        4. Clients Converted
+                      <span className="font-medium text-positive">4. Clients converted</span>
+                      <span className="flex items-center gap-4 shrink-0">
+                        <span className="font-mono text-sm font-semibold text-text-primary tabular-nums">{c4}</span>
+                        <span className="text-xs text-text-secondary">Closed won</span>
                       </span>
-                      <div className="flex items-center gap-2 relative z-10">
-                        <span className="font-mono text-xs font-semibold text-positive bg-bg-base/90 px-2 py-0.5 rounded-md border border-positive/30">
-                          {c4}
-                        </span>
-                        <span className="text-[11px] font-sans text-positive font-semibold">Closed Won</span>
-                      </div>
                     </button>
-                  </div>
-                </>
+                  </div>                </>
               );
             })()}
           </div>
@@ -834,7 +782,7 @@ export default function OverviewPanel({
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                className="my-2 p-3 bg-bg-base rounded-lg border border-accent/30 space-y-2 overflow-hidden"
+                className="my-2 py-3 border-y border-accent/30 space-y-2 overflow-hidden"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono border-b border-border-dim/60 pb-1.5">
                   <span className="font-bold text-accent uppercase flex items-center gap-1">
