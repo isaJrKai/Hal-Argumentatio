@@ -1559,26 +1559,7 @@ button[aria-label="Open navigation menu"] {
 .hal-global-search-control { border-radius: 6px !important; }
 .hal-shell-footer { background: var(--bg-base); }
 
-/* Repeated card-like wrappers are flat by default inside workspaces.
-   Inputs, tables, dialogs and intentionally distinct states retain their boundaries. */
-.hal-mobile-workspace :where(div, section, article)[class*="bg-bg-raised"][class~="border"][class*="rounded"]:not([class*="fixed"]):not([class*="absolute"]) {
-  background: transparent !important;
-  border-color: transparent !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-.hal-mobile-workspace span[class~="rounded-full"]:not([class*="w-"]):not([class*="h-"]) {
-  border-radius: 4px !important;
-}
-.hal-mobile-workspace :where(.badge) {
-  display: inline-flex;
-  align-items: center;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  padding-inline: 0 !important;
-  box-shadow: none !important;
-}
+/* Surfaces are simplified in the components that own them; no blanket flattening selector. */
 
 /* 4px geometry scale: align the frame without forcing every workspace to share a width. */
 @media (max-width: 767px) {
