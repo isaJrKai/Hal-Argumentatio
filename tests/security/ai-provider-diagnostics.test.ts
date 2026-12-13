@@ -19,27 +19,33 @@ describe('live AI provider diagnostics', () => {
     "app.get('/api/ai/engine-status'"
   );
 
-  it('requires administrator access and probes configured Gemini and Nemotron providers', () => {
+  it('requires administrator access and probes workspace Gemini, NVIDIA, Anthropic and OpenAI credentials', () => {
     expect(route).toContain("contractorRole !== 'admin'");
     expect(route).toContain('lastAiProviderDiagnosticAt');
     expect(route).toContain('retryAfterSeconds');
-    expect(route).toContain('Boolean(process.env.GEMINI_API_KEY)');
-    expect(route).toContain('Boolean(process.env.NVIDIA_API_KEY)');
+    expect(route).toContain('getTenantConnectorCredentials(contractorId)');
+    expect(route).toContain('tenantCredentials.gemini || process.env.GEMINI_API_KEY');
+    expect(route).toContain('tenantCredentials.nvidia || process.env.NVIDIA_API_KEY');
+    expect(route).toContain('tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY');
+    expect(route).toContain('tenantCredentials.openai || process.env.OPENAI_API_KEY');
     expect(route).toContain('runProviderProbe(');
     expect(route).toContain('callGemini(');
     expect(route).toContain('callNemotron(');
+    expect(route).toContain('callAnthropicWithTools(');
+    expect(route).toContain('callOpenAI(');
     expect(geminiSource).toContain('export async function callGemini(');
     expect(geminiSource).toContain('maxOutputTokens: 24');
   });
 
   it('returns status and latency only, never provider credentials or raw model output', () => {
     expect(route).toContain('overall:');
-    expect(route).toContain('providers: { gemini, nemotron }');
+    expect(route).toContain('providers');
+    expect(route).toContain('const providers = { gemini, nemotron, anthropic, openai }');
     expect(probeSource).toContain('latencyMs');
     expect(probeSource).toContain('errorCode');
     expect(route).not.toContain('apiKey:');
-    expect(route).not.toContain('process.env.GEMINI_API_KEY,');
-    expect(route).not.toContain('process.env.NVIDIA_API_KEY,');
+    expect(route).not.toContain('apiKey: process.env.');
+    expect(route).not.toContain('res.json({ credentials');
   });
 
   it('runs billable live inference only from a manual diagnostics scan', () => {
