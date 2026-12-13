@@ -64,9 +64,10 @@ export async function callNemotronWithTools(
   messages: Array<{ role: string; content: string }>,
   tools: Array<{ name: string; description: string; inputSchema: any }>,
   execute: (name: string, args: Record<string, any>) => Promise<any>,
-  temperature: number = 0.3
+  temperature: number = 0.3,
+  apiKeyOverride?: string
 ): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }> {
-  const apiKey = process.env.NVIDIA_API_KEY;
+  const apiKey = apiKeyOverride || process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error('NVIDIA_API_KEY is not configured.');
 
   const model = 'nvidia/nemotron-3.5-bolt-e4b';
@@ -163,6 +164,12 @@ export async function callNemotronWithTools(
         toolCalls
       };
     }
+    // NVIDIA's hosted tool runtime can occasionally mark its server-side
+    // function as degraded (HTTP 400). Retry once without tools so HAL can
+    // still provide a normal answer; it must not claim that tools ran.
+    if (/DEGRADED function cannot be invoked/i.test(String(error?.message || error))) {
+      return { text: await callNemotron(messages, temperature, false, apiKey), toolCalls: [] };
+    }
     throw error;
   }
 }
@@ -172,9 +179,10 @@ export async function callNemotronWithTools(
 export async function callNemotron(
   messages: Array<{ role: string; content: string }>,
   temperature: number = 0.3,
-  jsonMode: boolean = false
+  jsonMode: boolean = false,
+  apiKeyOverride?: string
 ): Promise<string> {
-  const apiKey = process.env.NVIDIA_API_KEY;
+  const apiKey = apiKeyOverride || process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error('NVIDIA_API_KEY is not configured.');
 
   const model = 'nvidia/nemotron-3.5-bolt-e4b';
