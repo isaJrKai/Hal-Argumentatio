@@ -1,19 +1,36 @@
+import { useState } from 'react';
 import { Activity, Compass, Send, Sparkles, Briefcase, MoreHorizontal } from 'lucide-react';
-import { getWorkspaceForTab, type NavigationGroup } from '../../app/navigation';
+import { getVisibleWorkspaceShortcuts, getWorkspaceForTab, type NavigationGroup } from '../../app/navigation';
 
 export function WorkspaceHeader({ activeTab, groups, onNavigate }: {
   activeTab: string; groups: NavigationGroup[]; onNavigate: (tab: string) => void;
 }) {
   const workspace = getWorkspaceForTab(activeTab);
   const group = groups.find(g => g.id === workspace.id) ?? workspace;
+  const [expandedWorkspace, setExpandedWorkspace] = useState<string | null>(null);
+  const expanded = expandedWorkspace === workspace.id;
+  const visibleItems = getVisibleWorkspaceShortcuts(group.items, activeTab, expanded);
+  const hiddenCount = group.items.length - visibleItems.length;
+  const shortcutsId = `hal-workspace-shortcuts-${workspace.id}`;
   return (
     <header className="hal-workspace-header" aria-label={`${workspace.group} workspace`}>
       <div className="hal-workspace-heading">
         <span className="hal-workspace-eyebrow">Workspace</span>
         <h1>{workspace.group}</h1>
       </div>
-      <nav className="hal-workspace-shortcuts" aria-label={`${workspace.group} sections`}>
-        {group.items.map(item => <button type="button" key={item.id} onClick={() => onNavigate(item.id)} aria-current={activeTab === item.id ? 'page' : undefined} className={activeTab === item.id ? 'is-active' : ''}>{item.label}</button>)}
+      <nav id={shortcutsId} className="hal-workspace-shortcuts" aria-label={`${workspace.group} sections`}>
+        {visibleItems.map(item => <button type="button" key={item.id} onClick={() => { setExpandedWorkspace(null); onNavigate(item.id); }} aria-current={activeTab === item.id ? 'page' : undefined} className={activeTab === item.id ? 'is-active' : ''}>{item.label}</button>)}
+        {hiddenCount > 0 && (
+          <button
+            type="button"
+            className="is-overflow-toggle"
+            aria-expanded={expanded}
+            aria-controls={shortcutsId}
+            onClick={() => setExpandedWorkspace(expanded ? null : workspace.id)}
+          >
+            {expanded ? 'Show fewer' : `More (${hiddenCount})`}
+          </button>
+        )}
       </nav>
     </header>
   );

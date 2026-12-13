@@ -26,6 +26,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
   const [experiments, setExperiments] = useState<any[]>([]);
   const [recommendations, setRecommendations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'funnel' | 'campaigns' | 'search' | 'geo' | 'experiments'>('funnel');
   
   // New Experiment Form
@@ -38,9 +39,14 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
 
   const fetchData = async () => {
     const effectiveToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token')) : '');
-    if (!effectiveToken) return;
+    if (!effectiveToken) {
+      setLoadError('Sign in to load this workspace’s financial performance.');
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
+      setLoadError(null);
       const headers = { 'Authorization': `Bearer ${effectiveToken}` };
       const [intelRes, expRes, recRes] = await Promise.all([
         apiFetch('/api/revenue/intelligence', { headers }),
@@ -48,11 +54,21 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
         apiFetch('/api/revenue/recommendations', { headers })
       ]);
 
-      if (intelRes.ok) setData(await intelRes.json());
+      if (!intelRes.ok) {
+        const body = await intelRes.json().catch(() => ({}));
+        throw new Error(body.error || body.message || `Revenue performance could not be loaded (HTTP ${intelRes.status}).`);
+      }
+      const intelligence = await intelRes.json();
+      if (!intelligence || typeof intelligence !== 'object' || !intelligence.summary) {
+        throw new Error('The revenue service returned an incomplete performance response. No figures were substituted.');
+      }
+      setData(intelligence);
       if (expRes.ok) setExperiments(await expRes.json());
       if (recRes.ok) setRecommendations(await recRes.json());
     } catch (err: any) {
-      console.warn('Revenue intelligence synchronization deferred:', err?.message || err);
+      const message = err?.message || 'Revenue performance is temporarily unavailable.';
+      setLoadError(message);
+      console.warn('Revenue intelligence synchronization failed:', message);
     } finally {
       setLoading(false);
     }
@@ -107,11 +123,22 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
     );
   }
 
+  if (!data && loadError) {
+    return (
+      <div className="mx-auto mt-12 max-w-xl space-y-4 rounded-lg border border-warning/30 bg-bg-raised p-6" role="alert" aria-live="polite">
+        <div className="flex items-center gap-2 text-warning"><AlertTriangle className="h-4 w-4" /><h1 className="text-base font-semibold">Revenue performance unavailable</h1></div>
+        <p className="text-sm text-text-secondary">{loadError}</p>
+        <p className="text-xs text-text-tertiary">HAL has not substituted zeroes or a healthy status for a failed financial-data request.</p>
+        <button type="button" onClick={() => void fetchData()} disabled={loading} className="rounded-md border border-border-dim px-3 py-2 text-sm text-text-primary disabled:opacity-50">{loading ? 'Retrying…' : 'Retry'}</button>
+      </div>
+    );
+  }
+
   const summary = data?.summary || {};
   const byCampaign = data?.byCampaign || [];
   const bySearchTerm = data?.bySearchTerm || [];
   const byGeo = data?.byGeo || [];
-  const health = data?.health || { status: 'healthy', warnings: [] };
+  const health = data?.health || { status: 'unavailable', warnings: ['Revenue health cannot be assessed without a successful performance response.'] };
 
   return (
     <div className="space-y-6 pb-12">
@@ -127,6 +154,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" onClick={() => void fetchData()} disabled={loading} className="px-3 py-2 border border-border-dim rounded-lg text-xs text-text-secondary disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button>
           <button
             onClick={() => setShowNewExpModal(true)}
             className="px-3.5 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-xs font-mono font-medium flex items-center gap-2 transition-all shadow-sm cursor-pointer"
@@ -136,6 +164,13 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
           </button>
         </div>
       </div>
+
+      {loadError && data && (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-warning/30 bg-warning-dim/10 p-3 text-xs text-warning" role="alert" aria-live="polite">
+          <span>Latest refresh failed: {loadError}. The figures below are the last successfully loaded snapshot and may be stale.</span>
+          <button type="button" onClick={() => void fetchData()} className="shrink-0 underline">Retry</button>
+        </div>
+      )}
 
       {/* Health & Attribution Warnings Banner */}
       {health.warnings.length > 0 && (

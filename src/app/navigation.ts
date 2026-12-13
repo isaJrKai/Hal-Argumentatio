@@ -94,6 +94,25 @@ export function getPrimaryNavigationGroups(isAdmin = false): NavigationGroup[] {
   });
 }
 
+
+export const DEFAULT_WORKSPACE_SHORTCUT_LIMIT = 4;
+
+/** Keep secondary navigation compact while always retaining the current section. */
+export function getVisibleWorkspaceShortcuts(
+  items: NavigationItem[],
+  activeTab: string,
+  expanded = false,
+  limit = DEFAULT_WORKSPACE_SHORTCUT_LIMIT,
+): NavigationItem[] {
+  if (expanded || items.length <= limit) return items;
+  const visible = items.slice(0, limit);
+  const active = items.find(item => item.id === activeTab);
+  if (active && !visible.some(item => item.id === active.id) && visible.length > 0) {
+    visible[visible.length - 1] = active;
+  }
+  return visible;
+}
+
 export function getInitialWorkspaceTab(): string {
   if (typeof window === 'undefined') return 'overview';
   const tab = new URLSearchParams(window.location.search).get('tab');

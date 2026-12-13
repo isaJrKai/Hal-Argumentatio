@@ -63,7 +63,11 @@ async function chooseMobileNavigation(page, label) {
   if (label !== workspace) {
     const shortcuts = page.locator('.hal-workspace-shortcuts');
     await expect(shortcuts).toBeVisible();
-    const section = shortcuts.getByRole('button', { name: label, exact: true });
+    let section = shortcuts.getByRole('button', { name: label, exact: true });
+    if (await section.count() === 0) {
+      await shortcuts.getByRole('button', { name: /^More/ }).click();
+      section = shortcuts.getByRole('button', { name: label, exact: true });
+    }
     await section.scrollIntoViewIfNeeded();
     await section.click();
     await expect(section).toHaveAttribute('aria-current', 'page');
