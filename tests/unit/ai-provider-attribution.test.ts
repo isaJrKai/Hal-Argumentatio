@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const nemotronSource = readFileSync('src/services/nemotron.ts', 'utf8');
 const geminiSource = readFileSync('src/lib/gemini.ts', 'utf8');
 const hermesSource = readFileSync('src/services/hermesLab.ts', 'utf8');
+const landingSource = readFileSync('src/services/landingGenerator.ts', 'utf8');
 
 describe('AI provider identity and attribution', () => {
   it('uses NVIDIA Nemotron model IDs only and avoids retired or unrelated model families', () => {
@@ -24,6 +25,10 @@ describe('AI provider identity and attribution', () => {
     expect(geminiSource).not.toMatch(/temperature:\s*0\.[234],/);
     expect(hermesSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
     expect(nemotronSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
+    expect(landingSource).toContain("thinkingConfig: { thinkingLevel: 'LOW' }");
+    expect(landingSource).toContain('timeout: 12_000');
+    expect(landingSource).not.toContain('gemini-flash-latest');
+    expect(landingSource).not.toContain('gemini-3.1-flash-lite');
   });
 
   it('uses current Gemini 3.8 wording for the configured Gemini 3.8 Flash model', () => {
