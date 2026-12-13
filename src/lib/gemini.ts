@@ -15,7 +15,7 @@ function getAIClient(apiKeyOverride?: string): GoogleGenAI | null {
       apiKey: apiKeyOverride,
       httpOptions: {
         headers: { 'User-Agent': 'aistudio-build' },
-        timeout: 20_000,
+        timeout: 12_000,
         retryOptions: { attempts: 1 }
       }
     });
@@ -31,7 +31,7 @@ function getAIClient(apiKeyOverride?: string): GoogleGenAI | null {
         headers: {
           'User-Agent': 'aistudio-build',
         },
-        timeout: 20_000,
+        timeout: 12_000,
         retryOptions: { attempts: 1 }
       }
     });
@@ -541,31 +541,19 @@ export async function callGemini(
   const ai = getAIClient();
   if (!ai) throw new Error('Gemini provider is not configured.');
 
-  const models = ['gemini-3.8-flash', 'gemini-flash-latest'];
-  let lastError: unknown;
-
-  for (const model of models) {
-    try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          temperature,
-          maxOutputTokens: 24
-        }
-      });
-      const output = response.text?.trim() || '';
-      if (!output) throw new Error(`Gemini model ${model} returned an empty response.`);
-      return output;
-    } catch (error) {
-      lastError = error;
-      const status = Number((error as any)?.status || (error as any)?.statusCode);
-      if (status === 401 || status === 403) break;
+  const model = 'gemini-3.8-flash';
+  const response = await ai.models.generateContent({
+    model,
+    contents: prompt,
+    config: {
+      systemInstruction,
+      temperature,
+      maxOutputTokens: 24
     }
-  }
-
-  throw lastError instanceof Error ? lastError : new Error('Gemini provider request failed.');
+  });
+  const output = response.text?.trim() || '';
+  if (!output) throw new Error(`Gemini model ${model} returned an empty response.`);
+  return output;
 }
 
 /**
@@ -580,6 +568,7 @@ export async function callGeminiWithTools(
 ): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }> {
   const ai = getAIClient();
   if (!ai) throw new Error('Gemini provider is not configured.');
+
   const normalizeSchema = (schema: any): any => {
     if (!schema || typeof schema !== 'object') return schema;
     const normalized: Record<string, any> = { ...schema };
@@ -601,68 +590,70 @@ export async function callGeminiWithTools(
   }));
   const toolCalls: Array<{ name: string; result: any }> = [];
   const contents: any[] = [{ role: 'user', parts: [{ text: prompt }] }];
-  let lastError: any = null;
+  const model = 'gemini-3.8-flash';
 
-  for (const model of ['gemini-3.8-flash', 'gemini-flash-latest']) {
-    try {
-      const config: any = {
-        systemInstruction,
-        temperature: 0.4,
-        responseMimeType,
-        tools: [{ functionDeclarations: declarations }]
-      };
-      let response: any = await ai.models.generateContent({ model, contents, config });
-      for (let round = 0; round < 5 && response?.functionCalls?.length; round += 1) {
-        const modelContent = response.candidates?.[0]?.content;
-        if (modelContent) contents.push(modelContent);
-        const functionResponses: any[] = [];
-        for (const [index, call] of response.functionCalls.entries()) {
-          if (!call.name) continue;
-          let result: any;
-          if (index >= 4) {
-            result = { success: false, error: 'The per-round tool limit is four; retry remaining work in a later turn.' };
-          } else {
-            try {
-              result = await execute(call.name, (call.args || {}) as Record<string, any>);
-              toolCalls.push({ name: call.name, result });
-            } catch (error: any) {
-              result = { success: false, error: String(error?.message || 'Tool execution failed.').slice(0, 500) };
-              toolCalls.push({ name: call.name, result });
-            }
+  try {
+    const config: any = {
+      systemInstruction,
+      temperature: 0.4,
+      responseMimeType,
+      tools: [{ functionDeclarations: declarations }],
+      abortSignal: AbortSignal.timeout(30_000),
+      automaticContinuation: false
+    };
+    let response: any = await ai.models.generateContent({ model, contents, config });
+
+    for (let round = 0; round < 3 && response?.functionCalls?.length; round += 1) {
+      const modelContent = response.candidates?.[0]?.content;
+      if (modelContent) contents.push(modelContent);
+      const functionResponses: any[] = [];
+
+      for (const [index, call] of response.functionCalls.entries()) {
+        if (!call.name) continue;
+        let result: any;
+        if (index >= 3) {
+          result = { success: false, error: 'The per-round tool limit is three; remaining calls were not executed.' };
+        } else {
+          try {
+            result = await execute(call.name, (call.args || {}) as Record<string, any>);
+            toolCalls.push({ name: call.name, result });
+          } catch (error: any) {
+            result = { success: false, error: String(error?.message || 'Tool execution failed.').slice(0, 500) };
+            toolCalls.push({ name: call.name, result });
           }
-          functionResponses.push({
-            functionResponse: {
-              name: call.name,
-              ...(call.id ? { id: call.id } : {}),
-              response: { result }
-            }
-          });
         }
-        if (!functionResponses.length) break;
-        contents.push({ role: 'user', parts: functionResponses });
-        response = await ai.models.generateContent({ model, contents, config });
+        functionResponses.push({
+          functionResponse: {
+            name: call.name,
+            ...(call.id ? { id: call.id } : {}),
+            response: { result }
+          }
+        });
       }
-      if (response?.text) return { text: response.text, toolCalls };
-      if (toolCalls.length) {
-        return {
-          text: 'Hermes processed operational tool calls but the model did not return a final structured response. Review the recorded tool results in Work History.',
-          toolCalls
-        };
-      }
-      lastError = new Error(`Gemini ${model} returned no final response.`);
-    } catch (error: any) {
-      if (toolCalls.length) {
-        return {
-          text: 'Hermes processed operational tool calls before the provider response failed. Review each recorded success or failure in Work History; no tool was retried automatically.',
-          toolCalls
-        };
-      }
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('Gemini tool-calling models are unavailable.');
-}
 
+      if (!functionResponses.length) break;
+      contents.push({ role: 'user', parts: functionResponses });
+      response = await ai.models.generateContent({ model, contents, config });
+    }
+
+    if (response?.text) return { text: response.text, toolCalls };
+    if (toolCalls.length) {
+      return {
+        text: 'Gemini processed operational tool calls but did not return a final structured response within the allowed rounds. Review the recorded tool results in Work History.',
+        toolCalls
+      };
+    }
+    throw new Error(`Gemini ${model} returned no final response.`);
+  } catch (error: any) {
+    if (toolCalls.length) {
+      return {
+        text: 'Gemini processed operational tool calls before the provider response failed. Review each recorded success or failure in Work History; completed tools were not repeated.',
+        toolCalls
+      };
+    }
+    throw error;
+  }
+}
 export async function askHalBot(
   message: string,
   history: Array<{ role: 'user' | 'model'; parts: { text: string }[] }>,
