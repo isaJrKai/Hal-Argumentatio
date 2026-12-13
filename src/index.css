@@ -1559,26 +1559,7 @@ button[aria-label="Open navigation menu"] {
 .hal-global-search-control { border-radius: 6px !important; }
 .hal-shell-footer { background: var(--bg-base); }
 
-/* Repeated card-like wrappers are flat by default inside workspaces.
-   Inputs, tables, dialogs and intentionally distinct states retain their boundaries. */
-.hal-mobile-workspace :where(div, section, article)[class*="bg-bg-raised"][class~="border"][class*="rounded"]:not([class*="fixed"]):not([class*="absolute"]) {
-  background: transparent !important;
-  border-color: transparent !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-.hal-mobile-workspace span[class~="rounded-full"]:not([class*="w-"]):not([class*="h-"]) {
-  border-radius: 4px !important;
-}
-.hal-mobile-workspace :where(.badge) {
-  display: inline-flex;
-  align-items: center;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  padding-inline: 0 !important;
-  box-shadow: none !important;
-}
+/* Surfaces are simplified in their owning components; no global card-flattening override. */
 
 /* 4px geometry scale: align the frame without forcing every workspace to share a width. */
 @media (max-width: 767px) {
@@ -1680,29 +1661,43 @@ aside.w-60 .hal-nav-item[aria-current="page"] > span:first-child,
   }
   .hal-studio-actions {
     width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
     gap: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--border-dim);
   }
   .hal-studio-actions > * {
-    flex: 0 0 auto;
-    min-width: 36px;
+    min-width: 0;
   }
   .hal-studio-actions > button {
-    min-height: 40px;
+    min-height: 42px;
+    max-width: 100%;
     white-space: nowrap;
   }
-  .hal-studio-theme {
-    flex: 1 1 100%;
+  .hal-studio-theme,
+  .hal-studio-test-lead,
+  .hal-studio-inspector,
+  .hal-studio-history,
+  .hal-studio-share,
+  .hal-studio-download,
+  .hal-studio-draft-status,
+  .hal-studio-live-link {
+    display: none !important;
+  }
+  .hal-studio-actions .hal-studio-generate,
+  .hal-studio-actions .hal-studio-save {
     width: 100%;
     min-width: 0;
-    min-height: 36px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border-dim);
+    justify-content: center;
+  }
+  .hal-studio-actions .hal-studio-publish {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    white-space: nowrap;
   }
   .hal-studio-theme-select {
     flex: 1 1 auto;
