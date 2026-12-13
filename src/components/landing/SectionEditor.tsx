@@ -118,16 +118,12 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between pb-2 border-b border-border-dim">
+      <div className="flex flex-col gap-1 pb-3 border-b border-border-dim sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-amber-400" />
-          <h4 className="text-xs font-bold uppercase tracking-wider text-text-primary">
-            Page Layout & Section Reordering
-          </h4>
+          <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+          <h4 className="text-xs font-semibold tracking-wide text-text-primary">Page layout &amp; order</h4>
         </div>
-        <span className="text-[10px] text-text-secondary">
-          Drag & arrange high-converting sections
-        </span>
+        <span className="pl-6 text-xs text-text-secondary sm:pl-0">Drag to arrange sections</span>
       </div>
 
       <div className="space-y-2">
@@ -140,16 +136,16 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({ config, onChange }
           return (
             <div
               key={secKey}
-              className={`rounded-xl border transition ${
+              className={`border-b border-border-dim/60 border-l-2 transition-colors ${
                 isActive
                   ? isExpanded
-                    ? 'border-amber-400/80 bg-bg-raised shadow-md'
-                    : 'border-border-dim bg-bg-raised/50 hover:border-border-dim'
-                  : 'border-border-dim/50 bg-bg-base/40 opacity-60'
+                    ? 'border-l-amber-400 bg-bg-subtle/25'
+                    : 'border-l-transparent hover:bg-bg-subtle/30'
+                  : 'border-l-transparent opacity-60'
               }`}
             >
               {/* Header Bar for Section */}
-              <div className="p-3 flex items-center justify-between gap-2">
+              <div className="px-2 py-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <button
                     type="button"
