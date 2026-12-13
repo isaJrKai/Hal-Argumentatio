@@ -2,7 +2,7 @@
 
 **Status:** Implemented foundation; page-by-page review remains an ongoing quality requirement.  
 **Reference:** Mudaala UX Philosophy Standard and front-end geometry and rhythm contract.  
-**Scope:** Authenticated workspace shell, shared UI primitives, and default workspace surface styling.
+**Scope:** Authenticated workspace shell, shared UI primitives, and targeted route-level visual changes across Home, Find, Engage, Build, Deliver and Operate.
 
 ## The decision
 
@@ -24,6 +24,7 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 ## Changes in this pass
 
 - Simplified the global header: territory selection, search, Ask HAL, notifications and account actions no longer default to bordered mini-cards.
+- Removed the generic mobile selector that flattened arbitrary raised containers; page surfaces are now simplified where their owning components can preserve the right control boundaries.
 - Changed workspace shortcuts from filled bordered pills to plain text destinations with a restrained active underline.
 - Removed decorative icon tiles from desktop and mobile primary navigation; current selection is indicated by an accent line instead of a filled rounded tile.
 - Removed the unverified static v2.0 marker.
@@ -33,15 +34,20 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Reduced the visual frame around shared tables while retaining row dividers and header structure.
 - Made secondary buttons quiet by default; outline remains available when an action genuinely needs a control boundary.
 - Reworked the Home summary, Market Context and KPI briefing to use one open canvas, measured spacing and simple data dividers instead of nested cards.
+- Flattened Home pipeline stages into clickable rows with semantic dots, restrained selection markers and thin progress traces; remaining Home analytics sections now use open sections and row separators.
 - Simplified the Engage channel selector into non-wrapping text tabs, shortened channel labels, removed decorative service icon tiles, and kept channel availability explicit.
 - Removed the outer card frames from the forecast and pipeline modules, simplified forecast status treatments, and retained the selectable pipeline stages as controls.
-- Added a workspace-level surface correction for repeated card-like wrappers without changing data contracts or routes.
+- Simplified Find discovery controls, prospect summary metrics, filters, list and empty states without changing their search, import, selection or map behaviour.
+- Reshaped Engage bridge telemetry, prospect directory and message composer as an open two-column workspace; kept real recipient inputs, message fields, consent/dispatch availability and action states explicit.
+- Replaced Landing Studio's toolbar segmented trays and gradient button hierarchy with text tabs, clear active markers, quieter utilities and one clear save action; the page preview and its own theme remain separate.
+- Flattened Operate status counts, capability disclosure, task form and task rows while keeping input boundaries, task actions and evidence/receipt blocks intact.
+- Simplified Deliver project list, project metrics, milestone sequence and asset intake; the project onboarding modal and form controls remain intentionally contained.
 
 ## Audit coverage and limitations
 
-The source review covered the main application shell and global styles, the route-to-component inventory, all 62 top-level component files, and the shared UI primitives. The scan identified repeated border, radius, and micro-label patterns across high-use workspaces including Overview, Prospects, Campaigns, Settings, Insights, Money, Outreach, and specialist tools.
+The source review covered the main application shell and global styles, the route-to-component inventory, all 62 top-level component files, and the shared UI primitives. Rendered desktop screenshots were inspected for Home, Find, Engage, Build, Deliver and Operate; a mobile Home screenshot was also inspected. The scan identified repeated border, radius, and micro-label patterns across high-use workspaces including Overview, Prospects, Campaigns, Settings, Insights, Money, Outreach, and specialist tools.
 
-This is a shared-system correction, not a claim that every one of the 62 screens has been individually redesigned. Existing feature-specific layouts remain in place. Each route still requires rendered desktop and mobile review, and inline surface treatments should be simplified when they do not help that page's task.
+This is a substantial visual-system and high-traffic-route pass, not a claim that every one of the 62 screens has been individually redesigned. Settings, reports, specialist tools and lower-frequency modules remain candidates for rendered route-by-route refinement. Inline surface treatments should be simplified only where they do not improve comprehension, interaction, or trust.
 
 ## Explicit non-goals
 
