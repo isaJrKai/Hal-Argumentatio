@@ -221,7 +221,7 @@ export default function RevenueIntelligenceView({ token }: RevenueIntelligenceVi
 
             {(() => {
               const stages = [
-                { label: 'Spend / Clicks', num: summary.totalClicks || 0, val: summary.totalSpend == null ? 'Unavailable' : `${summary.spendCurrencyCode} ${summary.totalSpend.toLocaleString()}`, sub: `${summary.totalClicks || 0} clicks`, color: '#6366f1' }
+                { label: 'Spend / Clicks', num: summary.totalClicks || 0, val: summary.totalSpend == null ? 'Unavailable' : `${summary.spendCurrencyCode} ${summary.totalSpend.toLocaleString()}`, sub: `${summary.totalClicks || 0} clicks`, color: '#6366f1' },
                 { label: 'Attributed leads', num: summary.totalAttributedLeads || 0, val: summary.totalAttributedLeads || 0, sub: summary.cpl == null ? 'CPL: unavailable' : `CPL: ${summary.spendCurrencyCode} ${summary.cpl.toFixed(0)}`, color: '#38bdf8' },
                 { label: 'Qualified', num: summary.totalAttributedQualified || 0, val: summary.totalAttributedQualified || 0, sub: summary.costPerQualified == null ? 'CPQ: unavailable' : `CPQ: ${summary.spendCurrencyCode} ${summary.costPerQualified.toFixed(0)}`, color: '#06b6d4' },
                 { label: 'SAL', num: summary.totalAttributedSal || 0, val: summary.totalAttributedSal || 0, sub: summary.costPerSal == null ? 'CP-SAL: unavailable' : `CP-SAL: ${summary.spendCurrencyCode} ${summary.costPerSal.toFixed(0)}`, color: '#10b981' },
