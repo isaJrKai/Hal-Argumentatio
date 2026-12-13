@@ -40,6 +40,9 @@ The Mudaala UX philosophy is used as a design decision method, not copied as a b
 - Simplified Find discovery controls, prospect summary metrics, filters, list and empty states without changing their search, import, selection or map behaviour.
 - Reshaped Engage bridge telemetry, prospect directory and message composer as an open two-column workspace; kept real recipient inputs, message fields, consent/dispatch availability and action states explicit.
 - Replaced Landing Studio's toolbar segmented trays and gradient button hierarchy with text tabs, clear active markers, quieter utilities and one clear save action; the page preview and its own theme remain separate.
+- Reflowed the Build toolbar for narrow screens, surfaced Save and Publish as stable actions, and moved nonessential controls out of the phone toolbar.
+- Converted the Landing Studio section editor's stacked rounded tiles into a numbered-by-order list with a small selected marker; editing inputs remain bounded.
+- Simplified the Deliver mobile page eyebrow to one short descriptor rather than repeating the title in a second long label.
 - Flattened Operate status counts, capability disclosure, task form and task rows while keeping input boundaries, task actions and evidence/receipt blocks intact.
 - Simplified Deliver project list, project metrics, milestone sequence and asset intake; the project onboarding modal and form controls remain intentionally contained.
 
