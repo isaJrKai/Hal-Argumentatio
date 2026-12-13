@@ -964,8 +964,10 @@ RESPONSE STANDARD
             };
           }
         }
-        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
-        return { text, provider: 'nvidia' };
+        if (!toolRuntime || !geminiTools.length) {
+          const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
+          return { text, provider: 'nvidia' };
+        }
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot fallback error:", err);
       }
@@ -1007,8 +1009,10 @@ RESPONSE STANDARD
           }
         }
 
-        const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
-        return { text, provider: 'nvidia' };
+        if (!toolRuntime || !geminiTools.length) {
+          const text = await callNemotron(messages, 0.3, false, providerApiKeys?.nvidia);
+          return { text, provider: 'nvidia' };
+        }
       } catch (err: any) {
         console.error("NVIDIA Nemotron chatbot error, trying Gemini fallback:", err);
       }
