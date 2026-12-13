@@ -71,6 +71,34 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
 
   useEffect(() => { void loadTasks(); }, [loadTasks]);
 
+  const hasPendingHermesWork = tasks.some(task =>
+    task.assignedWorker === 'hermes' && ['queued', 'running'].includes(task.status)
+  );
+
+  // Keep agent work visibly current while Hermes is processing it in the background.
+  useEffect(() => {
+    if (!hasPendingHermesWork) return;
+    let stopped = false;
+    const refreshAgentTasks = async () => {
+      try {
+        const response = await apiFetch('/api/work-tasks?limit=100', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const body = await readApiResponse<any>(response, 'Work queue refresh');
+        if (response.ok && !stopped) {
+          setTasks(Array.isArray(body.tasks) ? body.tasks : []);
+        }
+      } catch {
+        // Keep the last known queue visible if a background refresh fails.
+      }
+    };
+    const timer = setInterval(() => { void refreshAgentTasks(); }, 2500);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [hasPendingHermesWork, token]);
+
   const createTask = async (event: FormEvent) => {
     event.preventDefault();
     if (!title.trim()) return;
@@ -165,7 +193,22 @@ export default function WorkQueuePanel({ token }: WorkQueuePanelProps) {
       if (result?.success === false) throw new Error(result.error || 'Hermes could not complete this task.');
       await loadTasks();
     } catch (err: any) {
-      setError(err?.message || 'Unable to execute this task with Hermes.');
+      // The background worker may have claimed the task just before this manual
+      // action. Treat an already-running/completed task as progress, not failure.
+      let claimedElsewhere = false;
+      try {
+        const latestResponse = await apiFetch('/api/work-tasks?limit=100', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const latestBody = await readApiResponse<any>(latestResponse, 'Work queue refresh');
+        const latestTask = Array.isArray(latestBody.tasks)
+          ? latestBody.tasks.find((item: WorkTask) => item.id === task.id)
+          : null;
+        claimedElsewhere = latestTask && ['running', 'completed'].includes(latestTask.status);
+      } catch {
+        // Fall through to the original error if current state cannot be confirmed.
+      }
+      if (!claimedElsewhere) setError(err?.message || 'Unable to execute this task with Hermes.');
       await loadTasks();
     }
   };
