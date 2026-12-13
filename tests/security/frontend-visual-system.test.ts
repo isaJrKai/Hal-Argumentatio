@@ -9,6 +9,7 @@ const styles = read('src/index.css');
 const card = read('src/components/ui/Card.tsx');
 const badge = read('src/components/ui/Badge.tsx');
 const metric = read('src/components/ui/MetricCard.tsx');
+const engage = read('src/components/UnifiedCommunicationsHub.tsx');
 const overview = read('src/components/OverviewPanel.tsx');
 const empty = read('src/components/ui/EmptyState.tsx');
 const table = read('src/components/ui/Table.tsx');
@@ -69,6 +70,14 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(overview).toContain('Recent activity');
     expect(overview).toContain('Local market context');
     expect(overview).toContain('border-y border-border-dim/70');
+  });
+
+  it('keeps channel selection readable without a boxed segmented control', () => {
+    expect(engage).toContain('role="group" aria-label="Draft channel"');
+    expect(engage).toContain('whitespace-nowrap');
+    expect(engage).toContain('aria-label="Calendar booking unavailable"');
+    expect(engage).not.toContain('flex p-0.5 bg-bg-base border border-border-dim rounded-xl');
+    expect(engage).not.toContain('p-1.5 rounded-lg bg-emerald-500/15');
   });
 
   it('marks navigation selection without a rounded tile', () => {
