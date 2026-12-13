@@ -95,7 +95,7 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. You produce objective, analytical, short learning insights without marketing fluff. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: 'LOW' },
           }
         });
 
@@ -170,7 +170,7 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: 'LOW' },
           }
         });
 
@@ -262,7 +262,7 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: 'LOW' },
           }
         });
 
@@ -311,7 +311,7 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: 'LOW' },
           }
         });
 
@@ -444,7 +444,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
             model,
             contents: prompt,
             config: {
-              temperature: 0.2,
+              thinkingConfig: { thinkingLevel: 'LOW' },
               tools: [{ googleSearch: {} }],
             }
           });
@@ -483,7 +483,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            thinkingConfig: { thinkingLevel: 'LOW' },
           }
         });
         const text = fallbackResponse.text || "[]";
@@ -595,7 +595,7 @@ export async function callGeminiWithTools(
   try {
     const config: any = {
       systemInstruction,
-      temperature: 0.4,
+      thinkingConfig: { thinkingLevel: 'LOW' },
       responseMimeType,
       tools: [{ functionDeclarations: declarations }],
       abortSignal: AbortSignal.timeout(30_000),
@@ -777,7 +777,7 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
+          thinkingConfig: { thinkingLevel: 'LOW' },
           // Bound all Gemini rounds (including tool follow-ups) to one deadline.
           abortSignal: AbortSignal.timeout(30_000),
           automaticContinuation: false
@@ -974,7 +974,7 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
+          thinkingConfig: { thinkingLevel: 'LOW' },
           abortSignal: AbortSignal.timeout(45_000),
           automaticContinuation: false
         };
