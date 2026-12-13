@@ -12,6 +12,7 @@ const metric = read('src/components/ui/MetricCard.tsx');
 const engage = read('src/components/UnifiedCommunicationsHub.tsx');
 const leads = read('src/components/LeadsPanel.tsx');
 const studio = read('src/components/LandingPageStudioPanel.tsx');
+const sectionEditor = read('src/components/landing/SectionEditor.tsx');
 const workQueue = read('src/components/WorkQueuePanel.tsx');
 const delivery = read('src/components/DeliveryHub.tsx');
 const overview = read('src/components/OverviewPanel.tsx');
@@ -65,7 +66,8 @@ describe('Mudaala-informed HAL visual system', () => {
   it('records the product-wide rules and leaves focused control boundaries intact', () => {
     expect(decisions.toLowerCase()).toContain('open canvas by default');
     expect(decisions).toContain('Do not flatten');
-    expect(styles).toContain('Inputs, tables, dialogs and intentionally distinct states retain their boundaries.');
+    expect(styles).toContain('Surfaces are simplified in their owning components; no global card-flattening override.');
+    expect(styles).not.toContain('.hal-mobile-workspace :where(div, section, article)[class*="bg-bg-raised"]');
   });
 
   it('keeps Home pipeline stages as selectable rows rather than coloured pill cards', () => {
@@ -126,6 +128,37 @@ describe('Mudaala-informed HAL visual system', () => {
     expect(delivery).not.toContain('bg-bg-raised border border-border-dim rounded-sm p-4 space-y-3');
     expect(delivery).not.toContain('p-3 rounded-sm border cursor-pointer transition-all');
     expect(delivery).toContain('bg-bg-dark border border-border-dim');
+  });
+
+  it('flattens the remaining Home analytics sections without removing drilldowns', () => {
+    expect(overview).not.toContain('border rounded-xl p-5 flex flex-col justify-between min-h-[300px]');
+    expect(overview).not.toContain('border rounded-xl p-5 shadow-sm');
+    expect(overview).toContain('my-3 pl-3 py-2 border-l-2 border-accent');
+    expect(overview).toContain('border-b border-border-dim/60 flex flex-col justify-between');
+    expect(overview).toContain('py-3 border-b border-border-dim/60 flex flex-col justify-between');
+  });
+
+  it('removes the remaining Prospect converted-count tile', () => {
+    expect(leads).not.toContain('px-3.5 py-1.5 border border-border-dim rounded bg-bg-raised text-center min-w-[100px]');
+    expect(leads).toContain('min-w-[88px] text-left');
+  });
+
+  it('renders Build section ordering as open rows while keeping editing fields bounded', () => {
+    expect(sectionEditor).toContain('Page layout &amp; order');
+    expect(sectionEditor).toContain('Drag to arrange sections');
+    expect(sectionEditor).toContain('border-b border-border-dim/60 border-l-2 transition-colors');
+    expect(sectionEditor).not.toContain('rounded-xl border transition');
+    expect(sectionEditor).toContain('bg-bg-raised border border-border-dim text-text-primary');
+  });
+
+  it('keeps only the essential Build actions in a stable mobile grid', () => {
+    expect(studio).toContain('hal-studio-generate');
+    expect(studio).toContain('hal-studio-save');
+    expect(studio).toContain('hal-studio-publish');
+    expect(styles).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(styles).toContain('.hal-studio-actions .hal-studio-publish');
+    expect(styles).toContain('.hal-studio-test-lead');
+    expect(styles).toContain('white-space: nowrap');
   });
 
   it('keeps Find filters usable on a phone and removes the empty detail-card frame', () => {

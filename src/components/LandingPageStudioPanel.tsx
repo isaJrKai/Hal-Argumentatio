@@ -690,7 +690,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             disabled={isSimulatingLead}
             onClick={handleSimulateLead}
             title="Simulate inbound homeowner dispatch request (validates encryption, database persistence, and SSE alert)"
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 text-xs font-semibold text-positive hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
+            className="hal-studio-test-lead inline-flex min-h-9 shrink-0 items-center gap-1.5 text-xs font-semibold text-positive hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
           >
             <Zap className={`w-3.5 h-3.5 ${isSimulatingLead ? 'animate-bounce' : ''}`} />
             <span className="hidden xl:inline">{isSimulatingLead ? 'Routing Lead...' : 'Test Lead'}</span>
@@ -703,7 +703,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               openInspector('landing_config', `${config.businessName} (Lander Settings)`, config);
             }}
             title="Inspect in Workspace Sidebar"
-            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors cursor-pointer" aria-label="Landing page settings"
+            className="hal-studio-inspector p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors cursor-pointer" aria-label="Landing page settings"
           >
             <Sliders className="w-4 h-4" />
           </button>
@@ -712,7 +712,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
           <button
             type="button"
             onClick={() => setShowAiModal(true)}
-            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-none" aria-label="Generate landing page draft"
+            className="hal-studio-generate px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-none" aria-label="Generate landing page draft"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Generate</span>
@@ -723,7 +723,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={() => setShowHistoryModal(true)}
             title="Rollback & Version History"
-            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hal-studio-history p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
             aria-label="Version history"
           >
             <History className="w-4 h-4" />
@@ -734,7 +734,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             disabled={isSaving}
             onClick={handleSavePage}
-            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-none"
+            className="hal-studio-save px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-none"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{isSaving ? 'Saving...' : 'Save'}</span>
@@ -745,7 +745,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             disabled={!savedVersionHash || isSaving || isPublished}
             onClick={handlePublishPage}
-            className="px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-positive text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-xs transition-colors"
+            className="hal-studio-publish px-3 py-2 min-h-9 shrink-0 whitespace-nowrap rounded-sm bg-positive text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed font-semibold text-xs transition-colors"
           >
             {isPublished ? 'Published' : 'Approve & Publish'}
           </button>
@@ -755,7 +755,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleCopyLink}
             title="Copy Public Landing Page Link"
-            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hal-studio-share p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
             aria-label="Copy public landing page link"
           >
             {copiedLink ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
@@ -766,7 +766,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             type="button"
             onClick={handleDownloadHtml}
             title="Export Standalone HTML"
-            className="p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
+            className="hal-studio-download p-2 min-h-9 shrink-0 text-text-secondary hover:text-amber-500 transition-colors"
             aria-label="Download landing page HTML"
           >
             <Download className="w-4 h-4" />
@@ -778,7 +778,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
               href={liveUrl}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-bg-subtle hover:bg-slate-700 text-text-primary font-bold text-xs transition flex items-center gap-1.5 border border-border-dim"
+              className="hal-studio-live-link px-3 py-1.5 rounded-xl bg-bg-subtle hover:bg-slate-700 text-text-primary font-bold text-xs transition flex items-center gap-1.5 border border-border-dim"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Live</span>
@@ -787,7 +787,7 @@ export const LandingPageStudioPanel: React.FC<{ token: string | null; leadContex
             <span
               aria-label="Draft not published"
               title="This draft is private until an explicit publish approval is implemented."
-              className="inline-flex min-h-9 items-center text-xs font-medium text-text-secondary"
+              className="hal-studio-draft-status inline-flex min-h-9 items-center text-xs font-medium text-text-secondary"
             >
               Draft · Private
             </span>
