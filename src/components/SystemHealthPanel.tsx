@@ -164,11 +164,12 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const providerKeys = ['gemini', 'anthropic', 'nemotron', 'openai'];
+    const providerKeys = ['gemini', 'nemotron', 'anthropic', 'openai'];
+    const providerDisplayOrder = ['gemini', 'anthropic', 'nemotron', 'openai'];
     const awaitingModelConfiguration = ['openai'].filter(key => ai?.engines?.[key]?.status === 'model_not_configured');
-    const configuredProviders = providerKeys.filter(key => ai?.engines?.[key]?.configured);
-    const verifiedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
-    const failedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const configuredProviders = providerDisplayOrder.filter(key => providerKeys.includes(key) && ai?.engines?.[key]?.configured);
+    const verifiedProviders = providerDisplayOrder.filter(key => providerKeys.includes(key) && providerProbeData?.providers?.[key]?.status === 'verified');
+    const failedProviders = providerDisplayOrder.filter(key => providerKeys.includes(key) && providerProbeData?.providers?.[key]?.status === 'failed');
     const liveProbeUnavailable = !silent && providerProbeResult.status === 'rejected';
     const aiVerified = configuredProviders.length > 0 && verifiedProviders.length === configuredProviders.length;
     const providerEvidence = awaitingModelConfiguration.length

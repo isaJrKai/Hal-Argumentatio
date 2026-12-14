@@ -120,7 +120,7 @@ export default function IntelligencePanel({
   const [lastInferenceLabel, setLastInferenceLabel] = useState('');
   const [activeAi, setActiveAi] = useState<'auto' | 'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
     const saved = localStorage.getItem('hal_active_ai');
-    return (saved === 'auto' || saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'auto';
+    return (saved === 'auto' || saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
   });
   
   // Chat state
