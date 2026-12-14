@@ -1,3 +1,4 @@
+import { getProviderCapabilityTools, HAL_CAPABILITY_REGISTRY } from '../../src/services/ai/capabilityRegistry';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -14,11 +15,19 @@ describe('HAL provider-agnostic capability registry', () => {
   });
 
   it('backs every active capability tool with a dispatcher implementation', () => {
-    const names = ['hal_audit_website_connectivity', 'hal_get_operational_context', 'hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hal_get_financial_health', 'hal_inspect_campaign_anomalies', 'hal_run_what_if_simulation', 'hal_get_loop_context', 'hal_attach_loop_intelligence'];
+    const names = ['hal_audit_website_connectivity', 'hal_get_operational_context', 'hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hal_get_financial_health', 'hal_inspect_campaign_anomalies', 'hal_get_loop_context', 'hal_attach_loop_intelligence', 'hal_search_territory', 'hal_discover_and_import_territory'];
     for (const name of names) {
       expect(registry).toContain("'" + name + "'");
       expect(dispatcher).toContain("name: '" + name + "'");
     }
+  });
+
+  it('does not expose unavailable simulations as active reasoning capabilities', () => {
+    const simulation = HAL_CAPABILITY_REGISTRY.find(capability => capability.id === 'finance.scenario.simulate');
+    const activeNames = getProviderCapabilityTools().map(tool => tool.name);
+    expect(simulation?.status).toBe('planned');
+    expect(simulation?.toolNames).toEqual([]);
+    expect(activeNames).not.toContain('hal_run_what_if_simulation');
   });
 
   it('distinguishes the limited connectivity audit from full audit, redesign and publishing', () => {
