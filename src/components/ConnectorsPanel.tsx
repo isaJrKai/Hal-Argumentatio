@@ -116,14 +116,12 @@ export default function ConnectorsPanel() {
       if (!res.ok) throw new Error(data.error || 'Failed to dispatch test reset link');
       setTestEmailResult({
         success: true,
-        message: data.message,
-        resetUrl: data.resetUrl,
-        emailDispatched: data.emailDispatched
+        message: data.message
       });
       toast({
-        variant: data.emailDispatched ? 'success' : 'info',
-        title: data.emailDispatched ? 'Reset Email Dispatched to Inbox!' : 'Reset Link Generated',
-        description: data.emailDispatched ? `Sent to ${testEmailAddress}. Check inbox.` : 'Link created but not emailed. Configure Resend to enable password-reset delivery; Gmail is not used by this flow.'
+        variant: 'info',
+        title: 'Password reset request submitted',
+        description: data.message || 'HAL uses the same response for known and unknown accounts. Check the recipient inbox when email delivery is configured.'
       });
     } catch (err: any) {
       setTestEmailResult({
