@@ -9006,8 +9006,10 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
     requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
+    requestedPreference === 'gemini' && geminiKeySet ? 'gemini' :
     geminiKeySet ? 'gemini' :
-    nvidiaKeySet ? 'nemotron' : 'unavailable';
+    nvidiaKeySet ? 'nemotron' :
+    anthropicKeySet ? 'anthropic' : 'unavailable';
   const tenantLearning = getTenantAutonomousLearning(String((req as any).contractorId || ''));
   await tenantLearning.initializeFromDb();
   const learningState = tenantLearning.getState();
