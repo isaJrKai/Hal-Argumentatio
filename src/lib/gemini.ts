@@ -607,11 +607,17 @@ export async function callGeminiWithTools(
       };
       let response: any = await ai.models.generateContent({ model, contents, config });
       for (let round = 0; round < 5 && response?.functionCalls?.length; round += 1) {
+        // Validate the entire batch before executing anything. Gemini 3.8
+        // requires each FunctionResponse to echo the source call ID and name.
+        for (const call of response.functionCalls) {
+          if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+            throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+          }
+        }
         const modelContent = response.candidates?.[0]?.content;
         if (modelContent) contents.push(modelContent);
         const functionResponses: any[] = [];
         for (const [index, call] of response.functionCalls.entries()) {
-          if (!call.name) continue;
           let result: any;
           if (index >= 4) {
             result = { success: false, error: 'The per-round tool limit is four; retry remaining work in a later turn.' };
@@ -627,7 +633,7 @@ export async function callGeminiWithTools(
           functionResponses.push({
             functionResponse: {
               name: call.name,
-              ...(call.id ? { id: call.id } : {}),
+              id: call.id,
               response: { result }
             }
           });
@@ -835,11 +841,17 @@ RESPONSE STANDARD
             response = await ai.models.generateContent({ model, contents, config });
             while (response?.functionCalls?.length && toolRuntime && round < 5) {
               const calls = response.functionCalls;
+              // Fail the whole batch before running any operation if a call
+              // cannot be acknowledged with its exact provider-issued ID.
+              for (const call of calls) {
+                if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+                  throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+                }
+              }
               const modelContent = response.candidates?.[0]?.content;
               if (modelContent) contents.push(modelContent);
               const functionResponses: any[] = [];
               for (const [callIndex, call] of calls.entries()) {
-                if (!call.name) continue;
                 let result: any;
                 if (callIndex >= 4) {
                   result = { success: false, error: 'The per-round tool limit is four. Retry the remaining work in a subsequent turn.' };
@@ -852,7 +864,7 @@ RESPONSE STANDARD
                     toolCalls.push({ name: call.name, result });
                   }
                 }
-                functionResponses.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result } } });
+                functionResponses.push({ functionResponse: { name: call.name, id: call.id, response: { result } } });
               }
               if (!functionResponses.length) break;
               contents.push({ role: 'user', parts: functionResponses });
