@@ -3,6 +3,7 @@ import { generateResponse, cleanJSONResponse, callNemotron, callNemotronWithTool
 import { verifyLeadGrounding } from "./networkVerification.ts";
 import { calibrateForecastConfidence } from "./forecastConfidence";
 import { callAnthropicWithTools } from "../services/anthropic";
+import { callOpenAIWithTools } from '../services/openai';
 import { callNousHermes } from "../services/nousHermesGateway";
 
 let aiClient: GoogleGenAI | null = null;
@@ -673,7 +674,7 @@ export async function askHalBot(
     tools: Array<{ name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, any>; required?: string[] } }>;
     execute: (name: string, args: Record<string, any>) => Promise<any>;
   },
-  providerApiKeys?: { gemini?: string; anthropic?: string; hermesTenantId?: string; hermesConversationId?: string }
+  providerApiKeys?: { gemini?: string; anthropic?: string; openai?: string; hermesTenantId?: string; hermesConversationId?: string }
 ): Promise<{ text: string; sources?: Array<{ title: string; uri: string }>; toolCalls?: Array<{ name: string; result: any }>; provider?: string; model?: string }> {
   const systemInstruction = `You are HAL, the central business operating assistant inside HAL (Human Augmentation Layer).
 
@@ -705,6 +706,37 @@ RESPONSE STANDARD
 - Avoid hype, generic filler, unsupported certainty, and unnecessary technical detail.
 - Never expose private chain-of-thought. Provide brief conclusions and user-facing rationale only.`;
 
+  if (preferredAI === 'openai' && providerApiKeys?.openai && process.env.HAL_OPENAI_MODEL) {
+    try {
+      const openAiMessages = [
+        { role: 'system' as const, content: systemInstruction },
+        ...history.map(turn => ({
+          role: turn.role === 'model' ? 'assistant' as const : 'user' as const,
+          content: turn.parts.map(part => part.text).join('\\n')
+        })),
+        { role: 'user' as const, content: message }
+      ];
+      const result = await callOpenAIWithTools({
+        apiKey: providerApiKeys.openai,
+        model: process.env.HAL_OPENAI_MODEL,
+        messages: openAiMessages,
+        tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
+        execute: toolRuntime?.execute
+      });
+      if (result.text || result.toolCalls.length) {
+        return {
+          text: result.text || 'OpenAI processed the available HAL tool calls. Review Work Queue and Work History for their recorded results.',
+          toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+          provider: 'openai',
+          model: result.model
+        };
+      }
+      throw new Error('OpenAI returned an empty response.');
+    } catch (error: any) {
+      console.error('[HAL OpenAI] Request failed; falling back to configured provider:', error?.message || error);
+    }
+  }
+
   if (preferredAI === 'anthropic' && providerApiKeys?.anthropic) {
     try {
       const anthropicMessages = [
@@ -735,7 +767,7 @@ RESPONSE STANDARD
     }
   }
 
-  const activeAI = getActiveAI(preferredAI === 'anthropic' ? undefined : preferredAI);
+  const activeAI = getActiveAI(preferredAI === 'anthropic' || preferredAI === 'openai' ? undefined : preferredAI);
 
   // When the authenticated server supplies its MCP runtime, HAL can call the
   // same tenant-scoped tools exposed to connected agents. Only the server may
