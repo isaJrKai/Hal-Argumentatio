@@ -38,6 +38,7 @@ import { searchTerritoryBusinesses } from '../../services/territorySearch';
 import { getConnectorCredentials } from '../../db/connectorCredentials';
 import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
+import { recordLeadStageTransition } from '../crm/leadLifecycle';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -174,6 +175,19 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
         promptOverride: { type: 'string' }
       },
       required: ['toolId']
+    }
+  },
+  {
+    name: 'hal_update_lead_stage',
+    description: 'Records a narrow, evidence-noted CRM lifecycle transition for a verified lead in the authenticated workspace. Supports only qualified, sales-accepted, or reactivated. Requires the operator to explicitly request the update and provide a factual evidence note. It cannot mark a lead contacted, closed won/lost, paid, or delivered, and it never sends outreach.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leadId: { type: 'string', description: 'Canonical lead ID in the authenticated workspace.' },
+        targetStage: { type: 'string', enum: ['qualified', 'sal', 'reactivated'] },
+        evidenceNote: { type: 'string', minLength: 8, maxLength: 2000, description: 'Factual evidence from recorded workspace records or details explicitly supplied by the operator.' }
+      },
+      required: ['leadId', 'targetStage', 'evidenceNote']
     }
   },
   {
@@ -797,6 +811,109 @@ export async function executeMcpTool(
         loopId: parsed.loopId,
         currentStage: loop.currentStage,
         intelligenceAttachedAt: new Date().toISOString()
+      };
+    }
+
+    case 'hal_update_lead_stage': {
+      const leadId = typeof rawParams?.leadId === 'string' ? rawParams.leadId.trim() : '';
+      const targetStage = typeof rawParams?.targetStage === 'string' ? rawParams.targetStage.trim() : '';
+      const evidenceNote = typeof rawParams?.evidenceNote === 'string' ? rawParams.evidenceNote.trim() : '';
+      const supportedStages = ['qualified', 'sal', 'reactivated'];
+      if (!leadId || leadId.length > 128 || !supportedStages.includes(targetStage) ||
+          evidenceNote.length < 8 || evidenceNote.length > 2000) {
+        throw new Error('Provide a workspace lead ID, a supported CRM stage and an evidence note between 8 and 2,000 characters.');
+      }
+
+      const [lead] = await pgDb.select().from(leads).where(and(
+        eq(leads.id, leadId),
+        eq(leads.contractorId, contractorId)
+      )).limit(1);
+      if (!lead) throw new Error('Lead not found or inaccessible in this workspace.');
+
+      if (['qualified', 'sal'].includes(targetStage)) {
+        if (lead.verificationStatus !== 'VERIFIED' || lead.isSynthetic) {
+          throw new Error('Only a genuinely verified, non-synthetic lead can be qualified or sales-accepted. Run the lead grounding verification and review its evidence first.');
+        }
+      }
+      if (targetStage === 'reactivated' && lead.verificationStatus !== 'VERIFIED') {
+        throw new Error('Reactivation requires current verified lead evidence. Run grounding verification before reactivation.');
+      }
+
+      if (lead.status === targetStage) {
+        return {
+          success: true,
+          changed: false,
+          leadId: lead.id,
+          businessName: lead.businessName,
+          currentStage: lead.status,
+          message: 'The lead is already at the requested stage. No duplicate lifecycle event was created.'
+        };
+      }
+
+      const updated = await pgDb.transaction(async tx => {
+        const previousUpdatedAt = new Date(lead.updatedAt).getTime();
+        const updatedAt = new Date(Math.max(Date.now(), previousUpdatedAt + 1));
+        const [updatedLead] = await tx.update(leads).set({
+          status: targetStage,
+          updatedAt
+        }).where(and(
+          eq(leads.id, lead.id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, lead.status),
+          eq(leads.updatedAt, lead.updatedAt)
+        )).returning();
+
+        if (!updatedLead) {
+          throw new Error('The lead changed while HAL was recording this transition. Reload the workspace and try again.');
+        }
+
+        const transition = await recordLeadStageTransition(tx, {
+          leadId: lead.id,
+          businessName: lead.businessName,
+          previousStage: lead.status,
+          nextStage: targetStage,
+          dealValue: lead.predictedLtv,
+          reason: evidenceNote,
+          correlationId: lead.id,
+          actor: {
+            actorType: actor.actorType,
+            actorId: actor.actorId,
+            sourceModule: actor.sourceModule || 'hal_ai_crm'
+          }
+        });
+
+        await tx.insert(workEvents).values({
+          id: 'evt_' + crypto.randomUUID(),
+          contractorId,
+          eventType: 'lead.stage_changed',
+          entityType: 'lead',
+          entityId: lead.id,
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'hal_ai_crm',
+          correlationId: lead.id,
+          summary: `Moved ${lead.businessName} from ${lead.status} to ${targetStage}.`,
+          payload: {
+            previousStage: lead.status,
+            currentStage: targetStage,
+            transitionEventType: transition.eventType,
+            evidenceNote
+          }
+        });
+
+        return updatedLead;
+      });
+
+      return {
+        success: true,
+        changed: true,
+        leadId: updated.id,
+        businessName: updated.businessName,
+        previousStage: lead.status,
+        currentStage: updated.status,
+        verificationStatus: updated.verificationStatus,
+        outreachExecuted: false,
+        message: `${updated.businessName} moved to ${updated.status}. No outreach or external communication was sent.`
       };
     }
 
