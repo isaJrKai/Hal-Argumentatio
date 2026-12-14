@@ -326,16 +326,9 @@ export default function SettingsPanel({
     stripe: '',
     sendgrid: '',
     googleMaps: '',
-    googleDrive: '',
-    linkedin: '',
-    salesforce: '',
-    hubspot: '',
-    mailchimp: '',
-    notion: '',
     googleAds: '',
     metaAds: '',
     ga4: '',
-    quickbooks: '',
     slack: ''
   });
   const [connectorKeySuccess, setConnectorKeySuccess] = useState<string | null>(null);
