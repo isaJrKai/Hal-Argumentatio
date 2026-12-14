@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+const settingsPanel = readFileSync(new URL('../../src/components/SettingsPanel.tsx', import.meta.url), 'utf8');
+const communicationsPanel = readFileSync(new URL('../../src/components/CommunicationsSetupPanel.tsx', import.meta.url), 'utf8');
+
+describe('integration credential and sender setup', () => {
+  it('restricts tenant secret writes and sender registration to workspace admins', () => {
+    expect(server).toContain("app.post('/api/connectors/credentials', authenticate, requireRole('admin')");
+    expect(server).toContain("app.post('/api/outreach/bridges/configure', authenticate, requireRole('admin')");
+    expect(server).toContain("app.post('/api/outreach/whatsapp/connect-number', authenticate, requireRole('admin')");
+    expect(server).toContain("app.post('/api/outreach/sms/connect-number', authenticate, requireRole('admin')");
+  });
+
+  it('does not allow credentials to be saved for inactive Stripe or SendGrid adapters', () => {
+    const routeStart = server.indexOf("app.post('/api/connectors/credentials'");
+    const routeEnd = server.indexOf("app.get('/api/connectors/health'", routeStart);
+    const route = server.slice(routeStart, routeEnd);
+    expect(route).not.toContain("'stripe'");
+    expect(route).not.toContain("'sendgrid'");
+    expect(settingsPanel).not.toContain("id: 'stripe'");
+    expect(settingsPanel).not.toContain("id: 'sendgrid'");
+  });
+
+  it('provides encrypted setup controls for Resend, Twilio and WhatsApp', () => {
+    expect(communicationsPanel).toContain("channel: 'email'");
+    expect(communicationsPanel).toContain("channel: 'sms'");
+    expect(communicationsPanel).toContain("channel: 'whatsapp'");
+    expect(communicationsPanel).toContain('accountSid: twilioAccountSid.trim()');
+    expect(communicationsPanel).toContain('authToken: twilioAuthToken.trim()');
+    expect(communicationsPanel).toContain('accessToken: whatsappAccessToken.trim()');
+    expect(communicationsPanel).toContain('senderEmail: resendSenderEmail.trim()');
+  });
+
+  it('keeps WhatsApp outbound explicitly unsupported', () => {
+    expect(communicationsPanel).toContain('WhatsApp outbound remains unavailable.');
+    expect(server).toContain('liveOutboundSupported: whatsappReadiness.liveOutboundSupported');
+  });
+});
