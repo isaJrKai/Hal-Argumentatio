@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { auditLogs, leads, leadEvents, workEvents, workTasks } from '../../src/db/schema.ts';
 import { ingestTerritoryCandidates } from '../../src/services/territoryIngestion';
 
-function makeDatabase(existingRows: Array<{ businessName: string; city: string; niche: string }> = []) {
+function makeDatabase(
+  existingRows: Array<{ businessName: string; city: string; niche: string }> = [],
+  transactionRows: Array<{ businessName: string; city: string; niche: string }> = existingRows
+) {
   const writes: Array<{ table: unknown; value: any }> = [];
   const database = {
     select: () => ({
@@ -14,7 +17,7 @@ function makeDatabase(existingRows: Array<{ businessName: string; city: string; 
       execute: async () => undefined,
       select: () => ({
         from: () => ({
-          where: async () => existingRows
+          where: async () => transactionRows
         })
       }),
       insert: (table: unknown) => ({
@@ -79,6 +82,22 @@ describe('ingestTerritoryCandidates', () => {
     expect(lead.phoneEncrypted).toBeTruthy();
     expect(lead.emailEncrypted).not.toBe('dispatch@example.test');
     expect(lead.phoneEncrypted).not.toBe('+12045550123');
+  });
+
+
+  it('rechecks duplicates under the tenant transaction lock before writing', async () => {
+    const { database, writes } = makeDatabase(
+      [],
+      [{ businessName: 'Concurrent HVAC', city: 'Winnipeg', niche: 'HVAC' }]
+    );
+
+    const result = await ingestTerritoryCandidates(database, 'tenant-a', [
+      { businessName: 'Concurrent HVAC', city: 'Winnipeg', serviceType: 'HVAC' }
+    ]);
+
+    expect(result.count).toBe(0);
+    expect(result.skippedCount).toBe(1);
+    expect(writes).toHaveLength(0);
   });
 
   it('does not write when no valid candidates remain', async () => {
