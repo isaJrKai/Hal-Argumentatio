@@ -15,6 +15,7 @@ export interface IntegrationDefinition {
 export interface IntegrationHealthInput {
   tenantCredentials: Record<string, string>;
   deploymentCredentials?: Record<string, boolean>;
+  tenantConfiguration?: Record<string, boolean>;
   modelConfiguration?: Record<string, boolean>;
 }
 
@@ -87,10 +88,29 @@ export const HAL_INTEGRATION_CATALOGUE: readonly IntegrationDefinition[] = [
     id: 'twilio',
     name: 'Twilio SMS Gateway',
     category: 'communication',
-    credentialOwner: 'tenant',
+    credentialOwner: 'tenant_or_deployment',
+    runtime: 'active',
+    consumers: ['Consent-gated live SMS dispatch', 'Verified sender registration', 'Signed inbound STOP and delivery callbacks'],
+    probe: 'Verified sender, current lead consent, successful provider submission and signed status callback'
+  },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp Business Cloud API',
+    category: 'communication',
+    credentialOwner: 'tenant_or_deployment',
     runtime: 'partial',
-    consumers: ['SMS adapter and communications workflow'],
-    probe: 'End-to-end send and signed inbound delivery test'
+    consumers: ['Signature-verified inbound webhook with verified phone-number-to-tenant mapping'],
+    probe: 'Valid Meta signature resolves to exactly one workspace; outbound dispatch is not implemented',
+    requirements: ['Tenant phone-number mapping', 'Meta app secret', 'Webhook verify token']
+  },
+  {
+    id: 'geoapify',
+    name: 'Geoapify Geocoding',
+    category: 'local_business',
+    credentialOwner: 'deployment',
+    runtime: 'active',
+    consumers: ['Territory discovery geocoding fallback'],
+    probe: 'Successful geocoding request'
   },
   {
     id: 'stripe',
@@ -213,7 +233,9 @@ export function buildIntegrationHealth(
   runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
 }> {
   return HAL_INTEGRATION_CATALOGUE.map(definition => {
-    const tenantCredentialSaved = Boolean(input.tenantCredentials[definition.id]?.trim());
+    const tenantCredentialSaved = Boolean(
+      input.tenantCredentials[definition.id]?.trim() || input.tenantConfiguration?.[definition.id]
+    );
     const deploymentCredentialConfigured = Boolean(input.deploymentCredentials?.[definition.id]);
     const hasCredential = definition.credentialOwner === 'tenant'
       ? tenantCredentialSaved
