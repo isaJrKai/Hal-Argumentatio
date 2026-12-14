@@ -54,15 +54,42 @@ describe('HAL integration catalogue', () => {
     expect(rows.find(row => row.id === 'quickbooks')?.runtimeReadiness).toBe('credential_only');
   });
 
-  it('keeps partially implemented adapters distinct from ready-to-probe integrations', () => {
+  it('recognizes structured tenant-owned Twilio settings without treating the integration as verified', () => {
     const rows = buildIntegrationHealth({
-      tenantCredentials: { twilio: 'saved-auth-token' }
+      tenantCredentials: {},
+      tenantConfiguration: { twilio: true }
     });
     expect(rows.find(row => row.id === 'twilio')).toMatchObject({
+      configured: true,
+      runtime: 'active',
+      runtimeReadiness: 'ready_to_probe',
+      tenantCredentialSaved: true,
+      health: 'unverified'
+    });
+  });
+
+  it('keeps WhatsApp inbound capability partial while making its configured state visible', () => {
+    const rows = buildIntegrationHealth({
+      tenantConfiguration: { whatsapp: true }
+    });
+    expect(rows.find(row => row.id === 'whatsapp')).toMatchObject({
       configured: true,
       runtime: 'partial',
       runtimeReadiness: 'partial_runtime',
       health: 'unverified'
+    });
+  });
+
+  it('recognizes deployment-owned Geoapify configuration separately from tenant keys', () => {
+    const rows = buildIntegrationHealth({
+      tenantCredentials: {},
+      deploymentCredentials: { geoapify: true }
+    });
+    expect(rows.find(row => row.id === 'geoapify')).toMatchObject({
+      configured: true,
+      runtime: 'active',
+      deploymentCredentialConfigured: true,
+      runtimeReadiness: 'ready_to_probe'
     });
   });
 
