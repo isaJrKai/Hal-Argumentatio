@@ -137,6 +137,64 @@ describe('client project HTTP route tenant isolation', () => {
     expect(stored.rows[0].encrypted_value).not.toBe(secret);
   });
 
+  it('saves communication bridge credentials only for admins and never returns tenant secrets', async (ctx) => {
+    if (!dbAvailable) return ctx.skip();
+    const accessToken = 'tenant-whatsapp-token-' + suffix;
+    const authToken = 'tenant-twilio-token-' + suffix;
+    const accountSid = 'AC' + suffix.replace(/[^a-z0-9]/gi, '').slice(0, 30);
+    const adminHeaders = { Authorization: `Bearer ${tokenAdmin}` };
+
+    const userAttempt = await request(app)
+      .post('/api/outreach/bridges/configure')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ channel: 'sms', settings: { provider: 'twilio', accountSid, authToken, virtualNumber: '+15551234567' } });
+    expect(userAttempt.status).toBe(403);
+
+    const smsSave = await request(app).post('/api/outreach/bridges/configure').set(adminHeaders).send({
+      channel: 'sms',
+      settings: { provider: 'twilio', accountSid, authToken, virtualNumber: '+15551234567', enabled: true }
+    });
+    expect(smsSave.status).toBe(200);
+
+    const whatsappSave = await request(app).post('/api/outreach/bridges/configure').set(adminHeaders).send({
+      channel: 'whatsapp',
+      settings: { phoneNumberId: '123456789012345', accessToken, enabled: true }
+    });
+    expect(whatsappSave.status).toBe(200);
+
+    const emailSave = await request(app).post('/api/outreach/bridges/configure').set(adminHeaders).send({
+      channel: 'email',
+      settings: { provider: 'resend', senderEmail: 'mail@example.test', senderName: 'HAL Test', enabled: true }
+    });
+    expect(emailSave.status).toBe(200);
+
+    const adminStatus = await request(app).get('/api/outreach/bridges/status').set(adminHeaders);
+    expect(adminStatus.status).toBe(200);
+    expect(adminStatus.body.bridges.sms.accountSid).toBe('••••••••');
+    expect(adminStatus.body.bridges.sms.authToken).toBe('••••••••');
+    expect(adminStatus.body.bridges.whatsapp.accessToken).toBe('••••••••');
+    expect(adminStatus.body.bridges.email.senderEmail).toBe('mail@example.test');
+    expect(JSON.stringify(adminStatus.body)).not.toContain(accessToken);
+    expect(JSON.stringify(adminStatus.body)).not.toContain(authToken);
+    expect(JSON.stringify(adminStatus.body)).not.toContain(accountSid);
+
+    const otherTenantStatus = await request(app).get('/api/outreach/bridges/status')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(otherTenantStatus.status).toBe(200);
+    expect(JSON.stringify(otherTenantStatus.body)).not.toContain(accessToken);
+    expect(JSON.stringify(otherTenantStatus.body)).not.toContain(authToken);
+    expect(otherTenantStatus.body.bridges.whatsapp.phoneNumberId).not.toBe('123456789012345');
+    expect(otherTenantStatus.body.bridges.sms.virtualNumber).not.toBe('+15551234567');
+
+    const stored = await pool.query(
+      'SELECT encrypted_value FROM connector_credentials WHERE contractor_id = $1 AND service = $2',
+      [tenantAdmin, 'bridgeSettings']
+    );
+    expect(stored.rows).toHaveLength(1);
+    expect(stored.rows[0].encrypted_value).not.toContain(accessToken);
+    expect(stored.rows[0].encrypted_value).not.toContain(authToken);
+  });
+
   it('completes the persisted proposal-to-revenue-to-delivery CRM lifecycle over HTTP', async (ctx) => {
     if (!dbAvailable) return ctx.skip();
 
