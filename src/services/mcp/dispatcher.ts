@@ -185,7 +185,7 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
       properties: {
         leadId: { type: 'string', description: 'Canonical lead ID in the authenticated workspace.' },
         targetStage: { type: 'string', enum: ['qualified', 'sal', 'reactivated'] },
-        evidenceNote: { type: 'string', minLength: 8, maxLength: 2000, description: 'Factual evidence from recorded workspace records or details explicitly supplied by the operator.' }
+        evidenceNote: { type: 'string', minLength: 16, maxLength: 2000, description: 'Meaningful factual evidence from recorded workspace records or details explicitly supplied by the operator.' }
       },
       required: ['leadId', 'targetStage', 'evidenceNote']
     }
@@ -820,8 +820,8 @@ export async function executeMcpTool(
       const evidenceNote = typeof rawParams?.evidenceNote === 'string' ? rawParams.evidenceNote.trim() : '';
       const supportedStages = ['qualified', 'sal', 'reactivated'];
       if (!leadId || leadId.length > 128 || !supportedStages.includes(targetStage) ||
-          evidenceNote.length < 8 || evidenceNote.length > 2000) {
-        throw new Error('Provide a workspace lead ID, a supported CRM stage and an evidence note between 8 and 2,000 characters.');
+          evidenceNote.length < 16 || evidenceNote.length > 2000) {
+        throw new Error('Provide a workspace lead ID, a supported CRM stage and a meaningful evidence note between 16 and 2,000 characters.');
       }
 
       const [lead] = await pgDb.select().from(leads).where(and(
