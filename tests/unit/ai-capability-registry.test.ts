@@ -15,7 +15,7 @@ describe('HAL provider-agnostic capability registry', () => {
   });
 
   it('backs every active capability tool with a dispatcher implementation', () => {
-    const names = ['hal_audit_website_connectivity', 'hal_get_operational_context', 'hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hal_get_financial_health', 'hal_inspect_campaign_anomalies', 'hal_get_loop_context', 'hal_attach_loop_intelligence', 'hal_search_territory', 'hal_discover_and_import_territory'];
+    const names = ['hal_audit_website_connectivity', 'hal_get_operational_context', 'hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hal_get_financial_health', 'hal_inspect_campaign_anomalies', 'hal_get_loop_context', 'hal_attach_loop_intelligence', 'hermes_synthesize_lab_asset', 'hal_search_territory', 'hal_discover_and_import_territory'];
     for (const name of names) {
       expect(registry).toContain("'" + name + "'");
       expect(dispatcher).toContain("name: '" + name + "'");
