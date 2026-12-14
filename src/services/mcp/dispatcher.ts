@@ -36,6 +36,7 @@ import { claimHermesWorkTask, heartbeatHermesWorkTask, failExpiredHermesWorkTask
 import { validateDomainAndDns } from '../../lib/networkVerification';
 import { searchTerritoryBusinesses } from '../../services/territorySearch';
 import { getConnectorCredentials } from '../../db/connectorCredentials';
+import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
@@ -254,13 +255,34 @@ export async function executeMcpTool(
         pgDb.select({ id: revenueOutcomes.id, outcomeStatus: revenueOutcomes.outcomeStatus, outcomeClassification: revenueOutcomes.outcomeClassification, predictionAccuracy: revenueOutcomes.predictionAccuracy, confidenceScore: revenueOutcomes.confidenceScore, observationStart: revenueOutcomes.observationStart, observationEnd: revenueOutcomes.observationEnd, updatedAt: revenueOutcomes.updatedAt })
           .from(revenueOutcomes).where(eq(revenueOutcomes.contractorId, contractorId)).orderBy(desc(revenueOutcomes.updatedAt)).limit(limit)
       ]);
+      const contextTasks = tasks.map(task => ({
+        id: task.id,
+        taskType: task.taskType,
+        title: task.title,
+        status: task.status,
+        assignedWorker: task.assignedWorker,
+        priority: task.priority,
+        entityType: task.entityType,
+        entityId: task.entityId
+      }));
+      const leadRelationshipContext = buildLeadRelationshipContext({
+        leads: recentLeads,
+        leadEvents: recentLeadEvents,
+        outboundMessages: recentMessages,
+        revenue: recentRevenue,
+        projects: recentProjects,
+        workTasks: contextTasks,
+        winLoss: recentWinLoss
+      });
+
       return {
         generatedAt: new Date().toISOString(),
         tenantScope: 'authenticated contractor only',
         recentEvents: events,
         recentLeads,
+        leadRelationshipContext,
         recentMissions,
-        workTasks: tasks.map(task => ({ id: task.id, taskType: task.taskType, title: task.title, status: task.status, assignedWorker: task.assignedWorker, priority: task.priority, entityType: task.entityType, entityId: task.entityId })),
+        workTasks: contextTasks,
         recentCampaigns,
         recentRevenue,
         recentClientProjects: recentProjects,
