@@ -4030,7 +4030,9 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
 
   try {
     const result = await ingestTerritoryCandidates(pgDb, contractorId, newLeads, {
-      sourceModule: 'maps_territory_harvest'
+      sourceModule: 'maps_territory_harvest',
+      actorType: 'human',
+      actorId: contractorId
     });
     if (result.count > 0) {
       broadcastNotification(
