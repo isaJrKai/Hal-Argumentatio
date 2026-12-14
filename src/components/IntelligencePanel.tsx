@@ -117,9 +117,9 @@ export default function IntelligencePanel({
   // Grounding state
   const [enableGrounding, setEnableGrounding] = useState(false);
   const [lastInferenceLabel, setLastInferenceLabel] = useState('');
-  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic'>(() => {
+  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
     const saved = localStorage.getItem('hal_active_ai');
-    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic') ? saved : 'gemini';
+    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
   });
   
   // Chat state
@@ -501,6 +501,26 @@ export default function IntelligencePanel({
                       title="Anthropic Claude is selected for HAL chat when a tenant credential is available."
                     >
                       Claude
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveAi('openai');
+                        localStorage.setItem('hal_active_ai', 'openai');
+                        toast({
+                          variant: 'success',
+                          title: 'OpenAI selected',
+                          description: 'OpenAI will be used when this workspace has a saved API key and HAL_OPENAI_MODEL is configured by the deployment.'
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase transition-all ${
+                        activeAi === 'openai'
+                          ? 'bg-positive/10 text-positive border border-positive/20'
+                          : 'text-text-tertiary hover:text-text-secondary border border-transparent'
+                      }`}
+                      title="OpenAI is selected for HAL chat when the tenant credential and deployment model are configured."
+                    >
+                      OpenAI
                     </button>
                     <button
                       type="button"
