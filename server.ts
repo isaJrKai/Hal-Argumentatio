@@ -13528,13 +13528,117 @@ async function startServer() {
         entry.entityType === 'conversion_outbox'
       );
       const credentials = await getTenantConnectorCredentials(contractorId);
+      const bridge = await getBridgesForContractor(contractorId);
+      const [twilioMapping, whatsappMapping] = await Promise.all([
+        bridge.sms.accountSid && bridge.sms.virtualNumber
+          ? pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+              eq(twilioPhoneNumberMappings.contractorId, contractorId),
+              eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid),
+              eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber)
+            )).limit(1)
+          : Promise.resolve([]),
+        bridge.whatsapp.phoneNumberId
+          ? pgDb.select({ id: whatsappPhoneNumberMappings.id }).from(whatsappPhoneNumberMappings).where(and(
+              eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+              eq(whatsappPhoneNumberMappings.phoneNumberId, bridge.whatsapp.phoneNumberId)
+            )).limit(1)
+          : Promise.resolve([])
+      ]);
+
+      const twilioReadiness = evaluateTwilioReadiness({
+        provider: bridge.sms.provider,
+        accountSid: bridge.sms.accountSid,
+        authToken: bridge.sms.authToken,
+        virtualNumber: bridge.sms.virtualNumber,
+        senderMappingVerified: twilioMapping.length > 0,
+        inboundWebhookUrl: process.env.TWILIO_INBOUND_WEBHOOK_URL,
+        statusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL
+      });
+      const whatsappReadiness = evaluateWhatsAppReadiness({
+        accessToken: bridge.whatsapp.accessToken,
+        phoneNumberId: bridge.whatsapp.phoneNumberId,
+        phoneNumberMapped: whatsappMapping.length > 0,
+        appSecret: process.env.WHATSAPP_APP_SECRET,
+        verifyToken: process.env.WHATSAPP_VERIFY_TOKEN
+      });
+
+      let googleAdsReady = false;
+      if (credentials.googleAds) {
+        try {
+          parseGoogleAdsConnection(credentials.googleAds);
+          googleAdsReady = true;
+        } catch {
+          googleAdsReady = false;
+        }
+      }
+      const resendConfigured = Boolean(bridge.email.apiKey && bridge.email.senderEmail);
+      const crmWebhookConfigured = Boolean(process.env.HAL_CRM_WEBHOOK_SECRET && process.env.HAL_CRM_WEBHOOK_SECRET.length >= 16);
+      const integrationRows = buildIntegrationHealth({
+        tenantCredentials: credentials,
+        tenantConfiguration: {
+          twilio: Boolean(bridge.sms.accountSid && bridge.sms.authToken && bridge.sms.virtualNumber),
+          whatsapp: Boolean(bridge.whatsapp.accessToken && bridge.whatsapp.phoneNumberId)
+        },
+        deploymentCredentials: {
+          resend: Boolean(process.env.RESEND_API_KEY),
+          twilio: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
+          whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+          crmWebhook: crmWebhookConfigured
+        },
+        runtimeConfiguration: {
+          resend: resendConfigured,
+          twilio: twilioReadiness.liveDispatchSupported,
+          whatsapp: whatsappReadiness.liveInboundSupported,
+          googleAds: googleAdsReady
+        }
+      });
+      const integration = (id: string) => integrationRows.find(row => row.id === id)!;
+      const integrationGateway = (id: string, gatewayId: string, name: string, type: string, encryption: string) => {
+        const item = integration(id);
+        return {
+          id: gatewayId,
+          name,
+          type,
+          configured: item.configured,
+          status: item.runtimeReadiness,
+          mode: item.runtimeReadiness === 'ready_to_probe'
+            ? 'Adapter and runtime configuration are present; live provider verification is still required.'
+            : item.runtimeReadiness === 'credential_only'
+              ? 'Credential is stored, but no active HAL adapter consumes it.'
+              : item.runtimeReadiness === 'partial_runtime'
+                ? 'Partial inbound capability only; full channel execution is not implemented.'
+                : item.runtimeReadiness === 'runtime_configuration_required'
+                  ? 'Credential is present; required sender, webhook, or connection settings are missing.'
+                  : item.runtimeReadiness === 'model_configuration_required'
+                    ? 'Credential is present; required deployment model configuration is missing.'
+                    : 'No usable credential is configured.',
+          runtimeReadiness: item.runtimeReadiness,
+          health: item.health,
+          latencyMs: null,
+          encryption,
+          deliverability: null,
+          lastHeartbeat: null
+        };
+      };
 
       const gateways = [
-        { id: 'resend_email', name: 'Resend Email API', type: 'email', configured: Boolean(credentials.resend), status: credentials.resend ? 'configured_unverified' : 'not_configured', mode: credentials.resend ? 'Credential saved; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'sendgrid_email', name: 'SendGrid Email API', type: 'email', configured: Boolean(credentials.sendgrid || process.env.SENDGRID_API_KEY), status: (credentials.sendgrid || process.env.SENDGRID_API_KEY) ? 'configured_unverified' : 'not_configured', mode: (credentials.sendgrid || process.env.SENDGRID_API_KEY) ? 'Credential present; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'twilio_sms', name: 'Twilio SMS / WhatsApp API', type: 'sms', configured: Boolean(credentials.twilio || process.env.TWILIO_ACCOUNT_SID), status: (credentials.twilio || process.env.TWILIO_ACCOUNT_SID) ? 'configured_unverified' : 'not_configured', mode: (credentials.twilio || process.env.TWILIO_ACCOUNT_SID) ? 'Credential present; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'google_ads_conversion', name: 'Google Ads Conversion Upload', type: 'conversion', configured: Boolean(credentials.googleAds), status: credentials.googleAds ? 'configured_unverified' : 'not_configured', mode: credentials.googleAds ? 'Credential present; upload not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'webhook_ingest', name: 'Inbound CRM Webhook Verification', type: 'webhook', configured: Boolean(process.env.CRM_WEBHOOK_SECRET), status: process.env.CRM_WEBHOOK_SECRET ? 'configured_unverified' : 'not_configured', mode: process.env.CRM_WEBHOOK_SECRET ? 'Inbound signature secret configured; delivery not verified' : 'No webhook secret configured', latencyMs: null, encryption: 'HMAC-SHA256 verification path', deliverability: null, lastHeartbeat: null }
+        integrationGateway('resend', 'resend_email', 'Resend Email API', 'email', 'HTTPS API'),
+        integrationGateway('sendgrid', 'sendgrid_email', 'SendGrid Email API', 'email', 'HTTPS API'),
+        {
+          ...integrationGateway('twilio', 'twilio_sms', 'Twilio SMS', 'sms', 'HTTPS API'),
+          status: twilioReadiness.status,
+          senderVerified: twilioReadiness.senderVerified,
+          callbacksConfigured: twilioReadiness.callbacksConfigured,
+          liveDispatchSupported: twilioReadiness.liveDispatchSupported
+        },
+        integrationGateway('googleAds', 'google_ads_conversion', 'Google Ads API', 'conversion', 'HTTPS API'),
+        integrationGateway('crmWebhook', 'webhook_ingest', 'Inbound CRM Webhook', 'webhook', 'HMAC-SHA256 verification path'),
+        {
+          ...integrationGateway('whatsapp', 'whatsapp_inbound', 'WhatsApp Business Inbound', 'messaging', 'Meta signature verification'),
+          status: whatsappReadiness.status,
+          liveInboundSupported: whatsappReadiness.liveInboundSupported,
+          liveOutboundSupported: false
+        }
       ];
       const configuredGatewaysCount = gateways.filter(gateway => gateway.configured).length;
       const integrity = await checkStructuredLedgerIntegrity(contractorId);
