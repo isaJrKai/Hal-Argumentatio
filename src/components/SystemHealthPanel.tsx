@@ -164,7 +164,7 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const providerKeys = ['gemini', 'nemotron', 'anthropic', 'openai'];
+    const providerKeys = ['gemini', 'anthropic', 'nemotron', 'openai'];
     const awaitingModelConfiguration = ['openai'].filter(key => ai?.engines?.[key]?.status === 'model_not_configured');
     const configuredProviders = providerKeys.filter(key => ai?.engines?.[key]?.configured);
     const verifiedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');

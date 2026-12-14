@@ -79,7 +79,7 @@ describe('client project HTTP route tenant isolation', () => {
         `UPDATE leads
          SET verification_status = 'VERIFIED', dns_verified = true
          WHERE id = ANY($1::text[]) AND contractor_id = $2`,
-        [[leadFullFlowA, leadAcceptanceA], tenantA]
+        [[leadA, leadFullFlowA, leadAcceptanceA], tenantA]
       );
 
       tokenA = await login(emailA);
