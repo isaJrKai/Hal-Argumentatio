@@ -217,7 +217,7 @@ Model-reported confidence is not a calibrated probability. Predictive confidence
 - Territory discovery consumes a tenant-owned Gemini key and Google Maps key when configured, falling back to deployment-level credentials only when tenant keys are absent.
 - The authenticated AI health diagnostic probes Gemini (including a tenant key), Nemotron, and tenant Anthropic; the engine status reports configured-but-unverified separately from a successful probe.
 - The authenticated MCP gateway and HAL chat now expose the same active capability registry.
-- The operator-facing System Health panel reports Gemini, Anthropic, and Nemotron provider diagnostics, and distinguishes an OpenAI credential stored without a runtime adapter.
+- The operator-facing System Health panel reports Gemini, Anthropic, Nemotron, and OpenAI provider diagnostics. OpenAI has a tenant-key Chat Completions adapter with bounded registered-tool execution; it remains unconfigured until the deployment supplies `HAL_OPENAI_MODEL`.
 - HAL's operational context builds a lead-centred relationship view from canonical IDs, linking lifecycle events, outbound messages, Work Queue tasks, client projects, revenue records, and win/loss outcomes without creating duplicate entity storage.
 - Territory search is shared by the map and HAL tool surfaces. HAL can explicitly import discovered candidates through the same ingestion service as the map UI.
 - The CRM ingestion service writes a lead, lead event, human review task, Work History events, and audit record transactionally. Imported candidates remain unverified, and contact details are encrypted.
@@ -228,7 +228,7 @@ Model-reported confidence is not a calibrated probability. Predictive confidence
 
 - Connect the OpenAI credential to a supported HAL inference adapter; it is currently stored but has no runtime adapter.
 - Extend tenant-scoped credential consumption and live probes to the remaining external integrations, including email, SMS, advertising, documents, and CRM connectors.
-- Add an OpenAI inference adapter and include it in provider routing only after tool calling, tenant credential isolation, and live health probes are tested.
+- Configure the deployment's `HAL_OPENAI_MODEL` value, then verify tenant OpenAI credentials against the live adapter and health probe before enabling OpenAI in production workspaces.
 - Ensure every model-visible capability has an active implementation and honest status.
 - Complete the provider-neutral routing contract so each configured provider has an explicit model, fallback policy, timeout, and model attribution.
 - Build complete, evidence-backed lifecycle handoffs between leads, audits, outreach, deals, projects, and outcomes.
