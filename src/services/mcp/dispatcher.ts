@@ -43,6 +43,7 @@ import { getConnectorCredentials } from '../../db/connectorCredentials';
 import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
 import { recordLeadStageTransition } from '../crm/leadLifecycle';
+import { createProposalDraft } from '../crm/proposalDraft';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -179,6 +180,28 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
         promptOverride: { type: 'string' }
       },
       required: ['toolId']
+    }
+  },
+  {
+    name: 'hal_create_proposal_draft',
+    description: 'Creates an internal, persisted proposal draft for a verified non-synthetic lead using explicit whole-dollar retainer and setup pricing. It does not approve, sign, send, email, or create a contract. The operator must explicitly request the draft.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leadId: { type: 'string', description: 'Canonical verified lead ID in the authenticated workspace.' },
+        packageTier: { type: 'string', enum: ['Growth', 'Dominance', 'Enterprise'] },
+        monthlyRetainerUsd: { type: 'integer', minimum: 1 },
+        setupFeeUsd: { type: 'integer', minimum: 1 },
+        auditScores: {
+          type: 'object',
+          properties: {
+            mobileSpeedScore: { type: 'number', minimum: 0, maximum: 100 },
+            seoHealthScore: { type: 'number', minimum: 0, maximum: 100 },
+            sslStatus: { type: 'string', enum: ['secured', 'missing', 'unknown', 'unverified'] }
+          }
+        }
+      },
+      required: ['leadId', 'packageTier', 'monthlyRetainerUsd', 'setupFeeUsd']
     }
   },
   {
@@ -832,6 +855,41 @@ export async function executeMcpTool(
         loopId: parsed.loopId,
         currentStage: loop.currentStage,
         intelligenceAttachedAt: new Date().toISOString()
+      };
+    }
+
+    case 'hal_create_proposal_draft': {
+      const leadId = typeof rawParams?.leadId === 'string' ? rawParams.leadId.trim() : '';
+      const packageTier = typeof rawParams?.packageTier === 'string' ? rawParams.packageTier : '';
+      const monthlyRetainerUsd = Number(rawParams?.monthlyRetainerUsd);
+      const setupFeeUsd = Number(rawParams?.setupFeeUsd);
+      const auditScores = rawParams?.auditScores === undefined
+        ? undefined
+        : rawParams.auditScores;
+
+      const result = await createProposalDraft(pgDb, {
+        contractorId,
+        leadId,
+        packageTier: packageTier as 'Growth' | 'Dominance' | 'Enterprise',
+        monthlyRetainerUsd,
+        setupFeeUsd,
+        auditScores,
+        actor: {
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'hal_ai_proposal'
+        }
+      });
+      if (result.kind !== 'created') throw new Error(result.error);
+
+      return {
+        success: true,
+        proposal: result.proposal,
+        approvalStatus: 'draft',
+        clientSignatureRequested: false,
+        externalCommunicationSent: false,
+        contractCreated: false,
+        message: 'Proposal draft persisted for internal review. It has not been approved, signed, emailed or sent to the client.'
       };
     }
 
