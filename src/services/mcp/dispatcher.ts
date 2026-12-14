@@ -981,7 +981,9 @@ export async function executeMcpTool(
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
       const discovery = await searchTerritoryBusinesses({ city, niche, limit });
       const imported = await ingestTerritoryCandidates(pgDb, contractorId, discovery.results, {
-        sourceModule: 'hal_ai_territory_discovery'
+        sourceModule: 'hal_ai_territory_discovery',
+        actorType: actor.actorType,
+        actorId: actor.actorId
       });
       return {
         city,
