@@ -5638,22 +5638,56 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
     };
 
     const auditEventId = crypto.randomUUID();
-    if (linkedLead) {
-      await pgDb.update(leads).set({ sslStatus: report.sslStatus, updatedAt: new Date() })
-        .where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
-      await pgDb.insert(leadEvents).values({
-        id: crypto.randomUUID(), leadId: linkedLead.id, eventType: 'WebsiteConnectivityAuditCompleted',
-        newStage: linkedLead.status,
-        notes: JSON.stringify({ targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus })
-      });
-    }
-    await recordWorkEvent(pgDb, {
-      contractorId, eventType: 'website_audit.completed', entityType: linkedLead ? 'lead' : 'website_audit', entityId: linkedLead?.id || auditEventId,
-      actorType: 'human', actorId: contractorId, sourceModule: 'website_audit',
+    const auditEvidence = {
+      targetUrl: formattedUrl,
+      measurementStatus: report.measurementStatus,
+      dnsResolved: report.dnsResolved,
+      httpReachable: report.httpReachable,
+      sslStatus: report.sslStatus,
+      pageSpeedStatus: report.pageSpeedStatus
+    };
+    const workEvent = {
+      contractorId,
+      eventType: 'website_audit.completed',
+      entityType: linkedLead ? 'lead' : 'website_audit',
+      entityId: linkedLead?.id || auditEventId,
+      actorType: 'human',
+      actorId: contractorId,
+      sourceModule: 'website_audit',
       correlationId: linkedLead?.id || auditEventId,
       summary: `Completed DNS/HTTP/TLS connectivity check for ${report.businessName || formattedUrl}.`,
-      payload: { targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus }
-    });
+      payload: auditEvidence
+    };
+
+    if (linkedLead) {
+      await pgDb.transaction(async tx => {
+        const [updatedLead] = await tx.update(leads).set({
+          sslStatus: report.sslStatus,
+          updatedAt: new Date()
+        }).where(and(
+          eq(leads.id, linkedLead.id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, linkedLead.status),
+          eq(leads.updatedAt, linkedLead.updatedAt)
+        )).returning();
+
+        if (!updatedLead) {
+          throw new Error('The lead changed during the website audit. Refresh the lead and review the audit result before saving it.');
+        }
+
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: linkedLead.id,
+          eventType: 'WebsiteConnectivityAuditCompleted',
+          previousStage: linkedLead.status,
+          newStage: linkedLead.status,
+          notes: JSON.stringify(auditEvidence)
+        });
+        await recordWorkEvent(tx, workEvent);
+      });
+    } else {
+      await recordWorkEvent(pgDb, workEvent);
+    }
 
     await persistAuditLog({
       contractorId,
