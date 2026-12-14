@@ -223,7 +223,7 @@ export function buildIntegrationHealth(
 
     const modelReady = definition.id !== 'openai' || Boolean(input.modelConfiguration?.openai);
     const configured = hasCredential;
-    let runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing';
+    let runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
 
     if (!configured) runtimeReadiness = 'credentials_missing';
     else if (!modelReady) runtimeReadiness = 'model_configuration_required';
