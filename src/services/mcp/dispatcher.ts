@@ -1215,8 +1215,9 @@ export async function executeMcpTool(
           reason: 'reason' in discoveryRun ? discoveryRun.reason : undefined,
         };
       }
-      const discovery = presentTerritorySearch(discoveryRun.output as TerritorySearchToolOutput);
-      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discoveryRun.output.results, {
+      const discoveryOutput = discoveryRun.output as TerritorySearchToolOutput;
+      const discovery = presentTerritorySearch(discoveryOutput);
+      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discoveryOutput.results, {
         sourceModule: 'hal_ai_territory_discovery',
         actorType: actor.actorType,
         actorId: actor.actorId
