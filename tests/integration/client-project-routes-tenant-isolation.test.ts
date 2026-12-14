@@ -84,17 +84,17 @@ describe('client project HTTP route tenant isolation', () => {
   afterAll(async () => {
     if (dbAvailable) {
       await pool.query('DELETE FROM connector_credentials WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
-      await pool.query('DELETE FROM work_events WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM invoice_payments WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM invoices WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM proposal_signing_links WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM proposals WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM revenue_records WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM client_projects WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
+      await pool.query('DELETE FROM work_events WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM invoice_payments WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM invoices WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM proposal_signing_links WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM proposals WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM revenue_records WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM client_projects WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
       await pool.query('DELETE FROM lead_events WHERE lead_id = ANY($1::text[])', [[leadA, leadRevenueA, leadB, leadConcurrentA, leadFullFlowA, leadAcceptanceA]]);
-      await pool.query('DELETE FROM leads WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM audit_logs WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
-      await pool.query('DELETE FROM contractors WHERE id = ANY($1::text[])', [[tenantA, tenantB]]);
+      await pool.query('DELETE FROM leads WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM audit_logs WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
+      await pool.query('DELETE FROM contractors WHERE id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
     }
     await pool.end().catch(() => {});
   });
