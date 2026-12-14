@@ -70,7 +70,9 @@ Return your response strictly as a raw JSON object matching this structure:
   "confidence": number
 }`;
 
-  const activeAI = getActiveAI(preferredAI);
+  // Tenant credentials are supplied only by authenticated server callers.
+  // A tenant's key is never cached in the process-level Gemini client.
+  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
 
 
   // Helper to calibrate confidence: clamp between 0.10 and 0.95 and account for extreme unexplained variance
@@ -85,7 +87,7 @@ Return your response strictly as a raw JSON object matching this structure:
 
   if (activeAI === 'gemini') {
     // 1. Try Gemini first (Gemini 3.8 Flash)
-    const ai = getAIClient();
+    const ai = getAIClient(providerApiKeys?.gemini);
     if (ai) {
       try {
         const response = await ai.models.generateContent({
@@ -344,7 +346,8 @@ export async function harvestRealBusinesses(
   city: string,
   niche: string,
   preferredAI?: string,
-  limit: number = 10
+  limit: number = 10,
+  providerApiKeys?: { gemini?: string }
 ): Promise<Array<{
   businessName: string;
   ownerName?: string;
