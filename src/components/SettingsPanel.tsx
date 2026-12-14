@@ -1098,6 +1098,7 @@ export default function SettingsPanel({
         <p className="text-xs text-inherit opacity-80 leading-relaxed font-sans">
           Add credentials only for integrations that your workspace is authorized to use. Saved secrets are encrypted server-side. A saved key is not proof of provider connectivity or an enabled feature.
         </p>
+        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Workspace administrators can add or replace provider credentials. Other workspace members can use providers that have been configured and verified.</p>
         <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini, Anthropic, and OpenAI are supported by HAL chat when a valid tenant credential is saved. OpenAI additionally requires the deployment model setting HAL_OPENAI_MODEL. Select the provider in Intelligence chat; System Health distinguishes configured credentials from verified live inference.</p>
 
           {connectorKeySuccess && (
