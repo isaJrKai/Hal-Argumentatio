@@ -349,8 +349,8 @@ export async function executeMcpTool(
         }).returning();
         await tx.insert(workEvents).values({
           id: 'evt_' + crypto.randomUUID(), contractorId, eventType: 'task.created',
-          entityType: 'work_task', entityId: taskId, actorType: 'agent', actorId: 'mcp_agent',
-          sourceModule: 'mcp_work_queue', correlationId,
+          entityType: 'work_task', entityId: taskId, actorType: actor.actorType, actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'mcp_work_queue', correlationId,
           summary: `Agent queued task: ${title}.`,
           payload: { taskType, assignedWorker, priority, status, entityType, entityId }
         });
