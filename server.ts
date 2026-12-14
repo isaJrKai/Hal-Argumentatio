@@ -6417,13 +6417,9 @@ interface ChannelBridgeSettings {
   };
   email: {
     enabled: boolean;
-    provider: 'smtp' | 'resend' | 'sendgrid';
+    provider: 'resend';
     senderEmail: string;
     senderName: string;
-    smtpHost?: string;
-    smtpPort?: number;
-    smtpUser?: string;
-    smtpPassword?: string;
     apiKey?: string;
   };
   sms: {
@@ -6462,10 +6458,6 @@ function getDefaultBridgeSettings(): ChannelBridgeSettings {
       provider: emailProvider,
       senderEmail: process.env.HAL_SENDER_EMAIL || '',
       senderName: process.env.HAL_SENDER_NAME || 'HAL',
-      smtpHost: process.env.SMTP_HOST || undefined,
-      smtpPort: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined,
-      smtpUser: process.env.SMTP_USER || undefined,
-      smtpPassword: process.env.SMTP_PASSWORD || undefined,
       apiKey: process.env.RESEND_API_KEY
     },
     sms: {
@@ -6526,7 +6518,7 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
   }
   const stringKeys: Record<keyof ChannelBridgeSettings, string[]> = {
     whatsapp: ['phoneNumberId', 'displayNumber', 'accessToken'],
-    email: ['senderEmail', 'senderName', 'smtpHost', 'smtpUser', 'smtpPassword', 'apiKey'],
+    email: ['senderEmail', 'senderName'],
     sms: ['accountSid', 'authToken', 'virtualNumber'],
     calendar: ['bookingUrl', 'timezone']
   };
@@ -6547,11 +6539,6 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
   if (channel === 'calendar' && 'provider' in input) {
     if (!['google_calendar', 'cal_com', 'direct_booking'].includes(input.provider)) throw new Error('Unsupported calendar provider.');
     output.provider = input.provider;
-  }
-  if (channel === 'email' && 'smtpPort' in input) {
-    const port = Number(input.smtpPort);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('SMTP port must be between 1 and 65535.');
-    output.smtpPort = port;
   }
   if (channel === 'calendar' && output.bookingUrl) {
     let parsed: URL;
