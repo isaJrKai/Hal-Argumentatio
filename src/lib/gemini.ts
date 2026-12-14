@@ -531,7 +531,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
 export async function callGemini(
   prompt: string,
   systemInstruction: string,
-  temperature = 0.2,
+  _temperature = 0.2,
   apiKeyOverride?: string
 ): Promise<string> {
   const ai = getAIClient(apiKeyOverride);
@@ -547,7 +547,6 @@ export async function callGemini(
         contents: prompt,
         config: {
           systemInstruction,
-          temperature,
           maxOutputTokens: 24
         }
       });
