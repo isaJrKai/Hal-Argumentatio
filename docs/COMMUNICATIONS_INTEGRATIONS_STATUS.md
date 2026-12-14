@@ -1,11 +1,14 @@
 # HAL Communications and Integrations — Operational Status
 
-**Audit date:** 2026-11-05  
+**Audit date:** 2026-12-14
+**Implementation branch:** `feat/hal-operating-system-foundation`  
 **Branch:** `fix/communications-integrations-reliability`  
 **Production:** Render — `https://halbiz-full-application.onrender.com`  
 **Scope:** Communications, Google Workspace, delivery reconciliation, credential boundaries
 
 This report separates code implementation from provider configuration and live verification. Repository inspection is not evidence that a provider account, webhook, OAuth consent screen, or production secret is configured.
+
+**Current branch reconciliation (2026-12-14):** The authenticated `GET /api/outreach/bridges/status` route now derives Twilio and WhatsApp readiness from the exact tenant-owned sender/phone-number mappings plus their required webhook settings. It reports `configured_unverified` only when the complete code-side prerequisites are present. It does not prove a provider-console webhook subscription or successful live delivery. The Settings credential list no longer offers the obsolete single-field Twilio token input; Twilio account credentials and sender configuration belong in structured Communications setup.
 
 ## Executive status
 
@@ -52,6 +55,7 @@ This report separates code implementation from provider configuration and live v
 - Implemented in this branch: Twilio REST send adapter; workspace-owned number verification against the Twilio account inventory; explicit, encrypted consent evidence; fail-closed send gate requiring current opt-in; signed inbound webhook with STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT opt-out handling; signed status callbacks; and tenant-scoped outbox reconciliation.
 - The consent endpoint stores an operator-recorded attestation and encrypted evidence note; it is not independent proof of the recipient's consent. Operators must record opt-in only after obtaining valid consent through the stated source.
 - SMS dispatch returns `submitted`, never `delivered`; the status callback is required for delivery confirmation. Ambiguous provider/network errors are marked `unknown` and are not automatically retried because the Twilio create-message API path is not treated as idempotent.
+- **Updated in this branch:** bridge status no longer labels Twilio as `simulation_only`. Live dispatch readiness is reported only when the tenant's exact Account SID/number mapping and both HTTPS callback URLs are present. The response remains `configured_unverified` until real provider events demonstrate operation.
 - **Remaining:** configure Twilio credentials and verified number, set the exact canonical HTTPS inbound/status callback URLs, register both webhooks in Twilio, and run a real opt-in → send → delivered/undelivered → STOP acceptance test.
 
 ### 5. Google Workspace
