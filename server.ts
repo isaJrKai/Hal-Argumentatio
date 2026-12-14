@@ -6384,8 +6384,10 @@ interface ChannelBridgeSettings {
 }
 
 function getDefaultBridgeSettings(): ChannelBridgeSettings {
-  const emailProvider: ChannelBridgeSettings['email']['provider'] =
-    process.env.SENDGRID_API_KEY ? 'sendgrid' : process.env.SMTP_HOST ? 'smtp' : 'resend';
+  // Only Resend is wired to the authenticated outbox and provider receipt path.
+  // Saved SendGrid/SMTP credentials must not silently redirect live mail to an
+  // adapter that does not exist.
+  const emailProvider: ChannelBridgeSettings['email']['provider'] = 'resend';
   const calendarProvider: ChannelBridgeSettings['calendar']['provider'] =
     process.env.CALCOM_BOOKING_URL ? 'cal_com' : 'google_calendar';
   return {
@@ -6398,7 +6400,7 @@ function getDefaultBridgeSettings(): ChannelBridgeSettings {
       accessToken: process.env.WHATSAPP_ACCESS_TOKEN
     },
     email: {
-      enabled: Boolean(process.env.RESEND_API_KEY || process.env.SENDGRID_API_KEY || (process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.HAL_SENDER_EMAIL)),
+      enabled: Boolean(process.env.RESEND_API_KEY && process.env.HAL_SENDER_EMAIL),
       provider: emailProvider,
       senderEmail: process.env.HAL_SENDER_EMAIL || '',
       senderName: process.env.HAL_SENDER_NAME || 'HAL',
@@ -6434,9 +6436,10 @@ async function getBridgesForContractor(contractorId: string): Promise<ChannelBri
   } catch {
     console.warn('[Connectors] Ignoring invalid persisted bridge settings for workspace', contractorId);
   }
-  const emailProvider: ChannelBridgeSettings['email']['provider'] =
-    credentials.resend ? 'resend' : credentials.sendgrid ? 'sendgrid' : defaults.email.provider;
-  const emailApiKey = credentials.resend || credentials.sendgrid || defaults.email.apiKey;
+  // A tenant Resend key overrides the deployment Resend key. SendGrid and SMTP
+  // remain stored-only until a tested adapter is registered for this outbox.
+  const emailProvider: ChannelBridgeSettings['email']['provider'] = 'resend';
+  const emailApiKey = credentials.resend || defaults.email.apiKey;
   const savedEmail = (saved.email || {}) as Partial<ChannelBridgeSettings['email']>;
   const email = {
     ...defaults.email,
