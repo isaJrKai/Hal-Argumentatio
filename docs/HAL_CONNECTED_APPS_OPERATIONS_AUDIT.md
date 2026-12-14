@@ -4,10 +4,11 @@
 
 This audit is an execution checklist, not a declaration of completion. Every item must be classified as implemented and verified, implemented but unverified, partially implemented, planned, or blocked by provider credentials/approval. A saved credential is not proof of connectivity. A draft is not a sent message. A webhook URL is not proof that events are routed to the correct tenant.
 
-## Confirmed findings from the current main branch
+## Confirmed findings from the current operating-system foundation branch
 
 - The encrypted connector credential vault is tenant-scoped and returns configuration flags rather than secret values.
-- Settings currently exposes a large flat collection of API-key fields. Some integrations have save actions, but a saved key does not establish provider connectivity or prove that an application feature consumes it.
+- An initial central integration catalogue now records provider category, credential owner, runtime maturity, consuming features, probe method and readiness. The connector health endpoint uses it and distinguishes configured credentials, missing credentials, model-configuration requirements and credential-only integrations. It deliberately reports no connector as verified.
+- Settings still exposes a broad set of API-key fields. The catalogue is the first ownership/runtime inventory, not yet a complete Connected Apps experience; a saved key still does not establish provider connectivity or prove that a business feature consumes it.
 - Google Workspace has a separate OAuth flow. Gmail send and Calendar read paths exist in code, but still require live OAuth/scope verification.
 - Resend email dispatch can use tenant credentials. Sender verification, real recipient delivery, delivery webhook reconciliation and durable retry/dead-letter handling still require production evidence.
 - WhatsApp has a signed inbound webhook route at `/api/outreach/whatsapp/webhook`. The current connector copy says inbound phone-number-to-workspace routing is not configured; the route fails closed until that mapping exists.
@@ -23,14 +24,15 @@ This audit is an execution checklist, not a declaration of completion. Every ite
 
 ### A. Connected Apps and credential ownership
 
-- [ ] Create one canonical integration catalogue with categories: AI/model providers, messaging, email delivery, CRM, advertising/analytics, calendar/productivity, payments/finance, automation, data import/export and infrastructure.
-- [ ] For every catalogue entry document: credential type, OAuth vs API key, required scopes, secret owner, backend adapter, routes, consuming features, test method, webhook URL/events, disconnect/revoke behavior and verification state.
+- [x] Create an initial canonical integration catalogue covering AI/model providers, messaging, email, CRM, advertising/analytics, calendar/productivity, payments/finance and productivity connectors. The current catalogue records credential owner, runtime maturity, consumers, probe method and readiness.
+- [ ] Complete each catalogue entry with credential type, OAuth vs API key, required scopes, backend adapter, exact routes, webhook URL/events, disconnect/revoke behavior, provider-specific evidence and usage/accounting status.
 - [ ] Reconcile duplicate credential surfaces in Settings and Connected Apps; make Connected Apps the home for external-provider credentials.
 - [ ] Keep account, workspace profile, security, appearance, notifications and operational preferences in Settings.
 - [ ] Keep secrets encrypted server-side, tenant-scoped, write-only in the UI, redacted in logs, and excluded from URLs/local storage.
 - [ ] Add provider-specific validation and safe connection tests. A generic “saved” flag must never mean “connected”.
 - [ ] Add explicit remove/rotate flows and audit events.
-- [ ] Implement a capability registry so the UI only offers actions that have a real backend adapter.
+- [x] Implement a server-side capability registry so HAL chat and authenticated MCP expose only registered active actions.
+- [ ] Extend capability metadata into operator-visible Connected Apps actions and external integration authorization.
 - [ ] Support an extensible number of integrations without creating dead credential fields. Do not add providers until their adapters and tests exist.
 
 ### B. Integration catalogue — audit every candidate
