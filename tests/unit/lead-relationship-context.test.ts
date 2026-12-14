@@ -83,7 +83,11 @@ describe('buildLeadRelationshipContext', () => {
       revenueRecords: 0,
       clientProjects: 0,
       workTasks: 1,
-      winLossOutcomes: 0
+      winLossOutcomes: 0,
+      proposals: 0,
+      invoices: 0,
+      invoicePayments: 0,
+      attributionRecords: 0
     });
   });
 
