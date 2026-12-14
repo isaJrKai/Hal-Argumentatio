@@ -61,6 +61,63 @@ export function CommunicationsSetupPanel() {
     return result;
   };
 
+  const refreshChannelStatus = async () => {
+    setStatusLoading(true);
+    try {
+      const result = await request('/api/outreach/bridges/status', 'GET');
+      if (!result.success || !result.bridges) {
+        throw new Error(result.error || 'Communications readiness could not be loaded.');
+      }
+      setChannelStatus(result.bridges);
+      // Restore non-secret sender metadata only. Credentials stay server-side.
+      setMetaPhoneNumberId(result.bridges?.whatsapp?.phoneNumberId || '');
+      setTwilioPhoneNumber(result.bridges?.sms?.virtualNumber || '');
+      setResendSenderEmail(result.bridges?.email?.senderEmail || '');
+      setResendSenderName(result.bridges?.email?.senderName || '');
+    } catch (error: any) {
+      setChannelStatus({ error: error?.message || 'Communications readiness is unavailable.' });
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshChannelStatus();
+  }, []);
+
+  const saveEmailSender = async () => {
+    setBusy('email');
+    try {
+      const authToken = token();
+      const response = await apiFetch('/api/outreach/bridges/configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({
+          channel: 'email',
+          settings: {
+            provider: 'resend',
+            senderEmail: resendSenderEmail.trim(),
+            senderName: resendSenderName.trim(),
+            enabled: true
+          }
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The email sender could not be saved.');
+      await refreshChannelStatus();
+      toast({
+        variant: 'success',
+        title: 'Email sender saved',
+        description: 'Sender details are encrypted. Resend still requires a saved API key and a successful provider-backed send before delivery is considered verified.'
+      });
+    } catch (error: any) {
+      toast({ variant: 'danger', title: 'Email sender not saved', description: error?.message || 'The sender details could not be saved.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+
   useEffect(() => {
     let active = true;
     void request('/api/outreach/communications/settings', 'GET')

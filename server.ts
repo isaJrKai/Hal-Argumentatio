@@ -9746,8 +9746,6 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   }
 
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
-  const contractorId = String((req as any).contractorId || '');
-  const tenantCredentials = await getTenantConnectorCredentials(contractorId);
   const geminiKey = tenantCredentials.gemini || process.env.GEMINI_API_KEY || '';
   const nvidiaKey = tenantCredentials.nvidia || process.env.NVIDIA_API_KEY || '';
   const anthropicKey = tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY || '';
@@ -9787,13 +9785,18 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   } catch {
     console.warn('[HAL AI status] Tenant credentials unavailable; checking deployment-level keys only.');
   }
-  // Match runtime routing: tenant credentials override deployment defaults and
-  // remain server-side. The browser receives booleans only, never secret values.
-  const geminiKeySet = Boolean(tenantCredentials.gemini || process.env.GEMINI_API_KEY);
+  // Chat and territory discovery consume tenant Gemini credentials server-side.
+  // A configured key is not a successful health probe; keep that distinction visible.
   const tenantGeminiCredentialSaved = Boolean(tenantCredentials.gemini);
-  const nvidiaKeySet = Boolean(tenantCredentials.nvidia || process.env.NVIDIA_API_KEY);
-  const anthropicKeySet = Boolean(tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY);
-  const openaiKeySet = Boolean(tenantCredentials.openai || process.env.OPENAI_API_KEY);
+  const tenantGoogleMapsCredentialSaved = Boolean(tenantCredentials.googleMaps);
+  const tenantAnthropicCredentialSaved = Boolean(tenantCredentials.anthropic);
+  const tenantOpenAICredentialSaved = Boolean(tenantCredentials.openai);
+  const openAiModel = (process.env.HAL_OPENAI_MODEL || '').trim();
+  const openAiReady = Boolean((tenantCredentials.openai || process.env.OPENAI_API_KEY) && openAiModel);
+  const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
+  const anthropicKeySet = Boolean(process.env.ANTHROPIC_API_KEY || tenantAnthropicCredentialSaved);
+  const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || process.env.GEOAPIFY_API_KEY || tenantGoogleMapsCredentialSaved);
+  const nvidiaKeySet = Boolean(process.env.NVIDIA_API_KEY || tenantCredentials.nvidia);
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = req.get('x-active-ai') || process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
@@ -9801,12 +9804,11 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
     requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
-    requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
-    requestedPreference === 'openai' && openaiKeySet ? 'openai' :
+    requestedPreference === 'gemini' && geminiKeySet ? 'gemini' :
     geminiKeySet ? 'gemini' :
     nvidiaKeySet ? 'nemotron' :
     anthropicKeySet ? 'anthropic' :
-    openaiKeySet ? 'openai' : 'unavailable';
+    openAiReady ? 'openai' : 'unavailable';
   const tenantLearning = getTenantAutonomousLearning(String((req as any).contractorId || ''));
   await tenantLearning.initializeFromDb();
   const learningState = tenantLearning.getState();
@@ -9865,29 +9867,11 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       },
       nemotron: {
         name: 'NVIDIA Nemotron',
-        model: 'nvidia/nemotron-3.5-bolt-e4b',
+        model: 'nvidia/nemotron-3.5-lightning-30b-a3b',
         configured: nvidiaKeySet,
-        tenantCredentialSaved: Boolean(tenantCredentials.nvidia),
         status: nvidiaKeySet ? 'configured_unverified' : 'not_configured',
         role: 'High-Throughput Policy & Structured Execution',
         capabilities: ['Rapid JSON Ingest', 'Deterministic Synthesis', 'Low-Latency Fallback']
-      },
-      anthropic: {
-        name: 'Anthropic Claude',
-        configured: anthropicKeySet,
-        tenantCredentialSaved: Boolean(tenantCredentials.anthropic),
-        status: anthropicKeySet ? 'configured_unverified' : 'not_configured',
-        role: 'Assistant reasoning and tool execution',
-        capabilities: ['Tool Use', 'Conversation Fallback']
-      },
-      openai: {
-        name: 'OpenAI',
-        model: process.env.HAL_OPENAI_MODEL || 'gpt-6.3-astra',
-        configured: openaiKeySet,
-        tenantCredentialSaved: Boolean(tenantCredentials.openai),
-        status: openaiKeySet ? 'configured_unverified' : 'not_configured',
-        role: 'Assistant reasoning and tool execution',
-        capabilities: ['Chat Completions', 'Tool Use', 'Conversation Fallback']
       },
       agent_reach: {
         name: 'Agent Reach Autonomous Prospector',
@@ -9930,25 +9914,18 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       }
     },
     fallbackChain: activeAiPreference === 'dual'
-      ? [
-          'Dual-Drive (Gemini + Nemotron)',
-          ...(anthropicKeySet ? ['Anthropic Claude'] : []),
-          ...(openaiKeySet ? ['OpenAI'] : []),
-          'HAL Self-Taught Autonomous Neural Engine'
-        ]
+      ? ['Dual-Drive (Gemini + Nemotron)', 'HAL Self-Taught Autonomous Neural Engine']
       : activeAiPreference === 'unavailable'
         ? []
-        : [
-            activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron'
-              : activeAiPreference === 'anthropic' ? 'Anthropic Claude'
-              : activeAiPreference === 'openai' ? 'OpenAI'
-              : 'Google Gemini',
-            ...(geminiKeySet && activeAiPreference !== 'gemini' ? ['Google Gemini'] : []),
-            ...(nvidiaKeySet && activeAiPreference !== 'nemotron' ? ['NVIDIA Nemotron'] : []),
-            ...(anthropicKeySet && activeAiPreference !== 'anthropic' ? ['Anthropic Claude'] : []),
-            ...(openaiKeySet && activeAiPreference !== 'openai' ? ['OpenAI'] : []),
-            'HAL Self-Taught Autonomous Neural Engine'
-          ]
+        : activeAiPreference === 'anthropic'
+          ? ['Anthropic Claude', ...(geminiKeySet ? ['Google Gemini'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : activeAiPreference === 'openai'
+            ? ['OpenAI', ...(geminiKeySet ? ['Google Gemini'] : []), ...(anthropicKeySet ? ['Anthropic Claude'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : [
+              activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
+              activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
+              'HAL Self-Taught Autonomous Neural Engine'
+            ]
   });
 });
 

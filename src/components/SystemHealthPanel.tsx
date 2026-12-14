@@ -165,6 +165,7 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
     const providerKeys = ['gemini', 'nemotron', 'anthropic', 'openai'];
+    const awaitingModelConfiguration = ['openai'].filter(key => ai?.engines?.[key]?.status === 'model_not_configured');
     const configuredProviders = providerKeys.filter(key => ai?.engines?.[key]?.configured);
     const verifiedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
     const failedProviders = providerKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');

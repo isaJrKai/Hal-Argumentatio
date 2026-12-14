@@ -42,6 +42,7 @@ import { executeRegisteredTool } from '../../tools/executionService';
 import { presentTerritorySearch } from '../../tools/territorySearch';
 import type { TerritorySearchToolOutput } from '../../tools/territorySearch';
 import { getConnectorCredentials } from '../../db/connectorCredentials';
+import { searchTerritoryBusinesses } from '../../services/territorySearch';
 import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
 import { recordLeadStageTransition } from '../crm/leadLifecycle';
