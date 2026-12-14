@@ -6661,7 +6661,7 @@ app.post('/api/outreach/bridges/configure', authenticate, requireRole('admin'), 
       throw new Error('Existing saved bridge settings are invalid and must be repaired before updating.');
     }
     const sanitized = sanitizeBridgeSettings(channel as keyof ChannelBridgeSettings, settings);
-    const existingChannelSettings = { ...(saved[channel] || {}) };
+    const existingChannelSettings: Record<string, any> = { ...(saved[channel] || {}) };
     if (channel === 'email') {
       // Remove secrets from retired SMTP/SendGrid/bridge-local-key paths when
       // an administrator next saves the current Resend sender configuration.
