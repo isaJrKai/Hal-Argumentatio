@@ -3774,9 +3774,23 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'Status must be a non-empty string' });
     }
     const newStatus = updates.status !== undefined ? updates.status.trim() : oldStatus;
+    const stageChanged = updates.status !== undefined && newStatus !== oldStatus;
+    const evidenceNote = typeof updates.evidenceNote === 'string' ? updates.evidenceNote.trim() : '';
+
+    if (stageChanged && (evidenceNote.length < 16 || evidenceNote.length > 2000)) {
+      return res.status(400).json({
+        error: 'A factual CRM transition evidence note between 16 and 2,000 characters is required.'
+      });
+    }
+    if (stageChanged && ['qualified', 'sal', 'proposal'].includes(newStatus) &&
+        (currentLead.verificationStatus !== 'VERIFIED' || currentLead.isSynthetic)) {
+      return res.status(409).json({
+        error: 'Only a verified, non-synthetic lead can move into qualification or proposal. Verify the lead and review its evidence first.'
+      });
+    }
 
     // Enforce CRM Pipeline Invariant Gate before opening the write transaction.
-    if (updates.status !== undefined && newStatus !== oldStatus) {
+    if (stageChanged) {
       const transitionCheck = validateCrmTransition(oldStatus, newStatus);
       if (!transitionCheck.valid) {
         return res.status(409).json({
@@ -3847,9 +3861,7 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
           previousStage: oldStatus,
           nextStage: newStatus,
           dealValue: newDealValue,
-          reason: typeof updates.evidenceNote === 'string' && updates.evidenceNote.trim().length >= 8
-            ? updates.evidenceNote.trim().slice(0, 2000)
-            : `Operator recorded a CRM pipeline transition from "${oldStatus}" to "${newStatus}".`,
+          reason: evidenceNote,
           correlationId: id,
           actor: { actorType: 'human', actorId: contractorId, sourceModule: 'sales_pipeline' }
         });
