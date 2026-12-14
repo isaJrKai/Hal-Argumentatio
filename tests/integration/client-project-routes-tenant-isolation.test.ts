@@ -14,8 +14,10 @@ const pool = new Pool({
 const suffix = randomUUID().replace(/-/g, '');
 const tenantA = `route_test_a_${suffix}`;
 const tenantB = `route_test_b_${suffix}`;
+const tenantAdmin = `route_test_admin_${suffix}`;
 const emailA = `${tenantA}@example.test`;
 const emailB = `${tenantB}@example.test`;
+const emailAdmin = `${tenantAdmin}@example.test`;
 const password = 'Route-Test-Only-Password-42!';
 const leadA = `lead_${suffix}`;
 const projectA = `project_${suffix}`;
@@ -28,6 +30,7 @@ const leadAcceptanceA = `lead_acceptance_${suffix}`;
 let dbAvailable = false;
 let tokenA = '';
 let tokenB = '';
+let tokenAdmin = '';
 
 async function login(email: string) {
   const response = await request(app).post('/api/auth/login').send({ email, password });
@@ -46,9 +49,12 @@ describe('client project HTTP route tenant isolation', () => {
       const passwordHash = hashPassword(password);
       await pool.query(
         `INSERT INTO contractors (id, company_name, email, city, service_type, role, password_hash)
-         VALUES ($1, $2, $3, $4, $5, 'user', $6), ($7, $8, $9, $10, $11, 'user', $6)`,
+         VALUES ($1, $2, $3, $4, $5, 'user', $6),
+                ($7, $8, $9, $10, $11, 'user', $6),
+                ($12, $13, $14, $15, $16, 'admin', $6)`,
         [tenantA, 'Route Test Tenant A', emailA, 'Kampala', 'Web Services', passwordHash,
-          tenantB, 'Route Test Tenant B', emailB, 'London', 'Marketing']
+          tenantB, 'Route Test Tenant B', emailB, 'London', 'Marketing',
+          tenantAdmin, 'Route Test Admin', emailAdmin, 'Kampala', 'Web Services']
       );
       await pool.query(
         `INSERT INTO leads (id, contractor_id, business_name, city, niche, status, verification_status)
@@ -68,6 +74,7 @@ describe('client project HTTP route tenant isolation', () => {
 
       tokenA = await login(emailA);
       tokenB = await login(emailB);
+      tokenAdmin = await login(emailAdmin);
     } catch (error) {
       if (process.env.CI) throw error;
       dbAvailable = false;
@@ -76,7 +83,7 @@ describe('client project HTTP route tenant isolation', () => {
 
   afterAll(async () => {
     if (dbAvailable) {
-      await pool.query('DELETE FROM connector_credentials WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
+      await pool.query('DELETE FROM connector_credentials WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB, tenantAdmin]]);
       await pool.query('DELETE FROM work_events WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM invoice_payments WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
       await pool.query('DELETE FROM invoices WHERE contractor_id = ANY($1::text[])', [[tenantA, tenantB]]);
@@ -92,24 +99,42 @@ describe('client project HTTP route tenant isolation', () => {
     await pool.end().catch(() => {});
   });
 
-  it('keeps connector credentials isolated across authenticated HTTP tenants', async (ctx) => {
+  it('keeps connector credentials tenant-isolated and admin-write-only over HTTP', async (ctx) => {
     if (!dbAvailable) return ctx.skip();
-    const secretA = 'tenant-a-connector-secret-' + suffix;
-    const saved = await request(app).post('/api/connectors/credentials').set('Authorization', `Bearer ${tokenA}`).send({ service: 'stripe', keyVal: secretA });
+    const secret = 'tenant-admin-resend-secret-' + suffix;
+    const userWrite = await request(app)
+      .post('/api/connectors/credentials')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ service: 'resend', keyVal: secret });
+    expect(userWrite.status).toBe(403);
+
+    const saved = await request(app)
+      .post('/api/connectors/credentials')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ service: 'resend', keyVal: secret });
     expect(saved.status).toBe(200);
-    expect(saved.body).toMatchObject({ success: true, service: 'stripe', configured: true });
-    expect(JSON.stringify(saved.body)).not.toContain(secretA);
+    expect(saved.body).toMatchObject({ success: true, service: 'resend', configured: true });
+    expect(JSON.stringify(saved.body)).not.toContain(secret);
+
+    const adminStatus = await request(app).get('/api/connectors/credentials').set('Authorization', `Bearer ${tokenAdmin}`);
+    expect(adminStatus.status).toBe(200);
+    expect(adminStatus.body.configured.resend).toBe(true);
+    expect(JSON.stringify(adminStatus.body)).not.toContain(secret);
+
     const aStatus = await request(app).get('/api/connectors/credentials').set('Authorization', `Bearer ${tokenA}`);
     expect(aStatus.status).toBe(200);
-    expect(aStatus.body.configured.stripe).toBe(true);
-    expect(JSON.stringify(aStatus.body)).not.toContain(secretA);
+    expect(aStatus.body.configured.resend).not.toBe(true);
     const bStatus = await request(app).get('/api/connectors/credentials').set('Authorization', `Bearer ${tokenB}`);
     expect(bStatus.status).toBe(200);
-    expect(bStatus.body.configured.stripe).not.toBe(true);
-    const stored = await pool.query('SELECT contractor_id, encrypted_value FROM connector_credentials WHERE contractor_id = $1 AND service = $2', [tenantA, 'stripe']);
+    expect(bStatus.body.configured.resend).not.toBe(true);
+
+    const stored = await pool.query(
+      'SELECT contractor_id, encrypted_value FROM connector_credentials WHERE contractor_id = $1 AND service = $2',
+      [tenantAdmin, 'resend']
+    );
     expect(stored.rows).toHaveLength(1);
-    expect(stored.rows[0].contractor_id).toBe(tenantA);
-    expect(stored.rows[0].encrypted_value).not.toBe(secretA);
+    expect(stored.rows[0].contractor_id).toBe(tenantAdmin);
+    expect(stored.rows[0].encrypted_value).not.toBe(secret);
   });
 
   it('completes the persisted proposal-to-revenue-to-delivery CRM lifecycle over HTTP', async (ctx) => {
