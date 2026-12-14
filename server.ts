@@ -5216,7 +5216,7 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
         }
         return toolResult;
       }
-    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, hermesTenantId: contractorId, hermesConversationId: conversationId });
+    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, openai: tenantAiCredentials.openai, hermesTenantId: contractorId, hermesConversationId: conversationId });
     providerUsed = result.provider || null;
     modelUsed = result.model || null;
 
@@ -8996,6 +8996,8 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   const tenantGoogleMapsCredentialSaved = Boolean(tenantCredentials.googleMaps);
   const tenantAnthropicCredentialSaved = Boolean(tenantCredentials.anthropic);
   const tenantOpenAICredentialSaved = Boolean(tenantCredentials.openai);
+  const openAiModel = (process.env.HAL_OPENAI_MODEL || '').trim();
+  const openAiReady = tenantOpenAICredentialSaved && Boolean(openAiModel);
   const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
   const anthropicKeySet = tenantAnthropicCredentialSaved;
   const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || tenantGoogleMapsCredentialSaved);
@@ -9003,13 +9005,15 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
+    requestedPreference === 'openai' && openAiReady ? 'openai' :
     requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
     requestedPreference === 'gemini' && geminiKeySet ? 'gemini' :
     geminiKeySet ? 'gemini' :
     nvidiaKeySet ? 'nemotron' :
-    anthropicKeySet ? 'anthropic' : 'unavailable';
+    anthropicKeySet ? 'anthropic' :
+    openAiReady ? 'openai' : 'unavailable';
   const tenantLearning = getTenantAutonomousLearning(String((req as any).contractorId || ''));
   await tenantLearning.initializeFromDb();
   const learningState = tenantLearning.getState();
@@ -9051,11 +9055,11 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       openai: {
         tenantCredentialSaved: tenantOpenAICredentialSaved,
         name: 'OpenAI',
-        model: null,
-        configured: tenantOpenAICredentialSaved,
-        status: tenantOpenAICredentialSaved ? 'stored_no_runtime_adapter' : 'not_configured',
-        role: 'Credential stored; no HAL inference adapter is currently connected',
-        capabilities: []
+        model: openAiModel || null,
+        configured: openAiReady,
+        status: openAiReady ? 'configured_unverified' : tenantOpenAICredentialSaved ? 'model_not_configured' : 'not_configured',
+        role: 'Tenant-scoped reasoning and registered HAL capability tool calling',
+        capabilities: openAiReady ? ['Text reasoning', 'Registered HAL capability tools'] : []
       },
       gemini: {
         tenantCredentialSaved: tenantGeminiCredentialSaved,
@@ -9120,6 +9124,8 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
         ? []
         : activeAiPreference === 'anthropic'
           ? ['Anthropic Claude', ...(geminiKeySet ? ['Google Gemini'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : activeAiPreference === 'openai'
+            ? ['OpenAI', ...(geminiKeySet ? ['Google Gemini'] : []), ...(anthropicKeySet ? ['Anthropic Claude'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
           : [
               activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
               activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
