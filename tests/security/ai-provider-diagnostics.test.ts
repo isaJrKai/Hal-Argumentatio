@@ -19,13 +19,16 @@ describe('live AI provider diagnostics', () => {
     "app.get('/api/ai/engine-status'"
   );
 
-  it('requires administrator access and probes configured Gemini, Nemotron, and tenant Anthropic providers', () => {
+  it('requires administrator access and probes configured Gemini, Nemotron, tenant Anthropic, and tenant OpenAI providers', () => {
     expect(route).toContain("contractorRole !== 'admin'");
     expect(route).toContain('lastAiProviderDiagnosticAt');
     expect(route).toContain('retryAfterSeconds');
     expect(route).toContain('process.env.GEMINI_API_KEY || tenantCredentials.gemini');
     expect(route).toContain('tenantCredentials.anthropic');
     expect(route).toContain('callAnthropicWithTools');
+    expect(route).toContain('openAiConfigured');
+    expect(route).toContain('callOpenAIWithTools');
+    expect(route).toContain('HAL_OPENAI_MODEL');
     expect(route).toContain('Boolean(process.env.NVIDIA_API_KEY)');
     expect(route).toContain('runProviderProbe(');
     expect(route).toContain('callGemini(');
@@ -36,7 +39,7 @@ describe('live AI provider diagnostics', () => {
 
   it('returns status and latency only, never provider credentials or raw model output', () => {
     expect(route).toContain('overall:');
-    expect(route).toContain('providers: { gemini, nemotron, anthropic }');
+    expect(route).toContain('providers: { gemini, nemotron, anthropic, openai }');
     expect(probeSource).toContain('latencyMs');
     expect(probeSource).toContain('errorCode');
     // Provider credentials may be passed to the server-side adapter, but the
@@ -56,8 +59,8 @@ describe('live AI provider diagnostics', () => {
     expect(panelSource).toContain("requestJson('/api/system/diagnostics/ai-providers', true, 'POST')");
     expect(panelSource).toContain("name: 'Live AI provider inference'");
     expect(panelSource).toContain('Live inference verified');
-    expect(panelSource).toContain("['gemini', 'anthropic', 'nemotron']");
-    expect(panelSource).toContain("status === 'stored_no_runtime_adapter'");
-    expect(panelSource).toContain('Credential stored · no runtime adapter');
+    expect(panelSource).toContain("['gemini', 'anthropic', 'nemotron', 'openai']");
+    expect(panelSource).toContain("status === 'model_not_configured'");
+    expect(panelSource).toContain('Credential saved · model configuration needed');
   });
 });
