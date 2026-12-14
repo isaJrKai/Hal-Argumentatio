@@ -255,7 +255,7 @@ export function getActiveAI(preferred?: string): AIModelType {
 export async function callGemini(
   prompt: string,
   systemInstruction?: string,
-  temperature: number = 0.3,
+  _temperature: number = 0.3,
   jsonMode: boolean = false
 ): Promise<string> {
   const ai = getAIClient();

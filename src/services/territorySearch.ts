@@ -1,4 +1,5 @@
 import type { GuardedFetch, GuardedFetchResult } from '../tools/types';
+import { harvestRealBusinesses } from '../lib/gemini';
 
 export interface TerritoryBusinessResult {
   businessName: string;
@@ -53,6 +54,8 @@ function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
@@ -62,11 +65,103 @@ function finiteNumber(value: unknown): number | null {
  * never fabricates missing business data and never substitutes a model result
  * when a configured Places credential fails.
  */
-export async function searchTerritoryBusinesses(
+type TenantDiscoveryInput = {
+  city: string;
+  niche: string;
+  limit?: number;
+  preferredAI?: string;
+  tenantCredentials?: { gemini?: string; googleMaps?: string };
+};
+
+type TenantDiscoveryResult = {
+  city: string;
+  niche: string;
+  count: number;
+  providers: { discovery: string; geocoding: string; reviews: string };
+  results: Array<Record<string, unknown>>;
+};
+
+export function searchTerritoryBusinesses(input: TenantDiscoveryInput): Promise<TenantDiscoveryResult>;
+export function searchTerritoryBusinesses(
   input: { city: string; niche: string; limit?: number },
   guardedFetch: GuardedFetch,
   tenantGoogleMapsCredential?: string,
-): Promise<TerritorySearchResult> {
+): Promise<TerritorySearchResult>;
+export async function searchTerritoryBusinesses(
+  input: TenantDiscoveryInput,
+  guardedFetch?: GuardedFetch,
+  tenantGoogleMapsCredential?: string,
+): Promise<TerritorySearchResult | TenantDiscoveryResult> {
+  if (!guardedFetch) {
+    const city = String(input.city || '').trim();
+    const niche = String(input.niche || '').trim();
+    if (!city || !niche) throw new Error('A city/territory and business type are required.');
+    if (city.length > 160 || niche.length > 120) throw new Error('Search terms exceed the allowed length.');
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(input.limit) || 20)));
+    const candidates = await harvestRealBusinesses(
+      city, niche,
+      input.preferredAI || (input.tenantCredentials?.gemini ? 'gemini' : undefined),
+      limit,
+      { gemini: input.tenantCredentials?.gemini }
+    );
+    const mapsKey = input.tenantCredentials?.googleMaps?.trim()
+      || process.env.GOOGLE_MAPS_API_KEY?.trim()
+      || process.env.GOOGLE_PLACES_API_KEY?.trim();
+    const results = await Promise.all(candidates.slice(0, limit).map(async candidate => {
+      let place: any = null;
+      if (mapsKey) {
+        const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': mapsKey,
+            'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.googleMapsUri,places.reviews'
+          },
+          body: JSON.stringify({ textQuery: `${candidate.businessName}, ${city}`, pageSize: 3 }),
+          signal: AbortSignal.timeout(10_000)
+        });
+        if (!response.ok) throw new Error(`Google Places lookup failed (${response.status}).`);
+        const payload = await response.json() as any;
+        const target = normalizeName(candidate.businessName);
+        place = (Array.isArray(payload.places) ? payload.places : []).find((item: any) => {
+          const name = normalizeName(String(item.displayName?.text || ''));
+          return name === target || name.includes(target) || target.includes(name);
+        }) || null;
+      }
+      const location = place?.location;
+      return {
+        businessName: candidate.businessName,
+        city: candidate.city || city,
+        serviceType: candidate.serviceType || niche,
+        address: place?.formattedAddress || candidate.address || null,
+        websiteUrl: candidate.websiteUrl || null,
+        phone: candidate.phone || null,
+        email: candidate.email || null,
+        latitude: Number.isFinite(Number(location?.latitude)) ? Number(location.latitude) : null,
+        longitude: Number.isFinite(Number(location?.longitude)) ? Number(location.longitude) : null,
+        locationSource: location ? 'Google Places' : null,
+        googleRating: Number.isFinite(Number(place?.rating)) ? Number(place.rating) : null,
+        reviewCount: Number.isFinite(Number(place?.userRatingCount)) ? Number(place.userRatingCount) : null,
+        googleMapsUrl: place?.googleMapsUri || null,
+        reviews: [],
+        reviewSource: place ? 'Google Places' : null,
+        sourceType: candidate.sourceType || 'ai_discovery_unverified',
+        verificationStatus: 'UNVERIFIED_STAGING',
+        isSynthetic: false,
+        notes: candidate.notes || 'Discovery candidate requires human verification.',
+        groundingEvidence: candidate.groundingEvidence || {}
+      };
+    }));
+    return {
+      city, niche, count: results.length,
+      providers: {
+        discovery: 'Gemini Google Search grounding',
+        geocoding: results.some(item => item.locationSource) ? 'Google Places' : 'not configured',
+        reviews: results.some(item => item.reviewSource) ? 'Google Places' : 'not configured'
+      },
+      results
+    };
+  }
   const city = input.city.trim();
   const niche = input.niche.trim();
   if (!city || !niche) throw new Error('A city/territory and business type are required.');

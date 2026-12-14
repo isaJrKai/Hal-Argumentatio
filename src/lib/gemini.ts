@@ -346,7 +346,8 @@ export async function harvestRealBusinesses(
   city: string,
   niche: string,
   preferredAI?: string,
-  limit: number = 10
+  limit: number = 10,
+  providerApiKeys?: { gemini?: string }
 ): Promise<Array<{
   businessName: string;
   ownerName?: string;
@@ -389,7 +390,7 @@ For each business, research and provide verified details:
 
 IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside a markdown json block. Do not include introductory text or commentary outside the JSON block.`;
 
-  const activeAI = getActiveAI(preferredAI);
+  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
 
   const groundHarvestedBusinesses = async (
     items: any[],
@@ -433,7 +434,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
     }));
   };
 
-  const ai = getAIClient();
+  const ai = getAIClient(providerApiKeys?.gemini);
 
   if (ai) {
     // 1. Primary Path: Gemini with live Google Search Grounding & retry
@@ -537,7 +538,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
 export async function callGemini(
   prompt: string,
   systemInstruction: string,
-  temperature = 0.2,
+  _temperature = 0.2,
   apiKeyOverride?: string
 ): Promise<string> {
   const ai = getAIClient(apiKeyOverride);
@@ -549,7 +550,6 @@ export async function callGemini(
     contents: prompt,
     config: {
       systemInstruction,
-      temperature,
       maxOutputTokens: 24
     }
   });
@@ -570,7 +570,6 @@ export async function callGeminiWithTools(
 ): Promise<{ text: string; toolCalls: Array<{ name: string; result: any }> }> {
   const ai = getAIClient();
   if (!ai) throw new Error('Gemini provider is not configured.');
-
   const normalizeSchema = (schema: any): any => {
     if (!schema || typeof schema !== 'object') return schema;
     const normalized: Record<string, any> = { ...schema };
@@ -592,70 +591,73 @@ export async function callGeminiWithTools(
   }));
   const toolCalls: Array<{ name: string; result: any }> = [];
   const contents: any[] = [{ role: 'user', parts: [{ text: prompt }] }];
-  const model = 'gemini-3.8-flash';
+  let lastError: any = null;
 
-  try {
-    const config: any = {
-      systemInstruction,
-      thinkingConfig: { thinkingLevel: 'LOW' as any },
-      responseMimeType,
-      tools: [{ functionDeclarations: declarations }],
-      abortSignal: AbortSignal.timeout(30_000),
-      automaticContinuation: false
-    };
-    let response: any = await ai.models.generateContent({ model, contents, config });
-
-    for (let round = 0; round < 3 && response?.functionCalls?.length; round += 1) {
-      const modelContent = response.candidates?.[0]?.content;
-      if (modelContent) contents.push(modelContent);
-      const functionResponses: any[] = [];
-
-      for (const [index, call] of response.functionCalls.entries()) {
-        if (!call.name) continue;
-        let result: any;
-        if (index >= 3) {
-          result = { success: false, error: 'The per-round tool limit is three; remaining calls were not executed.' };
-        } else {
-          try {
-            result = await execute(call.name, (call.args || {}) as Record<string, any>);
-            toolCalls.push({ name: call.name, result });
-          } catch (error: any) {
-            result = { success: false, error: String(error?.message || 'Tool execution failed.').slice(0, 500) };
-            toolCalls.push({ name: call.name, result });
+  for (const model of ['gemini-3.8-flash', 'gemini-flash-latest']) {
+    try {
+      const config: any = {
+        systemInstruction,
+        responseMimeType,
+        tools: [{ functionDeclarations: declarations }]
+      };
+      let response: any = await ai.models.generateContent({ model, contents, config });
+      for (let round = 0; round < 5 && response?.functionCalls?.length; round += 1) {
+        // Validate the entire batch before executing anything. Gemini 3.8
+        // requires each FunctionResponse to echo the source call ID and name.
+        for (const call of response.functionCalls) {
+          if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+            throw new Error('Gemini returned an incomplete function call; no tools were executed.');
           }
         }
-        functionResponses.push({
-          functionResponse: {
-            name: call.name,
-            ...(call.id ? { id: call.id } : {}),
-            response: { result }
+        const modelContent = response.candidates?.[0]?.content;
+        if (modelContent) contents.push(modelContent);
+        const functionResponses: any[] = [];
+        for (const [index, call] of response.functionCalls.entries()) {
+          let result: any;
+          if (index >= 4) {
+            result = { success: false, error: 'The per-round tool limit is four; retry remaining work in a later turn.' };
+          } else {
+            try {
+              result = await execute(call.name, (call.args || {}) as Record<string, any>);
+              toolCalls.push({ name: call.name, result });
+            } catch (error: any) {
+              result = { success: false, error: String(error?.message || 'Tool execution failed.').slice(0, 500) };
+              toolCalls.push({ name: call.name, result });
+            }
           }
-        });
+          functionResponses.push({
+            functionResponse: {
+              name: call.name,
+              id: call.id,
+              response: { result }
+            }
+          });
+        }
+        if (!functionResponses.length) break;
+        contents.push({ role: 'user', parts: functionResponses });
+        response = await ai.models.generateContent({ model, contents, config });
       }
-
-      if (!functionResponses.length) break;
-      contents.push({ role: 'user', parts: functionResponses });
-      response = await ai.models.generateContent({ model, contents, config });
+      if (response?.text) return { text: response.text, toolCalls };
+      if (toolCalls.length) {
+        return {
+          text: 'Hermes processed operational tool calls but the model did not return a final structured response. Review the recorded tool results in Work History.',
+          toolCalls
+        };
+      }
+      lastError = new Error(`Gemini ${model} returned no final response.`);
+    } catch (error: any) {
+      if (toolCalls.length) {
+        return {
+          text: 'Hermes processed operational tool calls before the provider response failed. Review each recorded success or failure in Work History; no tool was retried automatically.',
+          toolCalls
+        };
+      }
+      lastError = error;
     }
-
-    if (response?.text) return { text: response.text, toolCalls };
-    if (toolCalls.length) {
-      return {
-        text: 'Gemini processed operational tool calls but did not return a final structured response within the allowed rounds. Review the recorded tool results in Work History.',
-        toolCalls
-      };
-    }
-    throw new Error(`Gemini ${model} returned no final response.`);
-  } catch (error: any) {
-    if (toolCalls.length) {
-      return {
-        text: 'Gemini processed operational tool calls before the provider response failed. Review each recorded success or failure in Work History; completed tools were not repeated.',
-        toolCalls
-      };
-    }
-    throw error;
   }
+  throw lastError || new Error('Gemini tool-calling models are unavailable.');
 }
+
 export async function askHalBot(
   message: string,
   history: Array<{ role: 'user' | 'model'; parts: { text: string }[] }>,
@@ -684,6 +686,9 @@ OPERATING MODEL
 - When a user explicitly asks you to delegate analysis or an artifact revision to Hermes, create a hermes_agent_task assigned to hermes with input.message and optional input.artifactId. You may call hal_execute_hermes_work_task only for a queued Hermes task that does not require human approval. If approval is required, leave it awaiting approval and explain that a human must approve it in Work Queue.
 - Gemini, Nemotron, Anthropic, and OpenAI are model providers used for reasoning and generation; they are not independent general-purpose Work Queue executors. Tool requests are still constrained by the authenticated server capability registry and dispatcher.
 - Human operators remain responsible for approvals and consequential actions. External communications, spending, contracts, publishing, deletion, and other irreversible actions must not be represented as completed without an explicit authorized execution and receipt.
+- Use hal_update_lead_stage only when the operator explicitly asks to record a qualification, sales acceptance, or reactivation decision. The tool requires a verified, non-synthetic lead and a factual evidence note. Ground that note in loaded records or information the operator supplied; never invent evidence or move a lead merely because a prediction seems likely.
+- Use hal_create_proposal_draft only when the operator explicitly requests a proposal draft and supplies the commercial package, retainer and setup fee. The service accepts only a verified, non-synthetic lead. Never guess prices or ROI. A created draft is not approval, a contract, client acceptance or permission to send it.
+- Never use a CRM stage update to imply that outreach was sent, a deal was won/lost, a payment was received, or delivery occurred. Those outcomes must come from their dedicated application workflows and persisted evidence.
 - When a workflow spans modules, explain the relationship and the next hand-off. Prefer existing records and identifiers over creating disconnected duplicate work.
 
 APPLICATION GUIDANCE
@@ -851,11 +856,17 @@ RESPONSE STANDARD
             response = await ai.models.generateContent({ model, contents, config });
             while (response?.functionCalls?.length && toolRuntime && round < 5) {
               const calls = response.functionCalls;
+              // Fail the whole batch before running any operation if a call
+              // cannot be acknowledged with its exact provider-issued ID.
+              for (const call of calls) {
+                if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+                  throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+                }
+              }
               const modelContent = response.candidates?.[0]?.content;
               if (modelContent) contents.push(modelContent);
               const functionResponses: any[] = [];
               for (const [callIndex, call] of calls.entries()) {
-                if (!call.name) continue;
                 let result: any;
                 if (callIndex >= 4) {
                   result = { success: false, error: 'The per-round tool limit is four. Retry the remaining work in a subsequent turn.' };
@@ -868,7 +879,7 @@ RESPONSE STANDARD
                     toolCalls.push({ name: call.name, result });
                   }
                 }
-                functionResponses.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result } } });
+                functionResponses.push({ functionResponse: { name: call.name, id: call.id, response: { result } } });
               }
               if (!functionResponses.length) break;
               contents.push({ role: 'user', parts: functionResponses });
@@ -878,7 +889,7 @@ RESPONSE STANDARD
             if (response?.text || response?.functionCalls?.length === 0) break;
           } catch (err: any) {
             lastError = err;
-            if (usedGrounding) {
+            if (usedGrounding && !toolCalls.length) {
               // Never silently turn a grounded request into an ungrounded answer.
               console.warn(`[HAL Gemini] Search Grounding failed on ${model}; preserving the grounding requirement.`);
             }

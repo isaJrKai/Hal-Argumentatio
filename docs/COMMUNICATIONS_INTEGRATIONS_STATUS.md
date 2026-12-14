@@ -6,6 +6,8 @@
 
 This document separates code availability, provider configuration, workflow triggers and confirmed external outcomes. A green unit test or workflow status does not establish a real message was sent or delivered.
 
+**Current branch reconciliation (2026-12-14):** The authenticated `GET /api/outreach/bridges/status` route now derives Twilio and WhatsApp readiness from the exact tenant-owned sender/phone-number mappings plus their required webhook settings. It reports `configured_unverified` only when the complete code-side prerequisites are present. It does not prove a provider-console webhook subscription or successful live delivery. The Settings credential list no longer offers the obsolete single-field Twilio token input; Twilio account credentials and sender configuration belong in structured Communications setup.
+
 ## Executive status
 
 | Channel / integration | Implementation in current branch | Current operational boundary |

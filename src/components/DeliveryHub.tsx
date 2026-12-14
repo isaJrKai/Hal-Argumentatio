@@ -162,7 +162,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       const res = await apiFetch(`/api/projects/${selectedProject.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...(activeToken ? { 'Authorization': `Bearer ${activeToken}` } : {}) },
-        body: JSON.stringify({ milestones: updatedMilestones, status: updatedProject.status })
+        body: JSON.stringify({ expectedUpdatedAt: new Date(selectedProject.updatedAt).toISOString(), milestones: updatedMilestones, status: updatedProject.status })
       });
       const responseData = await readApiResponse<Record<string, any>>(res, 'Save client project milestone');
       if (!res.ok) throw new Error(responseData.error || `Milestone update failed (HTTP ${res.status}).`);
@@ -189,7 +189,7 @@ export default function DeliveryHub({ token, leads = [] }: DeliveryHubProps) {
       const res = await apiFetch(`/api/projects/${selectedProject.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...(activeToken ? { 'Authorization': `Bearer ${activeToken}` } : {}) },
-        body: JSON.stringify({ assets: updatedAssets })
+        body: JSON.stringify({ expectedUpdatedAt: new Date(selectedProject.updatedAt).toISOString(), assets: updatedAssets })
       });
       const responseData = await readApiResponse<Record<string, any>>(res, 'Save client project asset status');
       if (!res.ok) throw new Error(responseData.error || `Asset status update failed (HTTP ${res.status}).`);
