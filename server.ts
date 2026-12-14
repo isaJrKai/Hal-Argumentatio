@@ -6499,9 +6499,33 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
 app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const cfg = await getBridgesForContractor(contractorId);
-  const userLogs = await pgDb.select().from(communicationsOutbox)
-    .where(eq(communicationsOutbox.contractorId, contractorId))
-    .orderBy(desc(communicationsOutbox.createdAt)).limit(500);
+  const [userLogs, twilioMappings, whatsappMappings] = await Promise.all([
+    pgDb.select().from(communicationsOutbox)
+      .where(eq(communicationsOutbox.contractorId, contractorId))
+      .orderBy(desc(communicationsOutbox.createdAt)).limit(500),
+    pgDb.select().from(twilioPhoneNumberMappings)
+      .where(eq(twilioPhoneNumberMappings.contractorId, contractorId)).limit(50),
+    pgDb.select().from(whatsappPhoneNumberMappings)
+      .where(eq(whatsappPhoneNumberMappings.contractorId, contractorId)).limit(50)
+  ]);
+  const twilioCallbackConfigured = Boolean(
+    process.env.TWILIO_INBOUND_WEBHOOK_URL?.startsWith('https://') &&
+    process.env.TWILIO_STATUS_CALLBACK_URL?.startsWith('https://')
+  );
+  const twilioCredentialsConfigured = Boolean(
+    cfg.sms.provider === 'twilio' && cfg.sms.accountSid && cfg.sms.authToken && cfg.sms.virtualNumber
+  );
+  const twilioSenderVerified = Boolean(twilioCredentialsConfigured && twilioMappings.some(mapping =>
+    mapping.phoneNumber === cfg.sms.virtualNumber && mapping.accountSid === cfg.sms.accountSid
+  ));
+  const twilioLiveDispatchReady = twilioCredentialsConfigured && twilioSenderVerified && twilioCallbackConfigured;
+
+  const whatsappCredentialsConfigured = Boolean(cfg.whatsapp.accessToken && cfg.whatsapp.phoneNumberId);
+  const whatsappNumberMapped = Boolean(whatsappCredentialsConfigured && whatsappMappings.some(mapping =>
+    mapping.phoneNumberId === cfg.whatsapp.phoneNumberId
+  ));
+  const whatsappWebhookConfigured = Boolean(process.env.WHATSAPP_APP_SECRET && process.env.WHATSAPP_VERIFY_TOKEN);
+  const whatsappLiveInboundReady = whatsappCredentialsConfigured && whatsappNumberMapped && whatsappWebhookConfigured;
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
@@ -6510,17 +6534,23 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
     success: true,
     bridges: {
       whatsapp: {
-        enabled: false,
-        configured: Boolean(cfg.whatsapp.accessToken && cfg.whatsapp.phoneNumberId),
-        liveInboundSupported: false,
+        enabled: whatsappLiveInboundReady,
+        configured: whatsappCredentialsConfigured,
+        liveInboundSupported: whatsappLiveInboundReady,
+        liveOutboundSupported: false,
         phoneNumberId: cfg.whatsapp.phoneNumberId,
         displayNumber: cfg.whatsapp.displayNumber,
-        webhookActive: cfg.whatsapp.webhookActive,
+        webhookActive: whatsappWebhookConfigured,
+        tenantNumberMapped: whatsappNumberMapped,
         verifiedBusiness: cfg.whatsapp.verifiedBusiness,
         accessToken: cfg.whatsapp.accessToken ? '••••••••' : undefined,
         deliveredCount: whatsappDelivered,
         replyRate: null,
-        status: cfg.whatsapp.enabled ? 'tenant_routing_required' : 'not_configured'
+        status: whatsappLiveInboundReady
+          ? 'configured_unverified'
+          : !whatsappCredentialsConfigured
+            ? 'not_configured'
+            : !whatsappNumberMapped ? 'phone_number_mapping_required' : 'webhook_secret_required'
       },
       email: {
         enabled: cfg.email.enabled,
@@ -6535,16 +6565,22 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: false,
-        configured: cfg.sms.enabled,
-        liveDispatchSupported: false,
+        enabled: twilioLiveDispatchReady,
+        configured: twilioCredentialsConfigured,
+        liveDispatchSupported: twilioLiveDispatchReady,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
+        senderVerified: twilioSenderVerified,
+        callbacksConfigured: twilioCallbackConfigured,
         accountSid: cfg.sms.accountSid ? '••••••••' : undefined,
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: cfg.sms.enabled ? 'simulation_only' : 'not_configured'
+        status: twilioLiveDispatchReady
+          ? 'configured_unverified'
+          : !twilioCredentialsConfigured
+            ? 'not_configured'
+            : !twilioSenderVerified ? 'sender_verification_required' : 'https_webhooks_required'
       },
       calendar: {
         enabled: cfg.calendar.enabled,
