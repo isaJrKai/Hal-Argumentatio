@@ -40,6 +40,7 @@ import { callNemotron } from './src/services/nemotron.ts';
 import { callAnthropicWithTools } from './src/services/anthropic';
 import { callOpenAIWithTools } from './src/services/openai';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
+import { buildIntegrationHealth } from './src/services/integrations/catalogue';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
@@ -8618,55 +8619,44 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
     const creds = await getTenantConnectorCredentials(contractorId);
-
-    const services = [
-      { id: 'stripe', name: 'Stripe Billing API', category: 'billing' },
-      { id: 'twilio', name: 'Twilio SMS Gateway', category: 'communication' },
-      { id: 'sendgrid', name: 'SendGrid Mail API', category: 'communication' },
-      { id: 'resend', name: 'Resend Email API', category: 'communication' },
-      { id: 'googleMaps', name: 'Google Maps Platform', category: 'local_business' },
-      { id: 'googleDrive', name: 'Google Drive Asset Cloud', category: 'storage' },
-      { id: 'linkedin', name: 'LinkedIn Sales Integrator', category: 'marketing' },
-      { id: 'salesforce', name: 'Salesforce CRM Bridge', category: 'intelligence' },
-      { id: 'hubspot', name: 'HubSpot Marketing Sync', category: 'marketing' },
-      { id: 'mailchimp', name: 'Mailchimp Newsletter API', category: 'communication' },
-      { id: 'notion', name: 'Notion Workspace Sync', category: 'documents' },
-      { id: 'googleAds', name: 'Google Ads API', category: 'marketing' },
-      { id: 'metaAds', name: 'Meta Marketing API', category: 'marketing' },
-      { id: 'ga4', name: 'GA4 & Search Console', category: 'analytics' },
-      { id: 'quickbooks', name: 'QuickBooks Accounting API', category: 'finance' },
-      { id: 'slack', name: 'Slack Operations Webhook', category: 'communication' }
-    ];
-
-    // A saved API key proves configuration only. It does not prove that the
-    // provider authenticated successfully or that a sync has completed.
-    const healthStatus = services.map(service => {
-      const hasKey = Boolean(creds[service.id] && creds[service.id].trim().length > 0);
-      return {
-        ...service,
-        status: hasKey ? 'configured' : 'not_configured',
-        health: hasKey ? 'unverified' : 'none',
-        configured: hasKey
-      };
+    const connectors = buildIntegrationHealth({
+      tenantCredentials: creds,
+      deploymentCredentials: {
+        gemini: Boolean(process.env.GEMINI_API_KEY),
+        nemotron: Boolean(process.env.NVIDIA_API_KEY),
+        googleMaps: Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY),
+        resend: Boolean(process.env.RESEND_API_KEY)
+      },
+      modelConfiguration: {
+        openai: Boolean((process.env.HAL_OPENAI_MODEL || '').trim())
+      }
     });
 
-    const configuredCount = healthStatus.filter(service => service.configured).length;
-    const unconfiguredCount = healthStatus.length - configuredCount;
+    const configuredCount = connectors.filter(service => service.configured).length;
+    const unconfiguredCount = connectors.length - configuredCount;
+    const credentialOnlyCount = connectors.filter(service => service.runtimeReadiness === 'credential_only').length;
+    const modelConfigurationRequiredCount = connectors.filter(service => service.runtimeReadiness === 'model_configuration_required').length;
+    const readyToProbeCount = connectors.filter(service => service.runtimeReadiness === 'ready_to_probe').length;
 
-    res.json({
-      connectors: healthStatus,
+    // This endpoint reports configuration and ownership metadata only. It never
+    // reports a connector as verified; verified health needs provider-specific evidence.
+    return res.json({
+      connectors,
       summary: {
-        total: healthStatus.length,
+        total: connectors.length,
         configuredCount,
         unverifiedCount: configuredCount,
         unconfiguredCount,
         failingOrMissingCount: unconfiguredCount,
+        credentialOnlyCount,
+        modelConfigurationRequiredCount,
+        readyToProbeCount,
         verifiedCount: 0,
         allHealthy: false
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Connector health could not be read for this workspace.' });
   }
 });
 
