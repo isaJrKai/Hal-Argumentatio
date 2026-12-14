@@ -17,6 +17,7 @@ export interface IntegrationHealthInput {
   deploymentCredentials?: Record<string, boolean>;
   tenantConfiguration?: Record<string, boolean>;
   modelConfiguration?: Record<string, boolean>;
+  runtimeConfiguration?: Record<string, boolean>;
 }
 
 export const HAL_INTEGRATION_CATALOGUE: readonly IntegrationDefinition[] = [
@@ -111,6 +112,16 @@ export const HAL_INTEGRATION_CATALOGUE: readonly IntegrationDefinition[] = [
     runtime: 'active',
     consumers: ['Territory discovery geocoding fallback'],
     probe: 'Successful geocoding request'
+  },
+  {
+    id: 'crmWebhook',
+    name: 'Inbound CRM Webhook',
+    category: 'webhook',
+    credentialOwner: 'deployment',
+    runtime: 'active',
+    consumers: ['Tenant-resolved CRM event ingestion'],
+    probe: 'Valid HMAC secret, explicit tenant attribution and persisted idempotent event',
+    requirements: ['HAL_CRM_WEBHOOK_SECRET (16+ characters)']
   },
   {
     id: 'stripe',
@@ -230,7 +241,7 @@ export function buildIntegrationHealth(
   configured: boolean;
   tenantCredentialSaved: boolean;
   deploymentCredentialConfigured: boolean;
-  runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
+  runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'runtime_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
 }> {
   return HAL_INTEGRATION_CATALOGUE.map(definition => {
     const tenantCredentialSaved = Boolean(
@@ -244,11 +255,13 @@ export function buildIntegrationHealth(
         : tenantCredentialSaved || deploymentCredentialConfigured;
 
     const modelReady = definition.id !== 'openai' || Boolean(input.modelConfiguration?.openai);
+    const runtimeReady = input.runtimeConfiguration?.[definition.id] !== false;
     const configured = hasCredential;
-    let runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
+    let runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'runtime_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
 
     if (!configured) runtimeReadiness = 'credentials_missing';
     else if (!modelReady) runtimeReadiness = 'model_configuration_required';
+    else if (!runtimeReady) runtimeReadiness = 'runtime_configuration_required';
     else if (definition.runtime === 'credential_only') runtimeReadiness = 'credential_only';
     else if (definition.runtime === 'partial') runtimeReadiness = 'partial_runtime';
     else runtimeReadiness = 'ready_to_probe';
