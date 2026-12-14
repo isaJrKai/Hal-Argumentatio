@@ -861,8 +861,8 @@ export async function executeMcpTool(
     case 'hal_create_proposal_draft': {
       const leadId = typeof rawParams?.leadId === 'string' ? rawParams.leadId.trim() : '';
       const packageTier = typeof rawParams?.packageTier === 'string' ? rawParams.packageTier : '';
-      const monthlyRetainerUsd = Number(rawParams?.monthlyRetainerUsd);
-      const setupFeeUsd = Number(rawParams?.setupFeeUsd);
+      const monthlyRetainerUsd = typeof rawParams?.monthlyRetainerUsd === 'number' ? rawParams.monthlyRetainerUsd : NaN;
+      const setupFeeUsd = typeof rawParams?.setupFeeUsd === 'number' ? rawParams.setupFeeUsd : NaN;
       const auditScores = rawParams?.auditScores === undefined
         ? undefined
         : rawParams.auditScores;
