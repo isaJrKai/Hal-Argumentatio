@@ -39,7 +39,14 @@ describe('live AI provider diagnostics', () => {
     expect(route).toContain('providers: { gemini, nemotron, anthropic }');
     expect(probeSource).toContain('latencyMs');
     expect(probeSource).toContain('errorCode');
-    expect(route).not.toContain('apiKey:');
+    // Provider credentials may be passed to the server-side adapter, but the
+    // diagnostic response must contain only probe metadata and never the keys.
+    const responseStart = route.indexOf('return res.json({');
+    expect(responseStart).toBeGreaterThanOrEqual(0);
+    const responseBody = route.slice(responseStart);
+    expect(responseBody).not.toContain('tenantCredentials');
+    expect(responseBody).not.toContain('apiKey');
+    expect(route).toContain('apiKey: tenantCredentials.anthropic');
     expect(route).not.toContain('process.env.GEMINI_API_KEY,');
     expect(route).not.toContain('process.env.NVIDIA_API_KEY,');
   });
