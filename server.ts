@@ -8985,12 +8985,16 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   // A configured key is not a successful health probe; keep that distinction visible.
   const tenantGeminiCredentialSaved = Boolean(tenantCredentials.gemini);
   const tenantGoogleMapsCredentialSaved = Boolean(tenantCredentials.googleMaps);
+  const tenantAnthropicCredentialSaved = Boolean(tenantCredentials.anthropic);
+  const tenantOpenAICredentialSaved = Boolean(tenantCredentials.openai);
   const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
+  const anthropicKeySet = tenantAnthropicCredentialSaved;
   const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || tenantGoogleMapsCredentialSaved);
   const nvidiaKeySet = !!process.env.NVIDIA_API_KEY;
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
+    requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
     geminiKeySet ? 'gemini' :
@@ -9023,6 +9027,24 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
         active: activeAiPreference === 'dual',
         role: 'Simultaneous Multimodal Discovery (Gemini) + High-Speed Structured Verification (Nemotron)',
         capabilities: ['Parallel Consensus', 'Cross-Validation', 'Zero-Downtime Resilience']
+      },
+      anthropic: {
+        tenantCredentialSaved: tenantAnthropicCredentialSaved,
+        name: 'Anthropic Claude',
+        model: 'HAL_ANTHROPIC_MODEL or adapter default',
+        configured: anthropicKeySet,
+        status: anthropicKeySet ? 'configured_unverified' : 'not_configured',
+        role: 'Alternative tenant-scoped reasoning and tool calling',
+        capabilities: ['Text reasoning', 'Registered HAL capability tools']
+      },
+      openai: {
+        tenantCredentialSaved: tenantOpenAICredentialSaved,
+        name: 'OpenAI',
+        model: null,
+        configured: tenantOpenAICredentialSaved,
+        status: tenantOpenAICredentialSaved ? 'stored_no_runtime_adapter' : 'not_configured',
+        role: 'Credential stored; no HAL inference adapter is currently connected',
+        capabilities: []
       },
       gemini: {
         tenantCredentialSaved: tenantGeminiCredentialSaved,
