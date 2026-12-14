@@ -6658,7 +6658,7 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   });
 });
 
-app.post('/api/outreach/bridges/configure', authenticate, async (req, res) => {
+app.post('/api/outreach/bridges/configure', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { channel, settings } = req.body || {};
   if (!['whatsapp', 'email', 'sms', 'calendar'].includes(channel)) {
@@ -8592,11 +8592,11 @@ app.get('/api/connectors/credentials', authenticate, async (req, res) => {
   }
 });
 
-app.post('/api/connectors/credentials', authenticate, async (req, res) => {
+app.post('/api/connectors/credentials', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { service, keyVal } = req.body || {};
   const allowedServices = new Set([
-    'stripe', 'twilio', 'sendgrid', 'googleMaps', 'googleDrive', 'linkedin',
+    'twilio', 'googleMaps', 'googleDrive', 'linkedin',
     'salesforce', 'hubspot', 'mailchimp', 'notion', 'googleAds', 'metaAds',
     'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'openai', 'anthropic', 'metaAdsAccountId'
   ]);
