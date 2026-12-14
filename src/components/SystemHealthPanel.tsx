@@ -163,17 +163,17 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const inferenceProviderKeys = ['gemini', 'anthropic', 'nemotron'];
+    const inferenceProviderKeys = ['gemini', 'anthropic', 'nemotron', 'openai'];
     const configuredProviders = inferenceProviderKeys.filter(key => ai?.engines?.[key]?.configured);
     const verifiedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
     const failedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
-    const storedWithoutAdapter = ['openai'].filter(key =>
-      ai?.engines?.[key]?.status === 'stored_no_runtime_adapter'
+    const awaitingModelConfiguration = ['openai'].filter(key =>
+      ai?.engines?.[key]?.status === 'model_not_configured'
     );
     const liveProbeUnavailable = !silent && providerProbeResult.status === 'rejected';
     const aiVerified = configuredProviders.length > 0 && verifiedProviders.length === configuredProviders.length;
-    const providerEvidence = storedWithoutAdapter.length
-      ? ` Stored without a HAL inference adapter: ${storedWithoutAdapter.join(', ')}.`
+    const providerEvidence = awaitingModelConfiguration.length
+      ? ` Credential saved; deployment model configuration is still required for: ${awaitingModelConfiguration.join(', ')}.`
       : '';
     const aiDetails = configuredProviders.length
       ? (silent
@@ -181,14 +181,14 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : liveProbeUnavailable
           ? failure(providerProbeResult) || 'Live provider diagnostics could not run.'
           : `Live inference verified: ${verifiedProviders.join(', ') || 'none'}.${failedProviders.length ? ` Failed: ${failedProviders.join(', ')}.` : ''}`) + providerEvidence
-      : storedWithoutAdapter.length
-        ? `No runtime inference provider is configured. Credential stored without a HAL adapter: ${storedWithoutAdapter.join(', ')}.`
+      : awaitingModelConfiguration.length
+        ? `No provider can run until its model is configured: ${awaitingModelConfiguration.join(', ')}. The tenant credential is already saved.`
         : failure(aiResult) || 'No AI provider is configured.';
     setAiEngineLabel(activeEngine === 'unavailable' ? 'Unavailable' : activeEngine);
     setAiEngineDetail(
       aiVerified ? 'Live inference verified'
         : configuredProviders.length ? 'Configured · inference unverified'
-        : storedWithoutAdapter.length ? 'Credential stored · no runtime adapter'
+        : awaitingModelConfiguration.length ? 'Credential saved · model configuration needed'
         : 'No configured provider'
     );
 
@@ -229,11 +229,11 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         name: 'AI provider configuration',
         category: 'ai',
         status: !configuredProviders.length
-          ? storedWithoutAdapter.length ? 'warning' : 'critical'
+          ? awaitingModelConfiguration.length ? 'warning' : 'critical'
           : aiVerified ? 'healthy' : 'warning',
         details: aiDetails,
         metric: !configuredProviders.length
-          ? storedWithoutAdapter.length ? 'NO RUNTIME ADAPTER' : 'UNAVAILABLE'
+          ? awaitingModelConfiguration.length ? 'MODEL CONFIG NEEDED' : 'UNAVAILABLE'
           : aiVerified ? 'VERIFIED' : 'UNVERIFIED'
       },
       {
