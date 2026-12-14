@@ -94,6 +94,16 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
     approvalRequired: false
   },
   {
+    id: 'crm.proposals.create_draft',
+    name: 'Create a proposal draft',
+    description: 'Create a tenant-owned proposal draft from a verified non-synthetic lead and explicit commercial pricing. Approval, client acceptance and outbound delivery remain separate human-controlled workflows.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_create_proposal_draft'],
+    approvalRequired: false
+  },
+  {
     id: 'territory.search',
     name: 'Search business territories',
     description: 'Discover businesses by trade and city using the shared map territory-search service, including sourced coordinates and optional licensed review enrichment. Results are candidates only and are not automatically imported or contacted.',
