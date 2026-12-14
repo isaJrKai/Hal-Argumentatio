@@ -12090,7 +12090,7 @@ async function startServer() {
           jsonrpc: '2.0',
           id: body.id,
           result: {
-            tools: HAL_MCP_TOOLS
+            tools: getProviderCapabilityTools()
           }
         } as McpJsonRpcResponse);
       }
@@ -12105,6 +12105,18 @@ async function startServer() {
             error: {
               code: -32602,
               message: 'Invalid params: "name" is required for tools/call'
+            }
+          } as McpJsonRpcResponse);
+        }
+
+        const availableToolNames = new Set(getProviderCapabilityTools().map(tool => tool.name));
+        if (!availableToolNames.has(name)) {
+          return res.status(400).json({
+            jsonrpc: '2.0',
+            id: body.id,
+            error: {
+              code: -32602,
+              message: `Unknown or unavailable tool: ${String(name)}`
             }
           } as McpJsonRpcResponse);
         }
