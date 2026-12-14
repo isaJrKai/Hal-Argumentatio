@@ -66,11 +66,11 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
   {
     id: 'finance.scenario.simulate',
     name: 'Simulate business scenarios',
-    description: 'Run deterministic what-if simulations without changing live budgets.',
+    description: 'Planned capability. It remains unavailable until measured campaign-specific performance and a validated marginal-response model are connected.',
     category: 'finance',
     risk: 'bounded_execution',
-    status: 'active',
-    toolNames: ['hal_run_what_if_simulation'],
+    status: 'planned',
+    toolNames: [],
     approvalRequired: false
   },
   {
@@ -91,6 +91,16 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
     risk: 'read_only',
     status: 'active',
     toolNames: ['hal_search_territory'],
+    approvalRequired: false
+  },
+  {
+    id: 'territory.import',
+    name: 'Import discovered prospects',
+    description: 'Search a requested city and trade, then add source-returned candidates to the authenticated CRM workspace. Every imported candidate remains unverified and receives a human qualification task; no outreach is sent.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_discover_and_import_territory'],
     approvalRequired: false
   },
   {
