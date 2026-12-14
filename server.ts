@@ -3849,7 +3849,8 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
         .where(and(
           eq(leads.id, id),
           eq(leads.contractorId, contractorId),
-          eq(leads.status, oldStatus)
+          eq(leads.status, oldStatus),
+          eq(leads.updatedAt, currentLead.updatedAt)
         ))
         .returning();
 
