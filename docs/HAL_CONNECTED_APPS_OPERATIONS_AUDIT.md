@@ -4,14 +4,15 @@
 
 This audit is an execution checklist, not a declaration of completion. Every item must be classified as implemented and verified, implemented but unverified, partially implemented, planned, or blocked by provider credentials/approval. A saved credential is not proof of connectivity. A draft is not a sent message. A webhook URL is not proof that events are routed to the correct tenant.
 
-## Confirmed findings from the current main branch
+## Confirmed findings from the current operating-system foundation branch
 
 - The encrypted connector credential vault is tenant-scoped and returns configuration flags rather than secret values.
-- Settings currently exposes a large flat collection of API-key fields. Some integrations have save actions, but a saved key does not establish provider connectivity or prove that an application feature consumes it.
+- An initial central integration catalogue now records provider category, credential owner, runtime maturity, consuming features, probe method and readiness. The connector health endpoint uses it and distinguishes configured credentials, missing credentials, model-configuration requirements and credential-only integrations. It deliberately reports no connector as verified.
+- Settings now limits its AI credential fields to Gemini, OpenAI and Anthropic. Messaging credentials are configured through the encrypted communications setup path, while inactive Stripe, SendGrid and SMTP credential entry points have been removed. The catalogue is still not a complete Connected Apps experience: a saved key does not establish provider connectivity, account entitlement or successful feature execution.
 - Google Workspace has a separate OAuth flow. Gmail send and Calendar read paths exist in code, but still require live OAuth/scope verification.
-- Resend email dispatch can use tenant credentials. Sender verification, real recipient delivery, delivery webhook reconciliation and durable retry/dead-letter handling still require production evidence.
-- WhatsApp has a signed inbound webhook route at `/api/outreach/whatsapp/webhook`. The current connector copy says inbound phone-number-to-workspace routing is not configured; the route fails closed until that mapping exists.
-- SMS/Twilio remains simulation-only. The app must not display a Twilio key as a live SMS connection until send, signature-verified inbound, tenant routing and delivery reconciliation are implemented and tested.
+- Resend email dispatch uses the tenant connector key plus a separately encrypted sender address/name. Both immediate and scheduled outbox delivery use the same adapter and safe sender formatting. Provider submission is distinct from recipient delivery; production sender verification, signed webhook reconciliation and real delivery outcomes remain unverified.
+- WhatsApp has a signed inbound webhook route at `/api/outreach/whatsapp/webhook`. The communications setup now accepts a tenant Meta token and phone-number ID, verifies ownership through Meta, and stores a tenant mapping. Signed inbound routing still requires deployment app-secret/verify-token configuration and a real Meta webhook subscription; outbound WhatsApp sending remains unsupported.
+- Twilio SMS has a live server adapter, workspace Account SID/token/sender setup, provider-side sender registration, signature-verified inbound/status callbacks, opt-out handling, and a fail-closed consent gate. Actual live sending still requires tenant credentials, provider-verified sender ownership, canonical HTTPS callback configuration, and a real consent → send → delivery/STOP acceptance test. Submission is not delivery.
 - The communications hub supports one selected lead at a time and simulation/live modes. Multi-recipient dispatch and mail-merge are not yet established by the inspected UI.
 - A notification table exists in the database schema and the server has an SSE broadcast helper. The current client initializes notifications as an empty array, appends SSE events in memory and clears them locally. Initial persisted-history loading and durable read/dismiss state need verification/implementation.
 - Settings receives the current theme but does not expose a theme-change control. The top telemetry bar receives a theme toggle callback but does not render a theme control.
@@ -23,14 +24,15 @@ This audit is an execution checklist, not a declaration of completion. Every ite
 
 ### A. Connected Apps and credential ownership
 
-- [ ] Create one canonical integration catalogue with categories: AI/model providers, messaging, email delivery, CRM, advertising/analytics, calendar/productivity, payments/finance, automation, data import/export and infrastructure.
-- [ ] For every catalogue entry document: credential type, OAuth vs API key, required scopes, secret owner, backend adapter, routes, consuming features, test method, webhook URL/events, disconnect/revoke behavior and verification state.
+- [x] Create an initial canonical integration catalogue covering AI/model providers, messaging, email, CRM, advertising/analytics, calendar/productivity, payments/finance and productivity connectors. The current catalogue records credential owner, runtime maturity, consumers, probe method and readiness.
+- [ ] Complete each catalogue entry with credential type, OAuth vs API key, required scopes, backend adapter, exact routes, webhook URL/events, disconnect/revoke behavior, provider-specific evidence and usage/accounting status.
 - [ ] Reconcile duplicate credential surfaces in Settings and Connected Apps; make Connected Apps the home for external-provider credentials.
 - [ ] Keep account, workspace profile, security, appearance, notifications and operational preferences in Settings.
 - [ ] Keep secrets encrypted server-side, tenant-scoped, write-only in the UI, redacted in logs, and excluded from URLs/local storage.
 - [ ] Add provider-specific validation and safe connection tests. A generic “saved” flag must never mean “connected”.
 - [ ] Add explicit remove/rotate flows and audit events.
-- [ ] Implement a capability registry so the UI only offers actions that have a real backend adapter.
+- [x] Implement a server-side capability registry so HAL chat and authenticated MCP expose only registered active actions.
+- [ ] Extend capability metadata into operator-visible Connected Apps actions and external integration authorization.
 - [ ] Support an extensible number of integrations without creating dead credential fields. Do not add providers until their adapters and tests exist.
 
 ### B. Integration catalogue — audit every candidate

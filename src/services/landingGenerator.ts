@@ -117,7 +117,6 @@ Return ONLY a JSON object matching this schema:
           contents: `Contractor Description: "${prompt}"\nTrade: ${trade}\nCity: ${city}\nBusiness Name: ${baseTemplate.businessName}\nPhone: ${baseTemplate.phone}`,
           config: {
             systemInstruction: systemPrompt,
-            temperature: 0.3,
             responseMimeType: 'application/json'
           }
         });
@@ -371,7 +370,6 @@ ${JSON.stringify(currentData, null, 2)}`;
         contents: `Polish this section based on: "${prompt}"`,
         config: {
           systemInstruction: systemPrompt,
-          temperature: 0.3,
           responseMimeType: 'application/json'
         }
       });

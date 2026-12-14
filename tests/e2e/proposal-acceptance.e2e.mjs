@@ -25,8 +25,8 @@ test('Document Studio persists, approves, and captures client proposal acceptanc
     leadId = `e2e_lead_${suffix}`;
 
     await pool.query(
-      `INSERT INTO leads (id, contractor_id, business_name, city, niche, status, source)
-       VALUES ($1, $2, $3, $4, $5, 'proposal', 'manual')`,
+      `INSERT INTO leads (id, contractor_id, business_name, city, niche, status, source, source_type, verification_status, is_synthetic)
+       VALUES ($1, $2, $3, $4, $5, 'proposal', 'manual', 'manual', 'VERIFIED', false)`,
       [leadId, contractorId, 'Browser E2E Mechanical', 'Kampala', 'mechanical services']
     );
 

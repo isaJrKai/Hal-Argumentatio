@@ -3,6 +3,7 @@ import { generateResponse, cleanJSONResponse, callNemotron, callNemotronWithTool
 import { verifyLeadGrounding } from "./networkVerification.ts";
 import { calibrateForecastConfidence } from "./forecastConfidence";
 import { callAnthropicWithTools } from "../services/anthropic";
+import { callOpenAIWithTools } from '../services/openai';
 import { callNousHermes } from "../services/nousHermesGateway";
 
 let aiClient: GoogleGenAI | null = null;
@@ -94,7 +95,6 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. You produce objective, analytical, short learning insights without marketing fluff. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -169,7 +169,6 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -261,7 +260,6 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -310,7 +308,6 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -344,7 +341,8 @@ export async function harvestRealBusinesses(
   city: string,
   niche: string,
   preferredAI?: string,
-  limit: number = 10
+  limit: number = 10,
+  providerApiKeys?: { gemini?: string }
 ): Promise<Array<{
   businessName: string;
   ownerName?: string;
@@ -387,7 +385,7 @@ For each business, research and provide verified details:
 
 IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside a markdown json block. Do not include introductory text or commentary outside the JSON block.`;
 
-  const activeAI = getActiveAI(preferredAI);
+  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
 
   const groundHarvestedBusinesses = async (
     items: any[],
@@ -431,7 +429,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
     }));
   };
 
-  const ai = getAIClient();
+  const ai = getAIClient(providerApiKeys?.gemini);
 
   if (ai) {
     // 1. Primary Path: Gemini with live Google Search Grounding & retry
@@ -443,7 +441,6 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
             model,
             contents: prompt,
             config: {
-              temperature: 0.2,
               tools: [{ googleSearch: {} }],
             }
           });
@@ -482,7 +479,6 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
         const text = fallbackResponse.text || "[]";
@@ -535,9 +531,10 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
 export async function callGemini(
   prompt: string,
   systemInstruction: string,
-  temperature = 0.2
+  _temperature = 0.2,
+  apiKeyOverride?: string
 ): Promise<string> {
-  const ai = getAIClient();
+  const ai = getAIClient(apiKeyOverride);
   if (!ai) throw new Error('Gemini provider is not configured.');
 
   const models = ['gemini-3.8-flash', 'gemini-flash-latest'];
@@ -550,7 +547,6 @@ export async function callGemini(
         contents: prompt,
         config: {
           systemInstruction,
-          temperature,
           maxOutputTokens: 24
         }
       });
@@ -606,17 +602,22 @@ export async function callGeminiWithTools(
     try {
       const config: any = {
         systemInstruction,
-        temperature: 0.4,
         responseMimeType,
         tools: [{ functionDeclarations: declarations }]
       };
       let response: any = await ai.models.generateContent({ model, contents, config });
       for (let round = 0; round < 5 && response?.functionCalls?.length; round += 1) {
+        // Validate the entire batch before executing anything. Gemini 3.8
+        // requires each FunctionResponse to echo the source call ID and name.
+        for (const call of response.functionCalls) {
+          if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+            throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+          }
+        }
         const modelContent = response.candidates?.[0]?.content;
         if (modelContent) contents.push(modelContent);
         const functionResponses: any[] = [];
         for (const [index, call] of response.functionCalls.entries()) {
-          if (!call.name) continue;
           let result: any;
           if (index >= 4) {
             result = { success: false, error: 'The per-round tool limit is four; retry remaining work in a later turn.' };
@@ -632,7 +633,7 @@ export async function callGeminiWithTools(
           functionResponses.push({
             functionResponse: {
               name: call.name,
-              ...(call.id ? { id: call.id } : {}),
+              id: call.id,
               response: { result }
             }
           });
@@ -671,7 +672,7 @@ export async function askHalBot(
     tools: Array<{ name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, any>; required?: string[] } }>;
     execute: (name: string, args: Record<string, any>) => Promise<any>;
   },
-  providerApiKeys?: { gemini?: string; anthropic?: string; hermesTenantId?: string; hermesConversationId?: string }
+  providerApiKeys?: { gemini?: string; anthropic?: string; openai?: string; hermesTenantId?: string; hermesConversationId?: string }
 ): Promise<{ text: string; sources?: Array<{ title: string; uri: string }>; toolCalls?: Array<{ name: string; result: any }>; provider?: string; model?: string }> {
   const systemInstruction = `You are HAL, the central business operating assistant inside HAL (Human Augmentation Layer).
 
@@ -690,6 +691,9 @@ OPERATING MODEL
 - When a user explicitly asks you to delegate analysis or an artifact revision to Hermes, create a hermes_agent_task assigned to hermes with input.message and optional input.artifactId. You may call hal_execute_hermes_work_task only for a queued Hermes task that does not require human approval. If approval is required, leave it awaiting approval and explain that a human must approve it in Work Queue.
 - Gemini and Nemotron are model providers used for reasoning and generation; they are not currently registered as independent general-purpose Work Queue executors.
 - Human operators remain responsible for approvals and consequential actions. External communications, spending, contracts, publishing, deletion, and other irreversible actions must not be represented as completed without an explicit authorized execution and receipt.
+- Use hal_update_lead_stage only when the operator explicitly asks to record a qualification, sales acceptance, or reactivation decision. The tool requires a verified, non-synthetic lead and a factual evidence note. Ground that note in loaded records or information the operator supplied; never invent evidence or move a lead merely because a prediction seems likely.
+- Use hal_create_proposal_draft only when the operator explicitly requests a proposal draft and supplies the commercial package, retainer and setup fee. The service accepts only a verified, non-synthetic lead. Never guess prices or ROI. A created draft is not approval, a contract, client acceptance or permission to send it.
+- Never use a CRM stage update to imply that outreach was sent, a deal was won/lost, a payment was received, or delivery occurred. Those outcomes must come from their dedicated application workflows and persisted evidence.
 - When a workflow spans modules, explain the relationship and the next hand-off. Prefer existing records and identifiers over creating disconnected duplicate work.
 
 APPLICATION GUIDANCE
@@ -702,6 +706,37 @@ RESPONSE STANDARD
 - Explain what is known, what is missing, why it matters, and the next practical step.
 - Avoid hype, generic filler, unsupported certainty, and unnecessary technical detail.
 - Never expose private chain-of-thought. Provide brief conclusions and user-facing rationale only.`;
+
+  if (preferredAI === 'openai' && providerApiKeys?.openai && process.env.HAL_OPENAI_MODEL) {
+    try {
+      const openAiMessages = [
+        { role: 'system' as const, content: systemInstruction },
+        ...history.map(turn => ({
+          role: turn.role === 'model' ? 'assistant' as const : 'user' as const,
+          content: turn.parts.map(part => part.text).join('\\n')
+        })),
+        { role: 'user' as const, content: message }
+      ];
+      const result = await callOpenAIWithTools({
+        apiKey: providerApiKeys.openai,
+        model: process.env.HAL_OPENAI_MODEL,
+        messages: openAiMessages,
+        tools: toolRuntime?.tools.filter(tool => tool.name !== 'hermes_synthesize_lab_asset'),
+        execute: toolRuntime?.execute
+      });
+      if (result.text || result.toolCalls.length) {
+        return {
+          text: result.text || 'OpenAI processed the available HAL tool calls. Review Work Queue and Work History for their recorded results.',
+          toolCalls: result.toolCalls.length ? result.toolCalls : undefined,
+          provider: 'openai',
+          model: result.model
+        };
+      }
+      throw new Error('OpenAI returned an empty response.');
+    } catch (error: any) {
+      console.error('[HAL OpenAI] Request failed; falling back to configured provider:', error?.message || error);
+    }
+  }
 
   if (preferredAI === 'anthropic' && providerApiKeys?.anthropic) {
     try {
@@ -733,7 +768,7 @@ RESPONSE STANDARD
     }
   }
 
-  const activeAI = getActiveAI(preferredAI === 'anthropic' ? undefined : preferredAI);
+  const activeAI = getActiveAI(preferredAI === 'anthropic' || preferredAI === 'openai' ? undefined : preferredAI);
 
   // When the authenticated server supplies its MCP runtime, HAL can call the
   // same tenant-scoped tools exposed to connected agents. Only the server may
@@ -768,7 +803,6 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
           // Bound all Gemini rounds (including tool follow-ups) to one deadline.
           abortSignal: AbortSignal.timeout(30_000),
           automaticContinuation: false
@@ -807,11 +841,17 @@ RESPONSE STANDARD
             response = await ai.models.generateContent({ model, contents, config });
             while (response?.functionCalls?.length && toolRuntime && round < 5) {
               const calls = response.functionCalls;
+              // Fail the whole batch before running any operation if a call
+              // cannot be acknowledged with its exact provider-issued ID.
+              for (const call of calls) {
+                if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+                  throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+                }
+              }
               const modelContent = response.candidates?.[0]?.content;
               if (modelContent) contents.push(modelContent);
               const functionResponses: any[] = [];
               for (const [callIndex, call] of calls.entries()) {
-                if (!call.name) continue;
                 let result: any;
                 if (callIndex >= 4) {
                   result = { success: false, error: 'The per-round tool limit is four. Retry the remaining work in a subsequent turn.' };
@@ -824,7 +864,7 @@ RESPONSE STANDARD
                     toolCalls.push({ name: call.name, result });
                   }
                 }
-                functionResponses.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result } } });
+                functionResponses.push({ functionResponse: { name: call.name, id: call.id, response: { result } } });
               }
               if (!functionResponses.length) break;
               contents.push({ role: 'user', parts: functionResponses });
@@ -834,7 +874,7 @@ RESPONSE STANDARD
             if (response?.text || response?.functionCalls?.length === 0) break;
           } catch (err: any) {
             lastError = err;
-            if (usedGrounding) {
+            if (usedGrounding && !toolCalls.length) {
               console.warn(`[HAL Gemini] Search Grounding failed on ${model}, retrying without Google Search...`);
               try {
                 const ungroundedConfig = { ...config };
@@ -965,7 +1005,6 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
           abortSignal: AbortSignal.timeout(45_000),
           automaticContinuation: false
         };

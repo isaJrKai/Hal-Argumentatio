@@ -8,7 +8,7 @@ This guide separates deployment-owned infrastructure from buyer-configurable int
 - JWT signing secrets and encryption keys (`JWT_SECRET`, `LEAD_ENCRYPTION_KEY_B64`, `HAL_LEGACY_ENCRYPTION_KEY_B64`).
 - MCP server authentication and tenant bootstrap values (`MCP_SECRET`, `HAL_MCP_CONTRACTOR_ID`).
 - Webhook signing secrets and allow-lists (`HAL_WEBHOOK_SIGNING_SECRET`, `HAL_CRM_WEBHOOK_SECRET`, `HAL_WEBHOOK_ALLOWED_HOSTS`).
-- SMTP credentials and private OAuth client secrets.
+- Private OAuth client secrets and webhook signing credentials. SMTP settings are not supported by the active Resend-only email adapter.
 - Any deployment-only credentials used to bootstrap the application or access its infrastructure.
 
 These belong in the hosting provider's protected environment/secrets manager. They must never be committed to Git, included in browser bundles, logged, or displayed back to a user. A buyer taking ownership should replace them with credentials from their own infrastructure during a documented handover.
@@ -17,12 +17,15 @@ These belong in the hosting provider's protected environment/secrets manager. Th
 
 The authenticated connector vault stores supported values encrypted in PostgreSQL, scoped to the signed-in contractor. The API returns configured flags only and never returns raw values. The save endpoint allow-list is authoritative; the UI must not offer services the server rejects.
 
-Important runtime distinction as of this branch:
-- Gemini credentials can be saved in the tenant vault, but the current inference modules still read `GEMINI_API_KEY` from the deployment environment. The AI status endpoint now reports deployment-level runtime readiness separately from whether a tenant Gemini credential is saved. Do not promise tenant-supplied Gemini inference until request-scoped key injection is implemented and tested.
-- NVIDIA Nemotron currently reads `NVIDIA_API_KEY` from the deployment environment. A tenant-level NVIDIA key is not currently supported by the connector save allow-list or inference runtime.
-- Resend password-reset delivery currently reads the deployment-level `RESEND_API_KEY` or a legacy bootstrap credential path; saving a tenant Resend key is not proof it will be used for password-reset delivery.
-- Meta credentials are stored in the tenant vault. The access token and ad-account identifier are configuration only; Meta API connectivity and ad operations are not verified by saving them.
+Important runtime distinction as of the HAL operating-system foundation branch:
+- Gemini tenant credentials are consumed by authenticated chat and territory discovery. Deployment-level `GEMINI_API_KEY` remains a fallback when a tenant key is absent.
+- Anthropic tenant credentials are consumed by the native Messages adapter for HAL chat and by the live provider diagnostics endpoint.
+- OpenAI tenant credentials are consumed by the Chat Completions adapter for HAL chat and live diagnostics. The deployment must also define `HAL_OPENAI_MODEL`; without it the engine status is `model_not_configured` and OpenAI is not selectable as an operational provider.
+- NVIDIA Nemotron remains deployment-key based through `NVIDIA_API_KEY`. The current tenant credential path does not make a tenant NVIDIA key available to inference.
+- Resend password-reset delivery has a separate deployment-level `RESEND_API_KEY` or legacy bootstrap path; saving a tenant Resend key is not proof it will be used for password-reset delivery.
+- Meta credentials are stored in the tenant vault. Saving the access token and ad-account identifier is configuration only; it does not prove Meta API connectivity or ad operations.
 - Google Workspace uses its separate OAuth flow; it is not the same as saving a Google API key.
+- Tenant Google Maps credentials are passed server-side into territory enrichment; the status remains configured-but-unverified until a live request is measured.
 
 Before marking any provider operational, implement and test:
 1. A documented purpose and required credential set.
