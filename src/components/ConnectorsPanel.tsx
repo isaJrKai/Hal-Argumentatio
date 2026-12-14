@@ -52,7 +52,7 @@ export default function ConnectorsPanel() {
   // ─── EMAIL DISPATCH & PASSWORD RESET DELIVERY STATE ───────────────────────
   const [resendApiKey, setResendApiKey] = useState('');
   const [isSavingEmailKey, setIsSavingEmailKey] = useState(false);
-  const [testEmailAddress, setTestEmailAddress] = useState('admin@company.com');
+  const [testEmailAddress, setTestEmailAddress] = useState('');
   const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
   const [testEmailResult, setTestEmailResult] = useState<{
     success: boolean;
@@ -123,7 +123,7 @@ export default function ConnectorsPanel() {
       toast({
         variant: data.emailDispatched ? 'success' : 'info',
         title: data.emailDispatched ? 'Reset Email Dispatched to Inbox!' : 'Reset Link Generated',
-        description: data.emailDispatched ? `Sent to ${testEmailAddress}. Check inbox.` : 'Link created. Connect Resend or Gmail to deliver directly.'
+        description: data.emailDispatched ? `Sent to ${testEmailAddress}. Check inbox.` : 'Link created but not emailed. Configure Resend to enable password-reset delivery; Gmail is not used by this flow.'
       });
     } catch (err: any) {
       setTestEmailResult({
