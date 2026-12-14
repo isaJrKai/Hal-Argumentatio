@@ -324,7 +324,6 @@ export default function SettingsPanel({
     openai: '',
     anthropic: '',
     stripe: '',
-    twilio: '',
     sendgrid: '',
     googleMaps: '',
     googleDrive: '',
@@ -1171,30 +1170,6 @@ export default function SettingsPanel({
               <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('stripe')}</p>
             </div>
 
-            {/* Twilio */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="twilio" label="Twilio" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Twilio SMS</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('twilio')}`}>
-                  {connectorStatusLabel('twilio')}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.twilio}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, twilio: e.target.value }))}
-                placeholder="AC... (Auth Token)"
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('twilio', connectorKeys.twilio)} disabled={connectorSaving.twilio || !connectorKeys.twilio.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.twilio ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: TWILIO_AUTH_TOKEN</span>
-              <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('twilio')}</p>
-            </div>
-
             {/* SendGrid */}
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
@@ -1239,7 +1214,7 @@ export default function SettingsPanel({
                   {connectorSaving.googleMaps ? 'Saving…' : 'Save credential'}
                 </button>
               </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: VITE_GOOGLE_MAPS_API_KEY</span>
+              <span className="text-[11px] text-inherit opacity-60 block">Server-side credential: GOOGLE_MAPS_API_KEY or GOOGLE_PLACES_API_KEY</span>
               <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('googleMaps')}</p>
             </div>
 
