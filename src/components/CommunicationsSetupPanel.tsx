@@ -32,6 +32,12 @@ export function CommunicationsSetupPanel() {
         throw new Error(result.error || 'Communications readiness could not be loaded.');
       }
       setChannelStatus(result.bridges);
+      // Only restore non-secret metadata. Provider tokens remain masked and
+      // are never copied back into client state.
+      setMetaPhoneNumberId(result.bridges?.whatsapp?.phoneNumberId || '');
+      setTwilioPhoneNumber(result.bridges?.sms?.virtualNumber || '');
+      setResendSenderEmail(result.bridges?.email?.senderEmail || '');
+      setResendSenderName(result.bridges?.email?.senderName || '');
     } catch (error: any) {
       setChannelStatus({ error: error?.message || 'Communications readiness is unavailable.' });
     } finally {
@@ -146,7 +152,7 @@ export function CommunicationsSetupPanel() {
         {channelStatus?.error ? (
           <p role="status" className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">{channelStatus.error}</p>
         ) : (
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">WhatsApp inbound</span>
@@ -161,6 +167,17 @@ export function CommunicationsSetupPanel() {
                       ? 'The workspace number is mapped; the Meta app secret and webhook verify token are still required.'
                       : 'Workspace Meta credentials are not configured.'}
                 {' '}Outbound WhatsApp sending is not available.
+              </p>
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Resend email</span>
+                <span className="text-[10px] font-mono text-zinc-500">{channelStatus?.email?.status || (statusLoading ? 'CHECKING' : 'UNKNOWN')}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {channelStatus?.email?.liveDispatchSupported
+                  ? `Sender ${channelStatus.email.senderEmail} is configured. Provider submission and recipient delivery are tracked separately.`
+                  : 'Save a Resend API key in Integration credentials and set a verified sender address here.'}
               </p>
             </div>
             <div>
@@ -202,6 +219,16 @@ export function CommunicationsSetupPanel() {
           <button className={buttonClass} disabled={busy !== null || !whatsappAccessToken.trim() || !metaPhoneNumberId.trim()} type="submit">{busy === 'whatsapp' ? 'Saving and verifying…' : 'Save and verify number'}</button>
           <p className="text-[11px] text-zinc-500">The token is encrypted server-side. Signed inbound also requires the deployment Meta app secret and verify token. WhatsApp outbound remains unavailable.</p>
         </form>
+        {channelStatus?.whatsapp?.accessToken && channelStatus?.whatsapp?.phoneNumberId && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy !== null}
+            onClick={() => void run('whatsapp-saved-verification', '/api/outreach/whatsapp/connect-number', { phoneNumberId: metaPhoneNumberId.trim() }, 'Saved WhatsApp credentials verified')}
+          >
+            {busy === 'whatsapp-saved-verification' ? 'Verifying saved number…' : 'Verify saved WhatsApp number'}
+          </button>
+        )}
 
         <form className="space-y-2" onSubmit={event => {
           event.preventDefault();
@@ -225,6 +252,16 @@ export function CommunicationsSetupPanel() {
           <button className={buttonClass} disabled={busy !== null || !twilioAccountSid.trim() || !twilioAuthToken.trim() || !twilioPhoneNumber.trim()} type="submit">{busy === 'sms' ? 'Saving and verifying…' : 'Save and verify sender'}</button>
           <p className="text-[11px] text-zinc-500">Credentials are encrypted. A verified sender and HTTPS inbound/status callback URLs are still required before live SMS can be submitted; every send also requires recorded consent.</p>
         </form>
+        {channelStatus?.sms?.accountSid && channelStatus?.sms?.authToken && channelStatus?.sms?.virtualNumber && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy !== null}
+            onClick={() => void run('sms-saved-verification', '/api/outreach/sms/connect-number', { phoneNumber: twilioPhoneNumber.trim() }, 'Saved Twilio credentials verified')}
+          >
+            {busy === 'sms-saved-verification' ? 'Verifying saved sender…' : 'Verify saved Twilio sender'}
+          </button>
+        )}
       </div>
 
       <form className="mt-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]" onSubmit={event => { event.preventDefault(); void saveEmailSender(); }}>
