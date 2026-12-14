@@ -805,7 +805,6 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
           // Bound all Gemini rounds (including tool follow-ups) to one deadline.
           abortSignal: AbortSignal.timeout(30_000),
           automaticContinuation: false
@@ -871,7 +870,7 @@ RESPONSE STANDARD
             if (response?.text || response?.functionCalls?.length === 0) break;
           } catch (err: any) {
             lastError = err;
-            if (usedGrounding) {
+            if (usedGrounding && !toolCalls.length) {
               console.warn(`[HAL Gemini] Search Grounding failed on ${model}, retrying without Google Search...`);
               try {
                 const ungroundedConfig = { ...config };
