@@ -76,9 +76,6 @@ export async function callOpenAIWithTools(args: {
 
     if (!response.ok) {
       const status = response.status;
-      const detail = (await response.text()).slice(0, 400);
-      const error = new Error(`OpenAI Chat Completions API failed (HTTP ${status}): ${detail}`);
-      (error as any).status = status;
       if (toolCalls.length) {
         return {
           text: 'OpenAI returned an error after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
@@ -86,14 +83,36 @@ export async function callOpenAIWithTools(args: {
           model
         };
       }
+      const detail = (await response.text()).slice(0, 400);
+      const error = new Error(`OpenAI Chat Completions API failed (HTTP ${status}): ${detail}`);
+      (error as any).status = status;
       throw error;
     }
 
-    const payload: any = await response.json();
+    let payload: any;
+    try {
+      payload = await response.json();
+    } catch {
+      if (toolCalls.length) {
+        return {
+          text: 'OpenAI returned an unreadable response after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
+          toolCalls,
+          model
+        };
+      }
+      throw new Error('OpenAI returned an invalid chat completion payload.');
+    }
     const reportedModel = typeof payload.model === 'string' ? payload.model : model;
     const choice = payload.choices?.[0];
     const assistantMessage = choice?.message;
     if (!assistantMessage || typeof assistantMessage !== 'object') {
+      if (toolCalls.length) {
+        return {
+          text: 'OpenAI returned an incomplete response after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
+          toolCalls,
+          model: reportedModel
+        };
+      }
       throw new Error('OpenAI returned an invalid chat completion response.');
     }
 
