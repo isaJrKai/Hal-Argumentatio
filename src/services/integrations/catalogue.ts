@@ -13,7 +13,7 @@ export interface IntegrationDefinition {
 }
 
 export interface IntegrationHealthInput {
-  tenantCredentials: Record<string, string>;
+  tenantCredentials?: Record<string, string>;
   deploymentCredentials?: Record<string, boolean>;
   tenantConfiguration?: Record<string, boolean>;
   modelConfiguration?: Record<string, boolean>;
@@ -234,7 +234,7 @@ export function buildIntegrationHealth(
 }> {
   return HAL_INTEGRATION_CATALOGUE.map(definition => {
     const tenantCredentialSaved = Boolean(
-      input.tenantCredentials[definition.id]?.trim() || input.tenantConfiguration?.[definition.id]
+      input.tenantCredentials?.[definition.id]?.trim() || input.tenantConfiguration?.[definition.id]
     );
     const deploymentCredentialConfigured = Boolean(input.deploymentCredentials?.[definition.id]);
     const hasCredential = definition.credentialOwner === 'tenant'
