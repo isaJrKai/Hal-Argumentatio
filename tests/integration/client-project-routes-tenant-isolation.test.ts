@@ -627,10 +627,10 @@ describe('client project HTTP route tenant isolation', () => {
     const attempts = await Promise.all([
       request(app).put(`/api/projects/${project.id}`)
         .set('Authorization', `Bearer ${tokenA}`)
-        .send({ monthlyRetainerUsd: 1350 }),
+        .send({ expectedUpdatedAt: new Date(project.updated_at).toISOString(), monthlyRetainerUsd: 1350 }),
       request(app).put(`/api/projects/${project.id}`)
         .set('Authorization', `Bearer ${tokenA}`)
-        .send({ monthlyRetainerUsd: 1600 })
+        .send({ expectedUpdatedAt: new Date(project.updated_at).toISOString(), monthlyRetainerUsd: 1600 })
     ]);
 
     expect(attempts.filter(response => response.status === 200)).toHaveLength(1);
@@ -665,10 +665,10 @@ describe('client project HTTP route tenant isolation', () => {
     const attempts = await Promise.all([
       request(app).put(`/api/projects/${project.id}`)
         .set('Authorization', `Bearer ${tokenA}`)
-        .send({ status: 'cancelled' }),
+        .send({ expectedUpdatedAt: new Date(project.updated_at).toISOString(), status: 'cancelled' }),
       request(app).put(`/api/projects/${project.id}`)
         .set('Authorization', `Bearer ${tokenA}`)
-        .send({ monthlyRetainerUsd: 1750 })
+        .send({ expectedUpdatedAt: new Date(project.updated_at).toISOString(), monthlyRetainerUsd: 1750 })
     ]);
 
     expect(attempts.filter(response => response.status === 200)).toHaveLength(1);
