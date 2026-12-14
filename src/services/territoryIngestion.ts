@@ -23,6 +23,12 @@ export interface TerritoryIngestionDatabase {
   transaction: <T>(callback: (tx: any) => Promise<T>) => Promise<T>;
 }
 
+type NormalizedTerritoryLeadCandidate = Omit<TerritoryLeadCandidate, 'businessName' | 'city' | 'serviceType'> & {
+  businessName: string;
+  city: string;
+  serviceType: string;
+};
+
 export interface TerritoryIngestionResult {
   success: true;
   count: number;
@@ -52,7 +58,11 @@ export async function ingestTerritoryCandidates(
   database: TerritoryIngestionDatabase,
   contractorId: string,
   candidates: unknown,
-  options: { sourceModule?: string } = {}
+  options: {
+    sourceModule?: string;
+    actorType?: 'human' | 'agent' | 'system' | 'integration';
+    actorId?: string;
+  } = {}
 ): Promise<TerritoryIngestionResult> {
   if (!contractorId || typeof contractorId !== 'string') {
     throw new Error('An authenticated workspace is required to import territory candidates.');
@@ -65,6 +75,8 @@ export async function ingestTerritoryCandidates(
   }
 
   const sourceModule = cleanText(options.sourceModule, 80) || 'territory_harvest';
+  const actorType = options.actorType || 'system';
+  const actorId = cleanText(options.actorId, 160) || sourceModule;
   const existingRows = await database.select({
     businessName: leads.businessName,
     city: leads.city,
@@ -79,7 +91,7 @@ export async function ingestTerritoryCandidates(
     ].join('|'))
   );
 
-  const accepted: TerritoryLeadCandidate[] = [];
+  const accepted: NormalizedTerritoryLeadCandidate[] = [];
   let skippedCount = 0;
 
   for (const candidate of candidates as TerritoryLeadCandidate[]) {
@@ -167,7 +179,7 @@ export async function ingestTerritoryCandidates(
         groundingEvidence: {
           ...groundingEvidence,
           ...(address ? { businessAddress: address } : {})
-        },
+        } as Record<string, any>,
         createdAt: now,
         updatedAt: now
       }).returning();
@@ -206,8 +218,8 @@ export async function ingestTerritoryCandidates(
         eventType: 'task.created',
         entityType: 'work_task',
         entityId: taskId,
-        actorType: 'agent',
-        actorId: sourceModule,
+        actorType,
+        actorId,
         sourceModule: 'lead_ingestion',
         correlationId,
         summary: `Created human qualification task for ${addedLead.businessName}.`,
@@ -219,8 +231,8 @@ export async function ingestTerritoryCandidates(
         eventType: 'lead.queued_for_review',
         entityType: 'lead',
         entityId: addedLead.id,
-        actorType: 'agent',
-        actorId: sourceModule,
+        actorType,
+        actorId,
         sourceModule: 'lead_ingestion',
         correlationId,
         summary: `${addedLead.businessName} was added to the human review queue.`,
