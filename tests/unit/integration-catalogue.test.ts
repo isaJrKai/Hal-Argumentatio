@@ -54,6 +54,18 @@ describe('HAL integration catalogue', () => {
     expect(rows.find(row => row.id === 'quickbooks')?.runtimeReadiness).toBe('credential_only');
   });
 
+  it('keeps partially implemented adapters distinct from ready-to-probe integrations', () => {
+    const rows = buildIntegrationHealth({
+      tenantCredentials: { twilio: 'saved-auth-token' }
+    });
+    expect(rows.find(row => row.id === 'twilio')).toMatchObject({
+      configured: true,
+      runtime: 'partial',
+      runtimeReadiness: 'partial_runtime',
+      health: 'unverified'
+    });
+  });
+
   it('does not let the connector catalogue label any provider healthy without evidence', () => {
     const rows = buildIntegrationHealth({
       tenantCredentials: { gemini: 'tenant-gemini', anthropic: 'tenant-anthropic', openai: 'tenant-openai' },
