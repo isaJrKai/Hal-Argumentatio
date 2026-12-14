@@ -70,9 +70,7 @@ Return your response strictly as a raw JSON object matching this structure:
   "confidence": number
 }`;
 
-  // Tenant credentials are supplied only by authenticated server callers.
-  // A tenant's key is never cached in the process-level Gemini client.
-  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
+  const activeAI = getActiveAI(preferredAI);
 
 
   // Helper to calibrate confidence: clamp between 0.10 and 0.95 and account for extreme unexplained variance
@@ -87,7 +85,7 @@ Return your response strictly as a raw JSON object matching this structure:
 
   if (activeAI === 'gemini') {
     // 1. Try Gemini first (Gemini 3.8 Flash)
-    const ai = getAIClient(providerApiKeys?.gemini);
+    const ai = getAIClient();
     if (ai) {
       try {
         const response = await ai.models.generateContent({
@@ -390,7 +388,7 @@ For each business, research and provide verified details:
 
 IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside a markdown json block. Do not include introductory text or commentary outside the JSON block.`;
 
-  const activeAI = getActiveAI(preferredAI);
+  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
 
   const groundHarvestedBusinesses = async (
     items: any[],
@@ -434,7 +432,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
     }));
   };
 
-  const ai = getAIClient();
+  const ai = getAIClient(providerApiKeys?.gemini);
 
   if (ai) {
     // 1. Primary Path: Gemini with live Google Search Grounding & retry
