@@ -9116,11 +9116,13 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       ? ['Dual-Drive (Gemini + Nemotron)', 'HAL Self-Taught Autonomous Neural Engine']
       : activeAiPreference === 'unavailable'
         ? []
-        : [
-            activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
-            activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
-            'HAL Self-Taught Autonomous Neural Engine'
-          ]
+        : activeAiPreference === 'anthropic'
+          ? ['Anthropic Claude', ...(geminiKeySet ? ['Google Gemini'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : [
+              activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
+              activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
+              'HAL Self-Taught Autonomous Neural Engine'
+            ]
   });
 });
 
