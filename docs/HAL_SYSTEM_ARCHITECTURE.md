@@ -227,9 +227,8 @@ Model-reported confidence is not a calibrated probability. Predictive confidence
 
 ### Gaps that must be closed
 
-- Connect the OpenAI credential to a supported HAL inference adapter; it is currently stored but has no runtime adapter.
+- Configure `HAL_OPENAI_MODEL` in the deployment and run an authenticated live probe for a tenant OpenAI key; the adapter exists, but production availability is not established by code or tests alone.
 - Extend tenant-scoped credential consumption and live probes to the remaining external integrations, including email, SMS, advertising, documents, and CRM connectors.
-- Configure the deployment's `HAL_OPENAI_MODEL` value, then verify tenant OpenAI credentials against the live adapter and health probe before enabling OpenAI in production workspaces.
 - Ensure every model-visible capability has an active implementation and honest status.
 - Complete the provider-neutral routing contract so each configured provider has an explicit model, fallback policy, timeout, and model attribution.
 - Build complete, evidence-backed lifecycle handoffs between leads, audits, outreach, deals, projects, and outcomes.
