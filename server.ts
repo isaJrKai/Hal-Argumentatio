@@ -6444,9 +6444,11 @@ async function getBridgesForContractor(contractorId: string): Promise<ChannelBri
   const savedEmail = (saved.email || {}) as Partial<ChannelBridgeSettings['email']>;
   const email = {
     ...defaults.email,
-    provider: emailProvider,
-    apiKey: emailApiKey,
     ...savedEmail,
+    // Live dispatch is currently Resend-only. A stored SendGrid/SMTP setting
+    // must never pass its credential into the Resend adapter.
+    provider: 'resend' as const,
+    apiKey: emailApiKey,
     enabled: Boolean(emailApiKey && (savedEmail.senderEmail || defaults.email.senderEmail) && savedEmail.enabled !== false)
   };
   return {
@@ -6476,8 +6478,10 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
     output[key] = input[key].trim();
   }
   if (channel === 'email' && 'provider' in input) {
-    if (!['smtp', 'resend', 'sendgrid'].includes(input.provider)) throw new Error('Unsupported email provider.');
-    output.provider = input.provider;
+    if (input.provider !== 'resend') {
+      throw new Error('Only Resend currently has a registered live email delivery adapter.');
+    }
+    output.provider = 'resend';
   }
   if (channel === 'sms' && 'provider' in input) {
     if (!['twilio', 'virtual_carrier'].includes(input.provider)) throw new Error('Unsupported SMS provider.');
