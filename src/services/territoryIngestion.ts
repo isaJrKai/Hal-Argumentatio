@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { encrypt } from '../db/db';
 import { auditLogs, leads, leadEvents, workEvents, workTasks } from '../db/schema.ts';
 
@@ -129,9 +129,35 @@ export async function ingestTerritoryCandidates(
 
   const now = new Date();
   const committed = await database.transaction(async tx => {
+    // Serialize imports per tenant, then repeat deduplication under the lock.
+    // This closes the race where two requests read the same pre-import snapshot.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${contractorId}), 4740428)`);
+    const committedRows = await tx.select({
+      businessName: leads.businessName,
+      city: leads.city,
+      niche: leads.niche
+    }).from(leads).where(eq(leads.contractorId, contractorId));
+    const committedSeen = new Set(
+      committedRows.map((row: any) => [
+        normalizeTerritoryValue(row.businessName),
+        normalizeTerritoryValue(row.city),
+        normalizeTerritoryValue(row.niche)
+      ].join('|'))
+    );
+    const transactionAccepted = accepted.filter(item => {
+      const key = [
+        normalizeTerritoryValue(item.businessName),
+        normalizeTerritoryValue(item.city),
+        normalizeTerritoryValue(item.serviceType)
+      ].join('|');
+      if (committedSeen.has(key)) return false;
+      committedSeen.add(key);
+      return true;
+    });
+    const transactionSkippedCount = skippedCount + accepted.length - transactionAccepted.length;
     const addedItems: any[] = [];
 
-    for (const item of accepted) {
+    for (const item of transactionAccepted) {
       const id = crypto.randomUUID();
       const rawEmail = cleanText(item.email, 320);
       const rawPhone = cleanText(item.phone, 80);
@@ -242,20 +268,25 @@ export async function ingestTerritoryCandidates(
       addedItems.push(addedLead);
     }
 
-    await tx.insert(auditLogs).values({
-      id: crypto.randomUUID(),
-      contractorId,
-      action: 'LEADS_INGESTED',
-      details: `Imported ${addedItems.length} unique territory prospects and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`
-    });
-    return { addedItems };
+    if (addedItems.length > 0) {
+      await tx.insert(auditLogs).values({
+        id: crypto.randomUUID(),
+        contractorId,
+        action: 'LEADS_INGESTED',
+        details: `Imported ${addedItems.length} unique territory prospects and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`
+      });
+    }
+    return { addedItems, skippedCount: transactionSkippedCount };
   });
 
   return {
     success: true,
     count: committed.addedItems.length,
     queuedTasks: committed.addedItems.length,
-    skippedCount,
-    leads: committed.addedItems
+    skippedCount: committed.skippedCount,
+    leads: committed.addedItems,
+    ...(committed.addedItems.length === 0
+      ? { message: 'No new unique prospects were found; existing leads were left unchanged.' }
+      : {})
   };
 }
