@@ -3824,11 +3824,18 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
     // The lead row and its immutable audit event(s) must commit or roll back together.
     const transactionResult = await pgDb.transaction(async (tx) => {
       const [updatedLead] = await tx.update(leads).set(safeUpdates)
-        .where(and(eq(leads.id, id), eq(leads.contractorId, contractorId)))
+        // The stage snapshot was read before the transaction. Compare-and-set
+        // prevents a concurrent operator or HAL action from producing an
+        // event whose previousStage no longer matches the persisted record.
+        .where(and(
+          eq(leads.id, id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, oldStatus)
+        ))
         .returning();
 
       if (!updatedLead) {
-        throw new Error('Lead update affected no rows; the lead may have changed or been removed');
+        return { kind: 'conflict' as const };
       }
 
       let statusChanged = false;
@@ -3878,9 +3885,14 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
         payload: { previousStage: oldStatus, currentStage: newStatus, dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue }
       });
 
-      return { updatedLead, statusChanged };
+      return { kind: 'updated' as const, updatedLead, statusChanged };
     });
 
+    if (transactionResult.kind === 'conflict') {
+      return res.status(409).json({
+        error: 'This lead changed in another action. Reload the lead and retry with its current stage.'
+      });
+    }
     const { updatedLead: updated, statusChanged } = transactionResult;
     if (statusChanged) {
       try {
