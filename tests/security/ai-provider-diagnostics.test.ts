@@ -50,6 +50,8 @@ describe('live AI provider diagnostics', () => {
     expect(responseBody).not.toContain('tenantCredentials');
     expect(responseBody).not.toContain('apiKey');
     expect(route).toContain('apiKey: tenantCredentials.anthropic');
+    expect(route).toContain('apiKey: tenantCredentials.openai');
+    expect(route).toContain('model: process.env.HAL_OPENAI_MODEL');
     expect(route).not.toContain('process.env.GEMINI_API_KEY,');
     expect(route).not.toContain('process.env.NVIDIA_API_KEY,');
   });
@@ -62,5 +64,9 @@ describe('live AI provider diagnostics', () => {
     expect(panelSource).toContain("['gemini', 'anthropic', 'nemotron', 'openai']");
     expect(panelSource).toContain("status === 'model_not_configured'");
     expect(panelSource).toContain('Credential saved · model configuration needed');
+    const intelligencePanel = readFileSync('src/components/IntelligencePanel.tsx', 'utf8');
+    expect(intelligencePanel).toContain("setActiveAi('openai')");
+    expect(intelligencePanel).toContain("localStorage.setItem('hal_active_ai', 'openai')");
+    expect(intelligencePanel).toContain("'openai') ? saved : 'gemini'");
   });
 });
