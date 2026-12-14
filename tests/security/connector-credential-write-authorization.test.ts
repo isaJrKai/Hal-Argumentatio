@@ -34,6 +34,14 @@ describe('integration credential and sender setup', () => {
     expect(communicationsPanel).toContain('senderEmail: resendSenderEmail.trim()');
   });
 
+  it('does not accept legacy SMTP or duplicate bridge-stored Resend keys', () => {
+    expect(server).not.toContain("smtpHost: process.env.SMTP_HOST");
+    expect(server).not.toContain("smtpPassword: process.env.SMTP_PASSWORD");
+    expect(server).not.toContain("'smtpPassword'");
+    expect(server).not.toContain("'smtpPort'");
+    expect(server).toContain("email: ['senderEmail', 'senderName']");
+  });
+
   it('keeps WhatsApp outbound explicitly unsupported', () => {
     expect(communicationsPanel).toContain('WhatsApp outbound remains unavailable.');
     expect(server).toContain('liveOutboundSupported: whatsappReadiness.liveOutboundSupported');
