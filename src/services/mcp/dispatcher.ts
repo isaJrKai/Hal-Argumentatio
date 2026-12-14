@@ -35,6 +35,7 @@ import { classifyHermesToolResult } from '../../lib/hermesExecution';
 import { claimHermesWorkTask, heartbeatHermesWorkTask, failExpiredHermesWorkTask } from '../../lib/hermesTaskClaim';
 import { validateDomainAndDns } from '../../lib/networkVerification';
 import { searchTerritoryBusinesses } from '../../services/territorySearch';
+import { getConnectorCredentials } from '../../db/connectorCredentials';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
@@ -938,7 +939,16 @@ export async function executeMcpTool(
       }
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
-      const discovery = await searchTerritoryBusinesses({ city, niche, limit });
+      const tenantCredentials = await getConnectorCredentials(contractorId);
+      const discovery = await searchTerritoryBusinesses({
+        city,
+        niche,
+        limit,
+        tenantCredentials: {
+          gemini: tenantCredentials.gemini,
+          googleMaps: tenantCredentials.googleMaps
+        }
+      });
       const imported = await ingestTerritoryCandidates(pgDb, contractorId, discovery.results, {
         sourceModule: 'hal_ai_territory_discovery',
         actorType: actor.actorType,
