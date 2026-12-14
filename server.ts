@@ -41,6 +41,7 @@ import { callAnthropicWithTools } from './src/services/anthropic';
 import { callOpenAIWithTools } from './src/services/openai';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { buildIntegrationHealth } from './src/services/integrations/catalogue';
+import { recordLeadStageTransition } from './src/services/crm/leadLifecycle';
 import { evaluateTwilioReadiness, evaluateWhatsAppReadiness } from './src/services/integrations/communicationsReadiness';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
@@ -3832,26 +3833,17 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
       let statusChanged = false;
       if (updates.status !== undefined && newStatus !== oldStatus) {
         statusChanged = true;
-        let eventType = 'StatusUpdated';
-        const normalizedStatus = newStatus.toLowerCase();
-        if (normalizedStatus === 'qualified') eventType = 'Qualified';
-        else if (normalizedStatus === 'sal' || normalizedStatus === 'sales_accepted') eventType = 'SalesAccepted';
-        else if (normalizedStatus === 'appointment' || normalizedStatus === 'booked') eventType = 'AppointmentBooked';
-        else if (normalizedStatus === 'opportunity') eventType = 'OpportunityCreated';
-        else if (normalizedStatus === 'estimate') eventType = 'EstimateSent';
-        else if (normalizedStatus === 'won' || normalizedStatus === 'closed_won' || normalizedStatus === 'converted') eventType = 'ClosedWon';
-        else if (normalizedStatus === 'lost' || normalizedStatus === 'closed_lost' || normalizedStatus === 'dead') eventType = 'ClosedLost';
-
-        await tx.insert(leadEvents).values({
-          id: crypto.randomUUID(),
+        await recordLeadStageTransition(tx, {
           leadId: id,
-          eventType,
+          businessName: updatedLead.businessName,
           previousStage: oldStatus,
-          newStage: newStatus,
+          nextStage: newStatus,
           dealValue: newDealValue,
-          currency: 'USD',
-          notes: `Pipeline stage transitioned from "${oldStatus}" to "${newStatus}"`,
-          createdBy: 'crm_operator'
+          reason: typeof updates.evidenceNote === 'string' && updates.evidenceNote.trim().length >= 8
+            ? updates.evidenceNote.trim().slice(0, 2000)
+            : `Operator recorded a CRM pipeline transition from "${oldStatus}" to "${newStatus}".`,
+          correlationId: id,
+          actor: { actorType: 'human', actorId: contractorId, sourceModule: 'sales_pipeline' }
         });
       }
 
