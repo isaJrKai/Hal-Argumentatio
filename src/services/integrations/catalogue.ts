@@ -210,7 +210,7 @@ export function buildIntegrationHealth(
   configured: boolean;
   tenantCredentialSaved: boolean;
   deploymentCredentialConfigured: boolean;
-  runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing';
+  runtimeReadiness: 'ready_to_probe' | 'model_configuration_required' | 'credential_only' | 'credentials_missing' | 'partial_runtime';
 }> {
   return HAL_INTEGRATION_CATALOGUE.map(definition => {
     const tenantCredentialSaved = Boolean(input.tenantCredentials[definition.id]?.trim());
@@ -228,6 +228,7 @@ export function buildIntegrationHealth(
     if (!configured) runtimeReadiness = 'credentials_missing';
     else if (!modelReady) runtimeReadiness = 'model_configuration_required';
     else if (definition.runtime === 'credential_only') runtimeReadiness = 'credential_only';
+    else if (definition.runtime === 'partial') runtimeReadiness = 'partial_runtime';
     else runtimeReadiness = 'ready_to_probe';
 
     return {
