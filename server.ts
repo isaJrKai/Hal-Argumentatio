@@ -8968,10 +8968,12 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   } catch {
     console.warn('[HAL AI status] Tenant credentials unavailable; checking deployment-level keys only.');
   }
-  // The current inference services read the deployment-level Gemini key only.
-  // A tenant-saved Gemini credential is stored securely but is not yet wired into request-scoped inference.
-  const geminiKeySet = !!process.env.GEMINI_API_KEY;
+  // Chat and territory discovery consume tenant Gemini credentials server-side.
+  // A configured key is not a successful health probe; keep that distinction visible.
   const tenantGeminiCredentialSaved = Boolean(tenantCredentials.gemini);
+  const tenantGoogleMapsCredentialSaved = Boolean(tenantCredentials.googleMaps);
+  const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
+  const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || tenantGoogleMapsCredentialSaved);
   const nvidiaKeySet = !!process.env.NVIDIA_API_KEY;
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = process.env.HAL_ACTIVE_AI;
@@ -8987,6 +8989,20 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   res.json({
     activeEngine: activeAiPreference,
     isDualDrive: activeAiPreference === 'dual',
+    integrations: {
+      territoryDiscovery: {
+        gemini: {
+          configured: geminiKeySet,
+          tenantCredentialSaved: tenantGeminiCredentialSaved,
+          status: geminiKeySet ? 'configured_unverified' : 'not_configured'
+        },
+        googleMaps: {
+          configured: googleMapsKeySet,
+          tenantCredentialSaved: tenantGoogleMapsCredentialSaved,
+          status: googleMapsKeySet ? 'configured_unverified' : 'not_configured'
+        }
+      }
+    },
     engines: {
       dual_drive: {
         name: 'HAL True Dual-Drive (Consensus Co-Pilot)',
