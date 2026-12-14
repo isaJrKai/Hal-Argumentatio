@@ -5652,7 +5652,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       eventType: 'website_audit.completed',
       entityType: linkedLead ? 'lead' : 'website_audit',
       entityId: linkedLead?.id || auditEventId,
-      actorType: 'human',
+      actorType: 'human' as const,
       actorId: contractorId,
       sourceModule: 'website_audit',
       correlationId: linkedLead?.id || auditEventId,
