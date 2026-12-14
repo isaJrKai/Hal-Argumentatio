@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { eq, sql } from 'drizzle-orm';
-import { encrypt } from '../db/db';
+import { encrypt } from '../db/encryption';
 import { auditLogs, leads, leadEvents, workEvents, workTasks } from '../db/schema.ts';
 
 export interface TerritoryLeadCandidate {
