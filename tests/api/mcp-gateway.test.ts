@@ -82,6 +82,7 @@ describe('API: MCP Gateway & JSON-RPC Protocol Invariants', () => {
     expect(toolNames).toContain('hal_inspect_campaign_anomalies');
     expect(toolNames).toContain('hal_discover_and_import_territory');
     expect(toolNames).toContain('hal_update_lead_stage');
+    expect(toolNames).toContain('hal_create_proposal_draft');
     expect(toolNames).toContain('hermes_synthesize_lab_asset');
     expect(toolNames).not.toContain('hal_run_what_if_simulation');
     expect(toolNames).toContain('hal_get_loop_context');
