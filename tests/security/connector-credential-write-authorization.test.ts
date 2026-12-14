@@ -47,8 +47,8 @@ describe('integration credential and sender setup', () => {
   it('does not accept legacy SMTP or duplicate bridge-stored Resend keys', () => {
     expect(server).not.toContain("smtpHost: process.env.SMTP_HOST");
     expect(server).not.toContain("smtpPassword: process.env.SMTP_PASSWORD");
-    expect(server).not.toContain("'smtpPassword'");
-    expect(server).not.toContain("'smtpPort'");
+    expect(server).not.toContain("smtpPort: process.env.SMTP_PORT");
+    expect(server).not.toContain("email: ['senderEmail', 'senderName', 'smtpHost'");
     expect(server).toContain("email: ['senderEmail', 'senderName']");
     expect(server).toContain("for (const obsoleteKey of ['apiKey', 'smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword'])");
     expect(server).toContain('delete existingChannelSettings[obsoleteKey]');
