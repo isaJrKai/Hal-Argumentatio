@@ -19,11 +19,13 @@ describe('live AI provider diagnostics', () => {
     "app.get('/api/ai/engine-status'"
   );
 
-  it('requires administrator access and probes configured Gemini and Nemotron providers', () => {
+  it('requires administrator access and probes configured Gemini, Nemotron, and tenant Anthropic providers', () => {
     expect(route).toContain("contractorRole !== 'admin'");
     expect(route).toContain('lastAiProviderDiagnosticAt');
     expect(route).toContain('retryAfterSeconds');
-    expect(route).toContain('Boolean(process.env.GEMINI_API_KEY)');
+    expect(route).toContain('process.env.GEMINI_API_KEY || tenantCredentials.gemini');
+    expect(route).toContain('tenantCredentials.anthropic');
+    expect(route).toContain('callAnthropicWithTools');
     expect(route).toContain('Boolean(process.env.NVIDIA_API_KEY)');
     expect(route).toContain('runProviderProbe(');
     expect(route).toContain('callGemini(');
@@ -34,7 +36,7 @@ describe('live AI provider diagnostics', () => {
 
   it('returns status and latency only, never provider credentials or raw model output', () => {
     expect(route).toContain('overall:');
-    expect(route).toContain('providers: { gemini, nemotron }');
+    expect(route).toContain('providers: { gemini, nemotron, anthropic }');
     expect(probeSource).toContain('latencyMs');
     expect(probeSource).toContain('errorCode');
     expect(route).not.toContain('apiKey:');
