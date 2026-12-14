@@ -3931,17 +3931,24 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
 
     // The lead row and its immutable audit event(s) must commit or roll back together.
     const transactionResult = await pgDb.transaction(async (tx) => {
+      const [lockedLead] = await tx.select().from(leads)
+        .where(and(eq(leads.id, id), eq(leads.contractorId, contractorId)))
+        .for('update')
+        .limit(1);
+      if (!lockedLead || lockedLead.status !== oldStatus ||
+          lockedLead.businessName !== currentLead.businessName ||
+          lockedLead.city !== currentLead.city ||
+          lockedLead.niche !== currentLead.niche ||
+          lockedLead.websiteUrl !== currentLead.websiteUrl) {
+        return { kind: 'conflict' as const };
+      }
       const [updatedLead] = await tx.update(leads).set(safeUpdates)
-        // The stage snapshot was read before the transaction. Compare-and-set
-        // prevents a concurrent operator or HAL action from producing an
-        // event whose previousStage no longer matches the persisted record.
         .where(and(
           eq(leads.id, id),
           eq(leads.contractorId, contractorId),
-          eq(leads.status, oldStatus),
-          eq(leads.updatedAt, currentLead.updatedAt)
+          eq(leads.status, oldStatus)
         ))
-        .returning();
+        .returning();rning();
 
       if (!updatedLead) {
         return { kind: 'conflict' as const };
@@ -6048,33 +6055,58 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       const priorAuditHistory = Array.isArray(priorEvidence.websiteTechnicalAuditHistory)
         ? priorEvidence.websiteTechnicalAuditHistory.filter(item => item && typeof item === 'object')
         : [];
-      await pgDb.update(leads).set({
-        sslStatus: report.sslStatus,
-        ...(technicalAudit ? {
-          seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
-          groundingEvidence: {
-            ...priorEvidence,
-            websiteTechnicalAudit: technicalAudit,
-            websiteTechnicalAuditHistory: [...priorAuditHistory.slice(-4), technicalAudit]
+      await pgDb.transaction(async tx => {
+        const [updatedLead] = await tx.update(leads).set({
+          sslStatus: report.sslStatus,
+          ...(technicalAudit ? {
+            seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
+            groundingEvidence: {
+              ...priorEvidence,
+              websiteTechnicalAudit: technicalAudit,
+              websiteTechnicalAuditHistory: [...priorAuditHistory.slice(-4), technicalAudit]
+            }
+          } : {}),
+          updatedAt: new Date()
+        }).where(and(
+          eq(leads.id, linkedLead.id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, linkedLead.status),
+          eq(leads.updatedAt, linkedLead.updatedAt)
+        )).returning();
+        if (!updatedLead) {
+          throw new Error('The lead changed during the website audit. Refresh the lead and review the audit result before saving it.');
+        }
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: linkedLead.id,
+          eventType: 'WebsiteConnectivityAuditCompleted',
+          previousStage: linkedLead.status,
+          newStage: linkedLead.status,
+          notes: JSON.stringify({
+            targetUrl: formattedUrl,
+            measurementStatus: report.measurementStatus,
+            technicalSeoStatus: report.technicalSeoStatus,
+            seoHealthScore: report.seoHealthScore,
+            issueCount: technicalAudit?.issues.length ?? null,
+            dnsResolved: report.dnsResolved,
+            httpReachable: report.httpReachable,
+            sslStatus: report.sslStatus,
+            pageSpeedStatus: report.pageSpeedStatus
+          })
+        });
+        await recordWorkEvent(tx, {
+          ...workEvent,
+          payload: {
+            ...auditEvidence,
+            technicalSeoStatus: report.technicalSeoStatus,
+            seoHealthScore: report.seoHealthScore,
+            issueCount: technicalAudit?.issues.length ?? null
           }
-        } : {}),
-        updatedAt: new Date()
-      }).where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
-      await pgDb.insert(leadEvents).values({
-        id: crypto.randomUUID(), leadId: linkedLead.id, eventType: 'WebsiteConnectivityAuditCompleted',
-        newStage: linkedLead.status,
-        notes: JSON.stringify({ targetUrl: formattedUrl, measurementStatus: report.measurementStatus, technicalSeoStatus: report.technicalSeoStatus, seoHealthScore: report.seoHealthScore, issueCount: technicalAudit?.issues.length ?? null, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus })
+        });
       });
     } else {
       await recordWorkEvent(pgDb, workEvent);
     }
-    await recordWorkEvent(pgDb, {
-      contractorId, eventType: 'website_audit.completed', entityType: linkedLead ? 'lead' : 'website_audit', entityId: linkedLead?.id || auditEventId,
-      actorType: 'human', actorId: contractorId, sourceModule: 'website_audit',
-      correlationId: linkedLead?.id || auditEventId,
-      summary: `Completed DNS/HTTP/TLS connectivity check for ${report.businessName || formattedUrl}.`,
-      payload: { targetUrl: formattedUrl, measurementStatus: report.measurementStatus, technicalSeoStatus: report.technicalSeoStatus, seoHealthScore: report.seoHealthScore, issueCount: technicalAudit?.issues.length ?? null, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus }
-    });
 
     await persistAuditLog({
       contractorId,
@@ -9738,9 +9770,10 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   }
   lastAiProviderDiagnosticAt = now;
 
+  const contractorId = String((req as any).contractorId || '');
   let tenantCredentials: Record<string, string> = {};
   try {
-    tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
+    tenantCredentials = await getTenantConnectorCredentials(contractorId);
   } catch (error: any) {
     console.warn('[HAL provider diagnostics] Tenant credentials unavailable; probing deployment-level Gemini only.', error?.message || error);
   }

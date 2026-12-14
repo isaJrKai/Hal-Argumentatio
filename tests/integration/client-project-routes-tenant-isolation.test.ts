@@ -75,6 +75,13 @@ describe('client project HTTP route tenant isolation', () => {
           leadIdentityA, tenantA, 'Tenant A Identity Review', 'Kampala', 'roofing']
       );
 
+      await pool.query(
+        `UPDATE leads
+         SET verification_status = 'VERIFIED', dns_verified = true
+         WHERE id = ANY($1::text[]) AND contractor_id = $2`,
+        [[leadFullFlowA, leadAcceptanceA], tenantA]
+      );
+
       tokenA = await login(emailA);
       tokenB = await login(emailB);
       tokenAdmin = await login(emailAdmin);
