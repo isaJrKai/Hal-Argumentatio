@@ -37,6 +37,7 @@ import { classifyHermesToolResult } from '../../lib/hermesExecution';
 import { claimHermesWorkTask, heartbeatHermesWorkTask, failExpiredHermesWorkTask } from '../../lib/hermesTaskClaim';
 import { validateDomainAndDns } from '../../lib/networkVerification';
 import { searchTerritoryBusinesses } from '../../services/territorySearch';
+import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -223,6 +224,19 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
         city: { type: 'string', description: 'Target city or territory, e.g. Fredericton, NB or Calgary, AB.' },
         niche: { type: 'string', description: 'Business type or trade, e.g. plumbers, roofers, electricians.' },
         limit: { type: 'number', description: 'Maximum number of candidates, 1-50 (default 20).' }
+      },
+      required: ['city', 'niche']
+    }
+  },
+  {
+    name: 'hal_discover_and_import_territory',
+    description: 'When the operator explicitly asks to add or import prospects, searches the requested city and trade, then imports the source-returned candidates into this authenticated workspace. Imports are tenant-scoped, deduplicated, stored as UNVERIFIED_STAGING, and each creates a human qualification task. It never contacts prospects or sends outreach.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        city: { type: 'string', description: 'Target city or territory.' },
+        niche: { type: 'string', description: 'Business type or trade.' },
+        limit: { type: 'number', description: 'Maximum candidates to discover and import, 1-50 (default 10).' }
       },
       required: ['city', 'niche']
     }
@@ -957,6 +971,32 @@ export async function executeMcpTool(
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
       return searchTerritoryBusinesses({ city, niche, limit });
     }
+    case 'hal_discover_and_import_territory': {
+      const city = typeof rawParams?.city === 'string' ? rawParams.city.trim() : '';
+      const niche = typeof rawParams?.niche === 'string' ? rawParams.niche.trim() : '';
+      if (!city || !niche || city.length > 160 || niche.length > 120) {
+        throw new Error('A valid city/territory and business type are required.');
+      }
+      const requested = Number(rawParams?.limit);
+      const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
+      const discovery = await searchTerritoryBusinesses({ city, niche, limit });
+      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discovery.results, {
+        sourceModule: 'hal_ai_territory_discovery'
+      });
+      return {
+        city,
+        niche,
+        discoveryCount: discovery.count,
+        providers: discovery.providers,
+        ...imported,
+        verificationRequired: imported.count > 0,
+        outreachExecuted: false,
+        message: imported.count > 0
+          ? `Imported ${imported.count} unique ${niche} prospects in ${city} and queued ${imported.queuedTasks} human review tasks. Verify each lead before outreach.`
+          : imported.message || `No new ${niche} prospects were imported for ${city}.`
+      };
+    }
+
 
     default:
       throw new Error(`Unrecognized MCP tool: ${toolName}`);
