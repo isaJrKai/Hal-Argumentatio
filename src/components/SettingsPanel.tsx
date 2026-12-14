@@ -334,6 +334,14 @@ export default function SettingsPanel({
   });
   const [connectorKeySuccess, setConnectorKeySuccess] = useState<string | null>(null);
   const [connectorConfigured, setConnectorConfigured] = useState<Record<string, boolean>>({});
+  const [connectorHealth, setConnectorHealth] = useState<Record<string, {
+    configured?: boolean;
+    runtime?: string;
+    runtimeReadiness?: string;
+    health?: string;
+    probe?: string;
+    consumers?: string[];
+  }>>({});
   const [assistantProviderPreference, setAssistantProviderPreference] = useState(() => {
     if (typeof window === 'undefined') return 'auto';
     const saved = window.localStorage.getItem('hal_active_ai');
@@ -363,24 +371,36 @@ export default function SettingsPanel({
   useEffect(() => {
     const fetchCreds = async (retry = 1) => {
       try {
-        const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-        const res = await apiFetch('/api/connectors/credentials', {
-          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
+        const response = await apiFetch('/api/connectors/credentials', {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && typeof data === 'object' && !data.error) {
-            setConnectorConfigured(data.configured && typeof data.configured === 'object' ? data.configured : {});
-          }
+        const data = await response.json().catch(() => null);
+        if (response.ok && data && typeof data === 'object' && !data.error) {
+          setConnectorConfigured(data.configured && typeof data.configured === 'object' ? data.configured : {});
         } else if (retry > 0) {
-          setTimeout(() => fetchCreds(retry - 1), 600);
+          window.setTimeout(() => { void fetchCreds(retry - 1); }, 600);
         }
-      } catch (err) {
+      } catch (error) {
         if (retry > 0) {
-          setTimeout(() => fetchCreds(retry - 1), 600);
+          window.setTimeout(() => { void fetchCreds(retry - 1); }, 600);
         } else {
-          console.warn('Connector credentials sync pending:', err);
+          console.warn('Connector credentials sync pending:', error);
         }
+      }
+    };
+    void fetchCreds();
+  }, []);
+
+  const refreshConnectorHealth = async (retry = 1): Promise<void> => {
+    try {
+      const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
+      const response = await apiFetch('/api/connectors/health', {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(data?.connectors)) {
+        throw new Error(data?.error || 'Connector status is unavailable.');
       }
 
       const byId = Object.fromEntries(
@@ -397,12 +417,16 @@ export default function SettingsPanel({
       setConnectorConfigured(configured);
     } catch (error) {
       if (retry > 0) {
-        await new Promise(resolve => setTimeout(resolve, 600));
+        await new Promise(resolve => window.setTimeout(resolve, 600));
         return refreshConnectorHealth(retry - 1);
       }
       console.warn('Connector health refresh failed:', error);
     }
   };
+
+  useEffect(() => {
+    void refreshConnectorHealth();
+  }, []);
 
   const connectorStatusLabel = (service: string): string => {
     const status = connectorHealth[service];
