@@ -7,7 +7,6 @@ import {
   halLoops, 
   halLoopEvents, 
   auditLogs,
-  revenueSimulations,
   campaigns,
   clientProjects,
   communicationsOutbox,
@@ -25,7 +24,6 @@ import {
   McpToolDefinition,
   validateFinancialHealthInput,
   validateInspectAnomaliesInput,
-  validateRunWhatIfSimulationInput,
   validateGetLoopContextInput,
   validateAttachLoopIntelligenceInput
 } from './types.ts';
@@ -106,30 +104,6 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
           description: 'Minimum percentage change threshold for a conversion-rate decline or cost-per-conversion increase between adjacent 30-day windows (default: 20).'
         }
       }
-    }
-  },
-  {
-    name: 'hal_run_what_if_simulation',
-    description: 'Executes a deterministic revenue simulation model to project financial lift, CPA delta, and baseline variance for proposed budget shifts.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        scenarioType: {
-          type: 'string',
-          enum: ['budget_reallocation', 'cpa_target_shift', 'bid_cap_adjustment', 'conversion_rate_stress_test']
-        },
-        parameters: {
-          type: 'object',
-          properties: {
-            fromCampaign: { type: 'string' },
-            toCampaign: { type: 'string' },
-            shiftAmount: { type: 'number' },
-            targetCpa: { type: 'number' }
-          },
-          required: ['shiftAmount']
-        }
-      },
-      required: ['scenarioType', 'parameters']
     }
   },
   {
@@ -456,7 +430,6 @@ export async function executeMcpTool(
                   'hal_get_operational_context',
                   'hal_get_financial_health',
                   'hal_inspect_campaign_anomalies',
-                  'hal_run_what_if_simulation',
                   'hal_get_loop_context'
                 ].includes(tool.name)),
                 execute: async (toolName, toolArgs) => {
@@ -692,20 +665,6 @@ export async function executeMcpTool(
         anomalies: analysis.anomalies,
         screeningSignals: analysis.screeningSignals,
         evidenceRows: adsRecords.length
-      };
-    }
-
-    case 'hal_run_what_if_simulation': {
-      // Fail closed rather than persisting fabricated baseline spend, conversion
-      // value, ROAS, or confidence. A valid simulation needs measured campaign
-      // data and an explicit, tested marginal-response assumption.
-      const parsed = validateRunWhatIfSimulationInput(rawParams || {});
-      return {
-        status: 'unavailable',
-        scenarioType: parsed.scenarioType,
-        message: 'Budget simulation is unavailable until measured campaign-specific performance and a validated marginal-response model are connected. No simulation was stored and no budget was changed.',
-        simulationStored: false,
-        executionEnabled: false
       };
     }
 
