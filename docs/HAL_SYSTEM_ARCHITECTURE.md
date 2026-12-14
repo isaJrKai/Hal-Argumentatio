@@ -214,16 +214,20 @@ Model-reported confidence is not a calibrated probability. Predictive confidence
 - Authenticated chat uses server-owned tenant context and a provider capability registry.
 - Gemini and Anthropic have tool-calling paths; Nemotron uses a deployment-level credential path.
 - Tenant connector credentials are stored encrypted and are not returned to the browser.
-- Territory search is shared by the map and HAL tool surfaces.
-- The CRM ingestion route writes a lead, lead event, human review task, and Work History events transactionally.
+- Territory discovery consumes a tenant-owned Gemini key and Google Maps key when configured, falling back to deployment-level credentials only when tenant keys are absent.
+- The authenticated AI health diagnostic probes Gemini (including a tenant key), Nemotron, and tenant Anthropic; the engine status reports configured-but-unverified separately from a successful probe.
+- The authenticated MCP gateway and HAL chat now expose the same active capability registry.
+- Territory search is shared by the map and HAL tool surfaces. HAL can explicitly import discovered candidates through the same ingestion service as the map UI.
+- The CRM ingestion service writes a lead, lead event, human review task, Work History events, and audit record transactionally. Imported candidates remain unverified, and contact details are encrypted.
 - Work-task states, approval policy, Hermes claim/receipt handling, and website connectivity checks exist.
 - Deterministic application logic exists for several CRM, network, campaign, and financial operations.
 
 ### Gaps that must be closed
 
-- Make provider and external integration ownership consistent; a saved key must be connected to an adapter and a real health probe.
+- Connect the OpenAI credential to a supported HAL inference adapter; it is currently stored but has no runtime adapter.
+- Extend tenant-scoped credential consumption and live probes to the remaining external integrations, including email, SMS, advertising, documents, and CRM connectors.
 - Ensure every model-visible capability has an active implementation and honest status.
-- Expose the existing CRM ingestion service to HAL without creating a parallel ingestion path.
+- Complete the provider-neutral routing contract so each configured provider has an explicit model, fallback policy, timeout, and model attribution.
 - Build complete, evidence-backed lifecycle handoffs between leads, audits, outreach, deals, projects, and outcomes.
 - Extend executor coverage only when a bounded task contract and durable receipt exist.
 - Build cross-entity context from canonical records and event relationships.
