@@ -56,7 +56,7 @@ import { buildHalMcpServer } from './src/services/mcp/halMcpServer';
 import { HERMES_LAB_CATALOG, executeHermesLabTool, chatWithHermesAgent, LabToolType } from './src/services/hermesLab';
 import { generateContractorLandingPage, regenerateLandingSection } from './src/services/landingGenerator';
 import { generateLandingPageHtml } from './src/components/landing/htmlGenerator';
-import { validateCrmTransition, isKnownCrmStage } from './src/lib/crmStateMachine';
+import { validateCrmTransition, isKnownCrmStage, canonicalizeStage } from './src/lib/crmStateMachine';
 import { buildFinancialSnapshotCore } from './src/lib/financialSnapshot';
 import { getRevenueAmountUsd } from './src/lib/revenueAmounts';
 import { buildPasswordResetResponse } from './src/lib/passwordResetResponse';
@@ -3780,6 +3780,11 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
     if (stageChanged && (evidenceNote.length < 16 || evidenceNote.length > 2000)) {
       return res.status(400).json({
         error: 'A factual CRM transition evidence note between 16 and 2,000 characters is required.'
+      });
+    }
+    if (stageChanged && canonicalizeStage(newStatus) === 'closed_won') {
+      return res.status(409).json({
+        error: 'A lead can only be marked closed-won by the revenue conversion workflow, which records the transaction and its evidence together.'
       });
     }
     if (stageChanged && ['qualified', 'sal', 'proposal'].includes(newStatus) &&
