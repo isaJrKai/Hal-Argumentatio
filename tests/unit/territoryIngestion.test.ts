@@ -11,6 +11,12 @@ function makeDatabase(existingRows: Array<{ businessName: string; city: string; 
       })
     }),
     transaction: async (callback: (tx: any) => Promise<any>) => callback({
+      execute: async () => undefined,
+      select: () => ({
+        from: () => ({
+          where: async () => existingRows
+        })
+      }),
       insert: (table: unknown) => ({
         values: (value: any) => {
           writes.push({ table, value });
