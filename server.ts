@@ -8357,6 +8357,18 @@ app.put('/api/projects/:id', authenticate, async (req, res) => {
       .limit(1);
     if (!existingProject) return res.status(404).json({ error: 'Project not found or unauthorized' });
 
+    // A client sends the project version it last read. Reject stale screens
+    // before treating their write as a fresh operation on the latest row.
+    if (updates.expectedUpdatedAt !== undefined) {
+      const expectedUpdatedAt = new Date(updates.expectedUpdatedAt);
+      if (typeof updates.expectedUpdatedAt !== 'string' || !Number.isFinite(expectedUpdatedAt.getTime())) {
+        return res.status(400).json({ error: 'expectedUpdatedAt must be a valid ISO timestamp.' });
+      }
+      if (expectedUpdatedAt.getTime() !== new Date(existingProject.updatedAt).getTime()) {
+        return res.status(409).json({ error: 'This project changed after you opened it. Refresh the project before saving.' });
+      }
+    }
+
     // Accept only fields used by the delivery workflow; tenant ownership and
     // immutable identifiers can never be changed by a client-supplied payload.
     // PostgreSQL timestamps may retain the same millisecond as the previous
