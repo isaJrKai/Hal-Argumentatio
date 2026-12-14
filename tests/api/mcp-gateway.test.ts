@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { HAL_MCP_TOOLS } from '../../src/services/mcp/dispatcher';
+import { getProviderCapabilityTools } from '../../src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from '../../src/services/mcp/types';
 
 /**
@@ -22,7 +22,7 @@ function handleMcpJsonRpc(body: McpJsonRpcRequest, contractorId: string): McpJso
       jsonrpc: '2.0',
       id: body.id,
       result: {
-        tools: HAL_MCP_TOOLS
+        tools: getProviderCapabilityTools()
       }
     };
   }
@@ -40,7 +40,7 @@ function handleMcpJsonRpc(body: McpJsonRpcRequest, contractorId: string): McpJso
       };
     }
 
-    const tool = HAL_MCP_TOOLS.find(t => t.name === name);
+    const tool = getProviderCapabilityTools().find(t => t.name === name);
     if (!tool) {
       return {
         jsonrpc: '2.0',
@@ -80,7 +80,9 @@ describe('API: MCP Gateway & JSON-RPC Protocol Invariants', () => {
     const toolNames = HAL_MCP_TOOLS.map(t => t.name);
     expect(toolNames).toContain('hal_get_financial_health');
     expect(toolNames).toContain('hal_inspect_campaign_anomalies');
-    expect(toolNames).toContain('hal_run_what_if_simulation');
+    expect(toolNames).toContain('hal_discover_and_import_territory');
+    expect(toolNames).toContain('hermes_synthesize_lab_asset');
+    expect(toolNames).not.toContain('hal_run_what_if_simulation');
     expect(toolNames).toContain('hal_get_loop_context');
     expect(toolNames).toContain('hal_attach_loop_intelligence');
   });
