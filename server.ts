@@ -3948,7 +3948,7 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
           eq(leads.contractorId, contractorId),
           eq(leads.status, oldStatus)
         ))
-        .returning();rning();
+        .returning();
 
       if (!updatedLead) {
         return { kind: 'conflict' as const };
