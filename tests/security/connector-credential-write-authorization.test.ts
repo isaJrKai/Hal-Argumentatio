@@ -50,6 +50,8 @@ describe('integration credential and sender setup', () => {
     expect(server).not.toContain("'smtpPassword'");
     expect(server).not.toContain("'smtpPort'");
     expect(server).toContain("email: ['senderEmail', 'senderName']");
+    expect(server).toContain("for (const obsoleteKey of ['apiKey', 'smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword'])");
+    expect(server).toContain('delete existingChannelSettings[obsoleteKey]');
   });
 
   it('keeps WhatsApp outbound explicitly unsupported', () => {
