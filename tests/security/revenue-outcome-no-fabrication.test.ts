@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+const proposalDraftService = readFileSync(new URL('../../src/services/crm/proposalDraft.ts', import.meta.url), 'utf8');
 const revenueView = readFileSync(new URL('../../src/components/RevenueIntelligenceView.tsx', import.meta.url), 'utf8');
 const deliveryHub = readFileSync(new URL('../../src/components/DeliveryHub.tsx', import.meta.url), 'utf8');
 const start = server.indexOf("app.post('/api/revenue/outcomes/measure'");
@@ -167,20 +168,23 @@ const proposalEnd = server.indexOf("// ─── PHASE 4: CLIENT PROJECTS", prop
 const proposalHandler = server.slice(proposalStart, proposalEnd);
 
 describe('proposal integrity', () => {
-  it('requires a tenant-owned lead and explicit commercial terms', () => {
-    expect(proposalHandler).toContain("eq(leads.contractorId, contractorId)");
-    expect(proposalHandler).toContain('Number.isSafeInteger(retainer)');
-    expect(proposalHandler).toContain('Number.isSafeInteger(setup)');
-    expect(proposalHandler).not.toContain("|| (tier === 'Dominance'");
+  it('delegates generation to the tenant-scoped domain service', () => {
+    expect(proposalHandler).toContain('createProposalDraft(pgDb, {');
+    expect(proposalHandler).toContain('contractorId,');
+    expect(proposalHandler).toContain('leadId,');
+    expect(proposalDraftService).toContain('eq(leads.contractorId, input.contractorId)');
+    expect(proposalDraftService).toContain('Number.isSafeInteger(input.monthlyRetainerUsd)');
+    expect(proposalDraftService).toContain('Number.isSafeInteger(input.setupFeeUsd)');
+    expect(proposalDraftService).not.toContain("|| (tier === 'Dominance'");
   });
 
-  it('does not invent ROI or audit scores and labels the generated draft as non-persistent', () => {
-    expect(proposalHandler).toContain('roiEstimateAnnualUsd: null');
-    expect(proposalHandler).toContain('persistenceStatus:');
-    expect(proposalHandler).not.toContain('retainer * 12 * 4.5');
-    expect(proposalHandler).not.toContain('mobileSpeedScore || 52');
-    expect(proposalHandler).not.toContain('seoHealthScore || 64');
-    expect(proposalHandler).not.toContain("'Secured'");
+  it('does not invent ROI or audit scores and persists only an explicitly priced draft', () => {
+    expect(proposalDraftService).toContain('roiEstimateAnnualUsd: null');
+    expect(proposalDraftService).toContain("persistenceStatus: 'persisted_draft'");
+    expect(proposalDraftService).not.toContain('monthlyRetainerUsd * 12 * 4.5');
+    expect(proposalDraftService).not.toContain('mobileSpeedScore || 52');
+    expect(proposalDraftService).not.toContain('seoHealthScore || 64');
+    expect(proposalDraftService).not.toContain("'Secured'");
   });
 });
 
