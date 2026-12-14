@@ -42,6 +42,7 @@ import { callOpenAIWithTools } from './src/services/openai';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { buildIntegrationHealth } from './src/services/integrations/catalogue';
 import { recordLeadStageTransition } from './src/services/crm/leadLifecycle';
+import { createProposalDraft } from './src/services/crm/proposalDraft';
 import { evaluateTwilioReadiness, evaluateWhatsAppReadiness } from './src/services/integrations/communicationsReadiness';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
@@ -7620,102 +7621,21 @@ app.post('/api/proposals/generate', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { leadId, packageTier, monthlyRetainerUsd, setupFeeUsd, auditScores } = req.body || {};
 
-  const retainer = Number(monthlyRetainerUsd);
-  const setup = Number(setupFeeUsd);
-  if (typeof leadId !== 'string' || !leadId.trim() ||
-      !['Growth', 'Dominance', 'Enterprise'].includes(packageTier) ||
-      !Number.isSafeInteger(retainer) || retainer <= 0 ||
-      !Number.isSafeInteger(setup) || setup <= 0) {
-    return res.status(400).json({
-      error: 'A saved lead, valid package tier, and explicit positive whole-dollar retainer and setup fee are required.'
-    });
-  }
-
-  if (auditScores !== undefined && (!auditScores || typeof auditScores !== 'object' || Array.isArray(auditScores))) {
-    return res.status(400).json({ error: 'Audit evidence must be a structured object.' });
-  }
-
   try {
-    const [lead] = await pgDb.select({
-      id: leads.id,
-      businessName: leads.businessName,
-      ownerName: leads.ownerName
-    }).from(leads)
-      .where(and(eq(leads.id, leadId.trim()), eq(leads.contractorId, contractorId)))
-      .limit(1);
-    if (!lead) return res.status(404).json({ error: 'Lead not found or inaccessible.' });
-
-    const highlights: string[] = [];
-    const appendScore = (key: string, label: string) => {
-      const value = auditScores?.[key];
-      if (value === undefined || value === null || value === '') return;
-      const score = Number(value);
-      if (Number.isFinite(score) && score >= 0 && score <= 100) {
-        highlights.push(`${label}: ${score}/100 (recorded audit value)`);
-      }
-    };
-    appendScore('mobileSpeedScore', 'Mobile Speed Score');
-    appendScore('seoHealthScore', 'SEO Health Score');
-    if (typeof auditScores?.sslStatus === 'string' && auditScores.sslStatus.trim()) {
-      highlights.push(`SSL Status: ${auditScores.sslStatus.trim()}`);
-    }
-
-    const proposal = {
-      id: 'prop_' + crypto.randomBytes(8).toString('hex'),
-      leadId: lead.id,
-      clientName: lead.ownerName?.trim() || lead.businessName,
-      companyName: lead.businessName,
-      preparedBy: 'HAL Business Intelligence Operations',
-      packageTier,
-      monthlyRetainerUsd: retainer,
-      setupFeeUsd: setup,
-      deliverables: [
-        'Core Web Vitals & Mobile Speed Optimization',
-        'TLS and security configuration review',
-        'Local SEO and business listing consistency',
-        'Lead capture and notification workflow setup',
-        'Monthly performance review using verified measurements'
-      ],
-      // No attributable revenue model exists to support an ROI estimate.
-      roiEstimateAnnualUsd: null,
-      auditHighlights: highlights,
-      validUntil: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString(),
-      persistenceStatus: 'persisted_draft'
-    };
-
-    await pgDb.transaction(async tx => {
-      await tx.insert(proposals).values({
-        id: proposal.id,
-        contractorId,
-        leadId: lead.id,
-        status: 'draft',
-        content: proposal,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      });
-      await recordWorkEvent(tx, {
+    const result = await createProposalDraft(pgDb, {
       contractorId,
-      eventType: 'proposal.generated',
-      entityType: 'lead',
-      entityId: lead.id,
-      actorType: 'human',
-      actorId: contractorId,
-      sourceModule: 'proposal_studio',
-      correlationId: proposal.id,
-      summary: `Generated a proposal draft for ${lead.businessName}; it has not been persisted as a contract.`,
-      payload: {
-        proposalId: proposal.id,
-        workflowId: lead.id,
-        packageTier,
-        monthlyRetainerUsd: retainer,
-        setupFeeUsd: setup,
-        persistenceStatus: 'persisted_draft'
-      }
-      });
+      leadId,
+      packageTier,
+      monthlyRetainerUsd,
+      setupFeeUsd,
+      auditScores,
+      actor: { actorType: 'human', actorId: contractorId, sourceModule: 'proposal_studio' }
     });
 
-    const persistedProposal = { ...proposal, persistenceStatus: 'persisted_draft' };
-    return res.status(201).json(persistedProposal);
+    if (result.kind === 'invalid') return res.status(400).json({ error: result.error });
+    if (result.kind === 'not_found') return res.status(404).json({ error: result.error });
+    if (result.kind === 'unverified') return res.status(409).json({ error: result.error });
+    return res.status(201).json(result.proposal);
   } catch (err: any) {
     console.error('[Proposal Generation] Failed:', err);
     return res.status(503).json({ error: 'Proposal draft could not be generated from the saved lead and verified inputs.' });
