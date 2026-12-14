@@ -76,8 +76,8 @@ describe('API: MCP Gateway & JSON-RPC Protocol Invariants', () => {
   const contractorId = 'test_contractor_123';
 
   it('exposes the registered suite of HAL MCP tools', () => {
-    expect(HAL_MCP_TOOLS.length).toBeGreaterThanOrEqual(5);
-    const toolNames = HAL_MCP_TOOLS.map(t => t.name);
+    const toolNames = getProviderCapabilityTools().map(t => t.name);
+    expect(toolNames.length).toBeGreaterThanOrEqual(5);
     expect(toolNames).toContain('hal_get_financial_health');
     expect(toolNames).toContain('hal_inspect_campaign_anomalies');
     expect(toolNames).toContain('hal_discover_and_import_territory');
