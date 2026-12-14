@@ -1139,7 +1139,7 @@ export default function SettingsPanel({
                   className={`w-full border rounded-lg p-3 focus:outline-none focus:border-accent text-inherit text-sm ${innerBg} ${borderCol}`}
                 />
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-text-secondary">{connectorConfigured[provider.id] ? 'Credential saved' : 'Not saved'}</span>
+                  <span className="text-xs text-text-secondary">{connectorStatusLabel(provider.id)}</span>
                   <button type="button" onClick={() => handleSaveConnectorKey(provider.id, connectorKeys[provider.id])} disabled={connectorSaving[provider.id] || !connectorKeys[provider.id].trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
                     {connectorSaving[provider.id] ? 'Saving…' : 'Save credential'}
                   </button>
