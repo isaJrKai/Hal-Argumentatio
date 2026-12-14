@@ -29,6 +29,18 @@ describe('buildLeadRelationshipContext', () => {
       ],
       winLoss: [
         { id: 'outcome-a', leadId: 'lead-a', businessName: 'North HVAC', outcome: 'won', closedValueUsd: 1250, primaryReason: 'timing', keyLesson: 'Fast response' }
+      ],
+      proposals: [
+        { id: 'proposal-a', leadId: 'lead-a', status: 'signed', signedAt: '2026-12-01T10:00:00Z' }
+      ],
+      invoices: [
+        { id: 'invoice-a', leadId: 'lead-a', projectId: 'project-a', invoiceNumber: 'INV-001', currency: 'USD', amountDueMinor: 125000, status: 'partially_paid' }
+      ],
+      invoicePayments: [
+        { id: 'payment-a', invoiceId: 'invoice-a', amountMinor: 50000 }
+      ],
+      attribution: [
+        { id: 'attribution-a', leadId: 'lead-a', utmSource: 'google', utmMedium: 'cpc', utmCampaign: 'winter-hvac', utmTerm: null, utmContent: null, landingPage: '/hvac', touchType: 'first' }
       ]
     });
 
@@ -44,6 +56,22 @@ describe('buildLeadRelationshipContext', () => {
         workTasks: 1,
         winLossOutcomes: 1
       }
+    });
+    expect(result[0].relationshipCounts).toMatchObject({
+      proposals: 1,
+      invoices: 1,
+      invoicePayments: 1,
+      attributionRecords: 1
+    });
+    expect(result[0].relationships.proposals[0].id).toBe('proposal-a');
+    expect(result[0].relationships.invoices[0].paymentRecords[0]).toMatchObject({
+      id: 'payment-a',
+      recordType: 'manually_recorded_receipt',
+      settlementVerified: false
+    });
+    expect(result[0].relationships.attribution[0]).toMatchObject({
+      id: 'attribution-a',
+      utmCampaign: 'winter-hvac'
     });
     expect(result[0].relationships.outboundMessages[0].id).toBe('message-a');
     expect(result[0].relationships.revenue[0].id).toBe('revenue-a');
@@ -66,10 +94,18 @@ describe('buildLeadRelationshipContext', () => {
       outboundMessages: [],
       revenue: [],
       projects: [{ id: 'project-2', leadId: null, businessName: 'Same Name Ltd', status: 'active_delivery', monthlyRetainerUsd: 0 }],
+      proposals: [],
+      invoices: [],
+      invoicePayments: [],
+      attribution: [],
       workTasks: [
         { id: 'task-other', taskType: 'review', title: 'Review', status: 'queued', assignedWorker: 'human', priority: 'normal', entityType: 'client_project', entityId: 'project-2' }
       ],
-      winLoss: []
+      winLoss: [],
+      proposals: [],
+      invoices: [],
+      invoicePayments: [],
+      attribution: []
     });
 
     expect(result[0].relationships.clientProjects).toEqual([]);
