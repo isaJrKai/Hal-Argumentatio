@@ -133,7 +133,7 @@ export function CommunicationsSetupPanel() {
     <Card className="border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm p-5">
       <div className="mb-4">
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Workspace channel setup</h3>
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Provider tokens must first be saved in this workspace's encrypted connector settings. This panel never asks you to paste secrets here.</p>
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Credentials entered here are sent over your authenticated session and encrypted server-side. Secrets are cleared from the form after saving and are never returned by the API.</p>
       </div>
       <div className="mb-4 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3">
         <div className="flex items-center justify-between gap-3">
