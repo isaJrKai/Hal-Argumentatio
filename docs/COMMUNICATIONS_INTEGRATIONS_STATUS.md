@@ -69,8 +69,8 @@ This report separates code implementation from provider configuration and live v
 ### 6. Outbox, retries and dead letters
 
 - The PostgreSQL communications outbox stores encrypted recipient/subject/body values, tenant ID, idempotency key, attempts, provider message ID, submission/delivery timestamps and terminal/provider status fields.
-- The initial dispatch path remains synchronous, with a separate durable worker now able to reclaim retryable and stale-processing records.
-- **Implemented in this branch:** due-time scheduling, atomic concurrent claims, stale-processing recovery, bounded exponential backoff, maximum attempts, terminal failure/dead-letter statuses, and provider-side idempotency for Resend.
+- The initial dispatch path remains synchronous, with a separate durable worker that atomically claims due `queued` and `retrying` records. Stale `processing` records are deliberately held for provider reconciliation instead of being resent automatically.
+- **Implemented in this branch:** due-time scheduling, atomic concurrent claims, bounded exponential backoff, maximum attempts, terminal failure/dead-letter statuses, and provider-side idempotency for Resend. Stale `processing` rows are excluded from automatic claims because the provider may already have accepted the message before local persistence failed; they require explicit reconciliation.
 - Added `.github/workflows/communications-outbox-worker.yml`, scheduled every 30 minutes. After merge, set the GitHub repository variable `HAL_APP_URL` to the canonical HTTPS production origin and the GitHub Actions secret `HAL_COMMUNICATIONS_WORKER_SECRET` to the same 32+ character value configured in Render. The workflow invokes the protected worker endpoint. No Render Cron Job was created.
 - **Remaining:** operator replay UI and operational alerting. The endpoint itself is not a continuously running worker.
 
