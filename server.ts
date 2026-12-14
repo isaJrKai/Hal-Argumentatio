@@ -4006,11 +4006,16 @@ app.post('/api/maps/territory-search', authenticate, async (req, res) => {
     return res.status(400).json({ success: false, error: 'city and niche are required.' });
   }
   try {
+    const tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
     const result = await searchTerritoryBusinesses({
       city: city.trim(),
       niche: niche.trim(),
       limit,
-      preferredAI: activeAi
+      preferredAI: activeAi,
+      tenantCredentials: {
+        gemini: tenantCredentials.gemini,
+        googleMaps: tenantCredentials.googleMaps
+      }
     });
     return res.json({ success: true, ...result });
   } catch (error: any) {
