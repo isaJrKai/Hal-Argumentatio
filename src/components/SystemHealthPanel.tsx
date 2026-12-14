@@ -163,20 +163,34 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const configuredProviders = ['gemini', 'nemotron'].filter(key => ai?.engines?.[key]?.configured);
-    const verifiedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
-    const failedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const inferenceProviderKeys = ['gemini', 'anthropic', 'nemotron'];
+    const configuredProviders = inferenceProviderKeys.filter(key => ai?.engines?.[key]?.configured);
+    const verifiedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
+    const failedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const storedWithoutAdapter = ['openai'].filter(key =>
+      ai?.engines?.[key]?.status === 'stored_no_runtime_adapter'
+    );
     const liveProbeUnavailable = !silent && providerProbeResult.status === 'rejected';
     const aiVerified = configuredProviders.length > 0 && verifiedProviders.length === configuredProviders.length;
+    const providerEvidence = storedWithoutAdapter.length
+      ? ` Stored without a HAL inference adapter: ${storedWithoutAdapter.join(', ')}.`
+      : '';
     const aiDetails = configuredProviders.length
-      ? silent
+      ? (silent
         ? `Configured: ${configuredProviders.join(', ')}. Live inference has not been tested during this background refresh.`
         : liveProbeUnavailable
           ? failure(providerProbeResult) || 'Live provider diagnostics could not run.'
-          : `Live inference verified: ${verifiedProviders.join(', ') || 'none'}.${failedProviders.length ? ` Failed: ${failedProviders.join(', ')}.` : ''}`
-      : failure(aiResult) || 'No AI provider is configured.';
+          : `Live inference verified: ${verifiedProviders.join(', ') || 'none'}.${failedProviders.length ? ` Failed: ${failedProviders.join(', ')}.` : ''}`) + providerEvidence
+      : storedWithoutAdapter.length
+        ? `No runtime inference provider is configured. Credential stored without a HAL adapter: ${storedWithoutAdapter.join(', ')}.`
+        : failure(aiResult) || 'No AI provider is configured.';
     setAiEngineLabel(activeEngine === 'unavailable' ? 'Unavailable' : activeEngine);
-    setAiEngineDetail(aiVerified ? 'Live inference verified' : configuredProviders.length ? 'Configured · inference unverified' : 'No configured provider');
+    setAiEngineDetail(
+      aiVerified ? 'Live inference verified'
+        : configuredProviders.length ? 'Configured · inference unverified'
+        : storedWithoutAdapter.length ? 'Credential stored · no runtime adapter'
+        : 'No configured provider'
+    );
 
     const hermesProvider = typeof hermes?.provider === 'string' ? hermes.provider : 'unknown';
     const hermesDetails = hermesProvider === 'fallback'
@@ -214,9 +228,13 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
       {
         name: 'AI provider configuration',
         category: 'ai',
-        status: !configuredProviders.length ? 'critical' : aiVerified ? 'healthy' : 'warning',
+        status: !configuredProviders.length
+          ? storedWithoutAdapter.length ? 'warning' : 'critical'
+          : aiVerified ? 'healthy' : 'warning',
         details: aiDetails,
-        metric: !configuredProviders.length ? 'UNAVAILABLE' : aiVerified ? 'VERIFIED' : 'UNVERIFIED'
+        metric: !configuredProviders.length
+          ? storedWithoutAdapter.length ? 'NO RUNTIME ADAPTER' : 'UNAVAILABLE'
+          : aiVerified ? 'VERIFIED' : 'UNVERIFIED'
       },
       {
         name: 'Hermes provider configuration',
