@@ -15,7 +15,7 @@ describe('Gemini 3.8 Flash runtime compatibility', () => {
     expect(geminiConfig).not.toMatch(/\btemperature\s*:/);
     expect(geminiConfig).not.toMatch(/\btop_p\s*:/);
     expect(geminiConfig).not.toMatch(/\btop_k\s*:/);
-    expect(source).not.toMatch(/\btemperature\s*:/);
+    expect(source).not.toMatch(/\btemperature\s*[:,]/);
     expect(source).not.toMatch(/\btop_p\s*:/);
     expect(source).not.toMatch(/\btop_k\s*:/);
     const callGeminiStart = nemotronService.indexOf('export async function callGemini(');
