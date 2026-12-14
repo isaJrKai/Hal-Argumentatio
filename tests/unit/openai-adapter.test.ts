@@ -107,6 +107,39 @@ describe('HAL OpenAI adapter', () => {
     expect(result.text).toContain('did not retry');
   });
 
+  it('returns completed tool receipts without throwing when a follow-up HTTP response fails', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        model: 'configured-model',
+        choices: [{
+          message: {
+            role: 'assistant',
+            tool_calls: [{
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'create_review_task', arguments: '{}' }
+            }]
+          }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response('upstream failure', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const execute = vi.fn().mockResolvedValue({ success: true, taskId: 'task_2' });
+
+    const result = await callOpenAIWithTools({
+      apiKey: 'tenant-secret',
+      model: 'configured-model',
+      messages: [{ role: 'user', content: 'Create a review task' }],
+      tools: [{ name: 'create_review_task', description: 'Create a review task', inputSchema: { type: 'object', properties: {} } }],
+      execute
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.toolCalls).toEqual([{ name: 'create_review_task', result: { success: true, taskId: 'task_2' } }]);
+    expect(result.text).toContain('did not retry');
+  });
+
   it('fails closed when a model is not configured', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
