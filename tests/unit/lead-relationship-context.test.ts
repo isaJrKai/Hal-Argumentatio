@@ -105,11 +105,7 @@ describe('buildLeadRelationshipContext', () => {
       workTasks: [
         { id: 'task-other', taskType: 'review', title: 'Review', status: 'queued', assignedWorker: 'human', priority: 'normal', entityType: 'client_project', entityId: 'project-2' }
       ],
-      winLoss: [],
-      proposals: [],
-      invoices: [],
-      invoicePayments: [],
-      attribution: []
+      winLoss: []
     });
 
     expect(result[0].relationships.clientProjects).toEqual([]);
@@ -120,7 +116,11 @@ describe('buildLeadRelationshipContext', () => {
       revenueRecords: 0,
       clientProjects: 0,
       workTasks: 0,
-      winLossOutcomes: 0
+      winLossOutcomes: 0,
+      proposals: 0,
+      invoices: 0,
+      invoicePayments: 0,
+      attributionRecords: 0
     });
   });
 });
