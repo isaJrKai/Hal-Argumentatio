@@ -7307,7 +7307,7 @@ app.get('/api/outreach/whatsapp/webhook', (req, res) => {
 
 // WhatsApp Inbound Message Listener
 // Workspace-owned Twilio sender registration. The account API must confirm ownership.
-app.post('/api/outreach/sms/connect-number', authenticate, async (req, res) => {
+app.post('/api/outreach/sms/connect-number', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const phoneNumber = String(req.body?.phoneNumber || '').trim();
   if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ success: false, error: 'A valid E.164 Twilio phone number is required.' });
@@ -7508,7 +7508,7 @@ app.post('/api/webhooks/twilio/status', async (req, res) => {
 });
 
 // A workspace may register only a phone number that its own Meta token can read.
-app.post('/api/outreach/whatsapp/connect-number', authenticate, async (req, res) => {
+app.post('/api/outreach/whatsapp/connect-number', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const phoneNumberId = String(req.body?.phoneNumberId || '').trim();
   if (!isMetaPhoneNumberId(phoneNumberId)) {
