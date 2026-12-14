@@ -8672,6 +8672,51 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
       savedBridgeSettings = {};
     }
 
+    const [twilioMapping, whatsappMapping] = await Promise.all([
+      savedBridgeSettings.sms?.accountSid && savedBridgeSettings.sms?.virtualNumber
+        ? pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+            eq(twilioPhoneNumberMappings.contractorId, contractorId),
+            eq(twilioPhoneNumberMappings.accountSid, savedBridgeSettings.sms.accountSid),
+            eq(twilioPhoneNumberMappings.phoneNumber, savedBridgeSettings.sms.virtualNumber)
+          )).limit(1)
+        : Promise.resolve([]),
+      savedBridgeSettings.whatsapp?.phoneNumberId
+        ? pgDb.select({ id: whatsappPhoneNumberMappings.id }).from(whatsappPhoneNumberMappings).where(and(
+            eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+            eq(whatsappPhoneNumberMappings.phoneNumberId, savedBridgeSettings.whatsapp.phoneNumberId)
+          )).limit(1)
+        : Promise.resolve([])
+    ]);
+    const twilioReadiness = evaluateTwilioReadiness({
+      provider: 'twilio',
+      accountSid: savedBridgeSettings.sms?.accountSid || process.env.TWILIO_ACCOUNT_SID,
+      authToken: savedBridgeSettings.sms?.authToken || process.env.TWILIO_AUTH_TOKEN,
+      virtualNumber: savedBridgeSettings.sms?.virtualNumber || process.env.TWILIO_PHONE_NUMBER,
+      senderMappingVerified: twilioMapping.length > 0,
+      inboundWebhookUrl: process.env.TWILIO_INBOUND_WEBHOOK_URL,
+      statusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL
+    });
+    const whatsappReadiness = evaluateWhatsAppReadiness({
+      accessToken: savedBridgeSettings.whatsapp?.accessToken || creds.whatsappAccessToken || process.env.WHATSAPP_ACCESS_TOKEN,
+      phoneNumberId: savedBridgeSettings.whatsapp?.phoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID,
+      phoneNumberMapped: whatsappMapping.length > 0,
+      appSecret: process.env.WHATSAPP_APP_SECRET,
+      verifyToken: process.env.WHATSAPP_VERIFY_TOKEN
+    });
+
+    let googleAdsRuntimeReady = false;
+    if (creds.googleAds) {
+      try {
+        parseGoogleAdsConnection(creds.googleAds);
+        googleAdsRuntimeReady = true;
+      } catch {
+        googleAdsRuntimeReady = false;
+      }
+    }
+
+    const resendCredentialConfigured = Boolean(creds.resend || process.env.RESEND_API_KEY);
+    const resendSenderConfigured = Boolean(savedBridgeSettings.email?.senderEmail || process.env.HAL_SENDER_EMAIL);
+    const crmWebhookConfigured = Boolean(process.env.HAL_CRM_WEBHOOK_SECRET && process.env.HAL_CRM_WEBHOOK_SECRET.length >= 16);
     const connectors = buildIntegrationHealth({
       tenantCredentials: creds,
       tenantConfiguration: {
@@ -8685,10 +8730,17 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
         geoapify: Boolean(process.env.GEOAPIFY_API_KEY),
         resend: Boolean(process.env.RESEND_API_KEY),
         twilio: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
-        whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
+        whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+        crmWebhook: crmWebhookConfigured
       },
       modelConfiguration: {
         openai: Boolean((process.env.HAL_OPENAI_MODEL || '').trim())
+      },
+      runtimeConfiguration: {
+        resend: resendCredentialConfigured && resendSenderConfigured,
+        googleAds: googleAdsRuntimeReady,
+        twilio: twilioReadiness.liveDispatchSupported,
+        whatsapp: whatsappReadiness.liveInboundSupported
       }
     });
 
@@ -8696,6 +8748,8 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
     const unconfiguredCount = connectors.length - configuredCount;
     const credentialOnlyCount = connectors.filter(service => service.runtimeReadiness === 'credential_only').length;
     const modelConfigurationRequiredCount = connectors.filter(service => service.runtimeReadiness === 'model_configuration_required').length;
+    const runtimeConfigurationRequiredCount = connectors.filter(service => service.runtimeReadiness === 'runtime_configuration_required').length;
+    const partialRuntimeCount = connectors.filter(service => service.runtimeReadiness === 'partial_runtime').length;
     const readyToProbeCount = connectors.filter(service => service.runtimeReadiness === 'ready_to_probe').length;
 
     // This endpoint reports configuration and ownership metadata only. It never
@@ -8710,6 +8764,8 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
         failingOrMissingCount: unconfiguredCount,
         credentialOnlyCount,
         modelConfigurationRequiredCount,
+        runtimeConfigurationRequiredCount,
+        partialRuntimeCount,
         readyToProbeCount,
         verifiedCount: 0,
         allHealthy: false
