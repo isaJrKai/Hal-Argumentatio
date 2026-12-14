@@ -35,6 +35,8 @@ describe('CRM stage writes are concurrency-safe', () => {
     expect(leadUpdateRoute).toContain('evidenceNote.length < 16');
     expect(leadUpdateRoute).toContain("['qualified', 'sal', 'proposal'].includes(newStatus)");
     expect(leadUpdateRoute).toContain("currentLead.verificationStatus !== 'VERIFIED'");
+    expect(leadUpdateRoute).toContain("canonicalizeStage(newStatus) === 'closed_won'");
+    expect(leadUpdateRoute).toContain('revenue conversion workflow');
     expect(leadUpdateRoute).not.toContain('Operator recorded a CRM pipeline transition');
   });
 
