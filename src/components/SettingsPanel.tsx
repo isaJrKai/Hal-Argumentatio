@@ -341,6 +341,14 @@ export default function SettingsPanel({
   });
   const [connectorKeySuccess, setConnectorKeySuccess] = useState<string | null>(null);
   const [connectorConfigured, setConnectorConfigured] = useState<Record<string, boolean>>({});
+  const [connectorHealth, setConnectorHealth] = useState<Record<string, {
+    configured?: boolean;
+    runtime?: string;
+    runtimeReadiness?: string;
+    health?: string;
+    probe?: string;
+    consumers?: string[];
+  }>>({});
   const [connectorSaving, setConnectorSaving] = useState<Record<string, boolean>>({});
   const [googleAdsSyncing, setGoogleAdsSyncing] = useState(false);
   const [googleAdsSyncResult, setGoogleAdsSyncResult] = useState<string | null>(null);
@@ -362,30 +370,78 @@ export default function SettingsPanel({
     localStorage.removeItem('halbiz_postgres_url');
   }, []);
 
-  useEffect(() => {
-    const fetchCreds = async (retry = 1) => {
-      try {
-        const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-        const res = await fetch('/api/connectors/credentials', {
-          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && typeof data === 'object' && !data.error) {
-            setConnectorConfigured(data.configured && typeof data.configured === 'object' ? data.configured : {});
-          }
-        } else if (retry > 0) {
-          setTimeout(() => fetchCreds(retry - 1), 600);
-        }
-      } catch (err) {
-        if (retry > 0) {
-          setTimeout(() => fetchCreds(retry - 1), 600);
-        } else {
-          console.warn('Connector credentials sync pending:', err);
-        }
+  const refreshConnectorHealth = async (retry = 1): Promise<void> => {
+    try {
+      const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
+      const response = await fetch('/api/connectors/health', {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(data?.connectors)) {
+        throw new Error(data?.error || 'Connector status is unavailable.');
       }
-    };
-    fetchCreds();
+
+      const byId = Object.fromEntries(
+        data.connectors
+          .filter((item: any) => item && typeof item.id === 'string')
+          .map((item: any) => [item.id, item])
+      );
+      const configured = Object.fromEntries(
+        data.connectors
+          .filter((item: any) => item && typeof item.id === 'string')
+          .map((item: any) => [item.id, Boolean(item.configured)])
+      );
+      setConnectorHealth(byId);
+      setConnectorConfigured(configured);
+    } catch (error) {
+      if (retry > 0) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return refreshConnectorHealth(retry - 1);
+      }
+      console.warn('Connector health refresh failed:', error);
+    }
+  };
+
+  const connectorStatusLabel = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status) return connectorConfigured[service] ? 'Saved · unverified' : 'Not saved';
+    switch (status.runtimeReadiness) {
+      case 'ready_to_probe': return 'Ready to verify';
+      case 'model_configuration_required': return 'Model setting required';
+      case 'credential_only': return 'Credential only';
+      case 'partial_runtime': return 'Partial adapter';
+      default: return 'Not configured';
+    }
+  };
+
+  const connectorStatusDetail = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status) return 'Connector readiness has not loaded yet.';
+    switch (status.runtimeReadiness) {
+      case 'ready_to_probe':
+        return status.probe ? `Adapter available. Verification: ${status.probe}.` : 'Adapter available; run a live connection check.';
+      case 'model_configuration_required':
+        return 'Tenant key is saved. The deployment must set HAL_OPENAI_MODEL before HAL can call OpenAI.';
+      case 'credential_only':
+        return status.probe || 'Credential is stored, but no active HAL feature consumes it yet.';
+      case 'partial_runtime':
+        return status.probe || 'The adapter is only partially connected. Do not treat this as live delivery.';
+      default:
+        return 'No credential is saved for this workspace.';
+    }
+  };
+
+  const connectorStatusClass = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status?.configured) return 'bg-warning-dim text-warning';
+    if (status.runtimeReadiness === 'credential_only' || status.runtimeReadiness === 'partial_runtime') {
+      return 'bg-bg-base text-text-secondary border border-border-dim';
+    }
+    return 'bg-warning-dim text-warning';
+  };
+
+  useEffect(() => {
+    void refreshConnectorHealth();
   }, []);
 
   const handleSaveConnectorKey = async (service: string, keyVal: string) => {
@@ -411,7 +467,8 @@ export default function SettingsPanel({
 
       setConnectorConfigured(prev => ({ ...prev, [service]: true }));
       setConnectorKeys(prev => ({ ...prev, [service]: '' }));
-      setConnectorKeySuccess(`${service.toUpperCase()} credential saved securely. Provider connectivity has not been tested.`);
+      await refreshConnectorHealth();
+      setConnectorKeySuccess(`${service.toUpperCase()} credential saved securely. The catalogue status has been refreshed; live connectivity still requires a provider-specific check.`);
     } catch (err: any) {
       setConnectorKeySuccess(`Could not save ${service.toUpperCase()} credential: ${err.message || 'request failed'}`);
     } finally {
