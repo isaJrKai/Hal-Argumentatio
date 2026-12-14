@@ -62,7 +62,7 @@ describe('HAL integration catalogue', () => {
     });
 
     expect(rows.filter(row => row.configured).every(row => row.health === 'unverified')).toBe(true);
-    expect(rows.some(row => row.health === 'verified' as any)).toBe(false);
+    expect(rows.some(row => String(row.health) === 'verified')).toBe(false);
     expect(HAL_INTEGRATION_CATALOGUE.map(item => item.id)).toContain('googleAds');
   });
 });
