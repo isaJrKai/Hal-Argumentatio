@@ -46,8 +46,8 @@ export async function recordLeadStageTransition(
     throw new Error('A valid transition actor and source module are required.');
   }
   const reason = String(input.reason || '').trim();
-  if (reason.length < 8 || reason.length > 2000) {
-    throw new Error('A transition evidence note between 8 and 2,000 characters is required.');
+  if (reason.length < 16 || reason.length > 2000) {
+    throw new Error('A meaningful transition evidence note between 16 and 2,000 characters is required.');
   }
 
   const previousStage = canonicalizeStage(input.previousStage);
