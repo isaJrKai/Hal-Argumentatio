@@ -538,9 +538,10 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
 export async function callGemini(
   prompt: string,
   systemInstruction: string,
-  temperature = 0.2
+  temperature = 0.2,
+  apiKeyOverride?: string
 ): Promise<string> {
-  const ai = getAIClient();
+  const ai = getAIClient(apiKeyOverride);
   if (!ai) throw new Error('Gemini provider is not configured.');
 
   const models = ['gemini-3.8-flash', 'gemini-flash-latest'];
