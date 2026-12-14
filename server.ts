@@ -6502,14 +6502,23 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
 app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const cfg = await getBridgesForContractor(contractorId);
-  const [userLogs, twilioMappings, whatsappMappings] = await Promise.all([
+  const [userLogs, twilioSenderMapping, whatsappNumberMapping] = await Promise.all([
     pgDb.select().from(communicationsOutbox)
       .where(eq(communicationsOutbox.contractorId, contractorId))
       .orderBy(desc(communicationsOutbox.createdAt)).limit(500),
-    pgDb.select().from(twilioPhoneNumberMappings)
-      .where(eq(twilioPhoneNumberMappings.contractorId, contractorId)).limit(50),
-    pgDb.select().from(whatsappPhoneNumberMappings)
-      .where(eq(whatsappPhoneNumberMappings.contractorId, contractorId)).limit(50)
+    cfg.sms.accountSid && cfg.sms.virtualNumber
+      ? pgDb.select().from(twilioPhoneNumberMappings).where(and(
+          eq(twilioPhoneNumberMappings.contractorId, contractorId),
+          eq(twilioPhoneNumberMappings.phoneNumber, cfg.sms.virtualNumber),
+          eq(twilioPhoneNumberMappings.accountSid, cfg.sms.accountSid)
+        )).limit(1)
+      : Promise.resolve([]),
+    cfg.whatsapp.phoneNumberId
+      ? pgDb.select().from(whatsappPhoneNumberMappings).where(and(
+          eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+          eq(whatsappPhoneNumberMappings.phoneNumberId, cfg.whatsapp.phoneNumberId)
+        )).limit(1)
+      : Promise.resolve([])
   ]);
   const twilioCallbackConfigured = Boolean(
     process.env.TWILIO_INBOUND_WEBHOOK_URL?.startsWith('https://') &&
@@ -6518,15 +6527,11 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const twilioCredentialsConfigured = Boolean(
     cfg.sms.provider === 'twilio' && cfg.sms.accountSid && cfg.sms.authToken && cfg.sms.virtualNumber
   );
-  const twilioSenderVerified = Boolean(twilioCredentialsConfigured && twilioMappings.some(mapping =>
-    mapping.phoneNumber === cfg.sms.virtualNumber && mapping.accountSid === cfg.sms.accountSid
-  ));
+  const twilioSenderVerified = Boolean(twilioCredentialsConfigured && twilioSenderMapping.length > 0);
   const twilioLiveDispatchReady = twilioCredentialsConfigured && twilioSenderVerified && twilioCallbackConfigured;
 
   const whatsappCredentialsConfigured = Boolean(cfg.whatsapp.accessToken && cfg.whatsapp.phoneNumberId);
-  const whatsappNumberMapped = Boolean(whatsappCredentialsConfigured && whatsappMappings.some(mapping =>
-    mapping.phoneNumberId === cfg.whatsapp.phoneNumberId
-  ));
+  const whatsappNumberMapped = Boolean(whatsappCredentialsConfigured && whatsappNumberMapping.length > 0);
   const whatsappWebhookConfigured = Boolean(process.env.WHATSAPP_APP_SECRET && process.env.WHATSAPP_VERIFY_TOKEN);
   const whatsappLiveInboundReady = whatsappCredentialsConfigured && whatsappNumberMapped && whatsappWebhookConfigured;
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
