@@ -8942,10 +8942,23 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   }
   lastAiProviderDiagnosticAt = now;
 
+  let tenantCredentials: Record<string, string> = {};
+  try {
+    tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
+  } catch (error: any) {
+    console.warn('[HAL provider diagnostics] Tenant credentials unavailable; probing deployment-level Gemini only.', error?.message || error);
+  }
+
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY || tenantCredentials.gemini);
   const [gemini, nemotron] = await Promise.all([
-    runProviderProbe(Boolean(process.env.GEMINI_API_KEY), () =>
-      callGemini(probePrompt, 'You are performing a provider connectivity check. Follow the requested exact response.', 0)
+    runProviderProbe(geminiConfigured, () =>
+      callGemini(
+        probePrompt,
+        'You are performing a provider connectivity check. Follow the requested exact response.',
+        0,
+        tenantCredentials.gemini
+      )
     ),
     runProviderProbe(Boolean(process.env.NVIDIA_API_KEY), () =>
       callNemotron([{ role: 'user', content: probePrompt }], 0, false)
