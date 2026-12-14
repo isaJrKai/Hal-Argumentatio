@@ -16,7 +16,11 @@ import {
   hermesLabArtifacts,
   leadEvents,
   winLossRecords,
-  revenueOutcomes
+  revenueOutcomes,
+  proposals,
+  invoices,
+  invoicePayments,
+  leadAttribution
 } from '../../db/schema.ts';
 import { eq, and, desc, gte, inArray, or, isNotNull } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -247,7 +251,7 @@ export async function executeMcpTool(
     case 'hal_get_operational_context': {
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) && requested > 0 ? Math.min(20, Math.floor(requested)) : 10;
-      const [events, recentLeads, recentMissions, tasks, recentCampaigns, recentRevenue, recentProjects, recentMessages, recentLeadEvents, recentWinLoss, recentRevenueOutcomes] = await Promise.all([
+      const [events, recentLeads, recentMissions, tasks, recentCampaigns, recentRevenue, recentProjects, recentMessages, recentLeadEvents, recentWinLoss, recentRevenueOutcomes, recentProposals, recentInvoices, recentInvoicePayments, recentAttribution] = await Promise.all([
         getRecentWorkEvents(pgDb, contractorId, limit),
         pgDb.select({ id: leads.id, businessName: leads.businessName, city: leads.city, niche: leads.niche, status: leads.status, websiteUrl: leads.websiteUrl, updatedAt: leads.updatedAt })
           .from(leads).where(eq(leads.contractorId, contractorId)).orderBy(desc(leads.updatedAt)).limit(limit),
@@ -267,7 +271,16 @@ export async function executeMcpTool(
         pgDb.select({ id: winLossRecords.id, leadId: winLossRecords.leadId, businessName: winLossRecords.businessName, outcome: winLossRecords.outcome, closedValueUsd: winLossRecords.closedValueUsd, primaryReason: winLossRecords.primaryReason, keyLesson: winLossRecords.keyLesson, closedAt: winLossRecords.closedAt })
           .from(winLossRecords).where(eq(winLossRecords.contractorId, contractorId)).orderBy(desc(winLossRecords.closedAt)).limit(limit),
         pgDb.select({ id: revenueOutcomes.id, outcomeStatus: revenueOutcomes.outcomeStatus, outcomeClassification: revenueOutcomes.outcomeClassification, predictionAccuracy: revenueOutcomes.predictionAccuracy, confidenceScore: revenueOutcomes.confidenceScore, observationStart: revenueOutcomes.observationStart, observationEnd: revenueOutcomes.observationEnd, updatedAt: revenueOutcomes.updatedAt })
-          .from(revenueOutcomes).where(eq(revenueOutcomes.contractorId, contractorId)).orderBy(desc(revenueOutcomes.updatedAt)).limit(limit)
+          .from(revenueOutcomes).where(eq(revenueOutcomes.contractorId, contractorId)).orderBy(desc(revenueOutcomes.updatedAt)).limit(limit),
+        pgDb.select({ id: proposals.id, leadId: proposals.leadId, status: proposals.status, createdAt: proposals.createdAt, approvedAt: proposals.approvedAt, signedAt: proposals.signedAt })
+          .from(proposals).where(eq(proposals.contractorId, contractorId)).orderBy(desc(proposals.createdAt)).limit(limit),
+        pgDb.select({ id: invoices.id, leadId: invoices.leadId, projectId: invoices.projectId, invoiceNumber: invoices.invoiceNumber, currency: invoices.currency, amountDueMinor: invoices.amountDueMinor, status: invoices.status, issuedAt: invoices.issuedAt, dueAt: invoices.dueAt })
+          .from(invoices).where(eq(invoices.contractorId, contractorId)).orderBy(desc(invoices.issuedAt)).limit(limit),
+        pgDb.select({ id: invoicePayments.id, invoiceId: invoicePayments.invoiceId, amountMinor: invoicePayments.amountMinor, createdAt: invoicePayments.createdAt })
+          .from(invoicePayments).where(eq(invoicePayments.contractorId, contractorId)).orderBy(desc(invoicePayments.createdAt)).limit(limit),
+        pgDb.select({ id: leadAttribution.id, leadId: leadAttribution.leadId, utmSource: leadAttribution.utmSource, utmMedium: leadAttribution.utmMedium, utmCampaign: leadAttribution.utmCampaign, utmTerm: leadAttribution.utmTerm, utmContent: leadAttribution.utmContent, landingPage: leadAttribution.landingPage, touchType: leadAttribution.touchType, createdAt: leadAttribution.createdAt })
+          .from(leadAttribution).innerJoin(leads, eq(leadAttribution.leadId, leads.id))
+          .where(eq(leads.contractorId, contractorId)).orderBy(desc(leadAttribution.createdAt)).limit(limit)
       ]);
       const contextTasks = tasks.map(task => ({
         id: task.id,
@@ -286,7 +299,11 @@ export async function executeMcpTool(
         revenue: recentRevenue,
         projects: recentProjects,
         workTasks: contextTasks,
-        winLoss: recentWinLoss
+        winLoss: recentWinLoss,
+        proposals: recentProposals,
+        invoices: recentInvoices,
+        invoicePayments: recentInvoicePayments,
+        attribution: recentAttribution
       });
 
       return {
@@ -303,7 +320,11 @@ export async function executeMcpTool(
         recentOutboundMessages: recentMessages,
         recentLeadLifecycleEvents: recentLeadEvents,
         recentWinLossOutcomes: recentWinLoss,
-        measuredRevenueOutcomes: recentRevenueOutcomes
+        measuredRevenueOutcomes: recentRevenueOutcomes,
+        recentProposals,
+        recentInvoices,
+        recentInvoicePayments,
+        recentAcquisitionAttribution: recentAttribution
       };
     }
 
