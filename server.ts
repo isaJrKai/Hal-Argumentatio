@@ -35,6 +35,7 @@ import {
   draftOutreachMessage
 } from './src/lib/gemini';
 import { searchTerritoryBusinesses } from './src/services/territorySearch';
+import { ingestTerritoryCandidates } from './src/services/territoryIngestion';
 import { callNemotron } from './src/services/nemotron.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
@@ -4028,167 +4029,18 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
   }
 
   try {
-    const existingRows = await pgDb.select({
-      businessName: leads.businessName,
-      city: leads.city,
-      niche: leads.niche
-    }).from(leads).where(eq(leads.contractorId, contractorId));
-    const normalize = (value: any) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const seen = new Set(existingRows.map(row => [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')));
-    const accepted = [];
-    let skippedCount = 0;
-
-    for (const item of newLeads) {
-      if (!item || typeof item.businessName !== 'string' || !item.businessName.trim() ||
-          typeof item.city !== 'string' || !item.city.trim() ||
-          typeof item.serviceType !== 'string' || !item.serviceType.trim()) {
-        skippedCount++;
-        continue;
-      }
-      const key = [normalize(item.businessName), normalize(item.city), normalize(item.serviceType)].join('|');
-      if (seen.has(key)) {
-        skippedCount++;
-        continue;
-      }
-      seen.add(key);
-      accepted.push(item);
-    }
-
-    if (!accepted.length) {
-      return res.json({ success: true, count: 0, queuedTasks: 0, skippedCount, leads: [], message: 'No new unique prospects were found; existing leads were left unchanged.' });
-    }
-
-    const now = new Date();
-    const committed = await pgDb.transaction(async tx => {
-      const addedItems: any[] = [];
-
-      for (const item of accepted) {
-        const id = crypto.randomUUID();
-        const rawEmail = item.email ? String(item.email) : null;
-        const rawPhone = item.phone ? String(item.phone) : null;
-        const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
-        const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
-        const verificationStatus = item.verificationStatus || 'UNVERIFIED_STAGING';
-        const dnsVerified = item.dnsVerified !== undefined ? Boolean(item.dnsVerified) : false;
-        const notes = item.notes || `Harvested business profile. Niche: ${item.serviceType}.`;
-
-        const [addedLead] = await tx.insert(leads).values({
-          id,
-          contractorId,
-          businessName: item.businessName.trim(),
-          ownerName: item.ownerName || 'Unknown Owner',
-          email: rawEmail ? '[ENCRYPTED]' : '',
-          phone: rawPhone ? '[ENCRYPTED]' : '',
-          emailEncrypted,
-          phoneEncrypted,
-          isSynthetic: Boolean(item.isSynthetic),
-          sourceType: item.sourceType || 'unknown',
-          city: item.city.trim(),
-          niche: item.serviceType.trim(),
-          source: 'harvested_intelligence',
-          status: 'new',
-          urgencyScore: null,
-          predictedLtv: null,
-          notes,
-          websiteUrl: item.websiteUrl || null,
-          performanceScore: null,
-          sslStatus: null,
-          reviewCount: null,
-          googleRating: null,
-          seoScore: null,
-          sentimentScore: null,
-          verificationStatus,
-          dnsVerified,
-          groundingEvidence: {
-            ...(item.groundingEvidence && typeof item.groundingEvidence === 'object' ? item.groundingEvidence : {}),
-            ...(typeof item.address === 'string' && item.address.trim()
-              ? { businessAddress: item.address.trim() }
-              : {})
-          },
-          createdAt: now,
-          updatedAt: now
-        }).returning();
-
-        await tx.insert(leadEvents).values({
-          id: crypto.randomUUID(),
-          leadId: addedLead.id,
-          eventType: 'LeadCreated',
-          newStage: 'new',
-          notes: 'Imported from the live territory harvester. Verification remains a separate step.'
-        });
-
-        const taskId = 'task_' + crypto.randomUUID();
-        const correlationId = taskId;
-        await tx.insert(workTasks).values({
-          id: taskId,
-          contractorId,
-          taskType: 'lead_follow_up',
-          title: `Review and qualify: ${addedLead.businessName}`,
-          description: 'Review this Maps/territory prospect, confirm its business details and verification evidence, then record the next step in the lead workspace. Do not contact the prospect until the outreach verification gate passes.',
-          status: 'queued',
-          priority: 'normal',
-          assignedWorker: 'human',
-          entityType: 'lead',
-          entityId: addedLead.id,
-          correlationId,
-          input: { source: 'maps_territory_harvest', verificationStatus },
-          requiresApproval: false,
-          createdAt: now,
-          updatedAt: now
-        });
-        await tx.insert(workEvents).values({
-          id: 'evt_' + crypto.randomUUID(),
-          contractorId,
-          eventType: 'task.created',
-          entityType: 'work_task',
-          entityId: taskId,
-          actorType: 'system',
-          actorId: 'territory_harvester',
-          sourceModule: 'lead_ingestion',
-          correlationId,
-          summary: `Created qualification task for ${addedLead.businessName}.`,
-          payload: { taskType: 'lead_follow_up', assignedWorker: 'human', priority: 'normal', status: 'queued', leadId: addedLead.id }
-        });
-        await tx.insert(workEvents).values({
-          id: 'evt_' + crypto.randomUUID(),
-          contractorId,
-          eventType: 'lead.queued_for_review',
-          entityType: 'lead',
-          entityId: addedLead.id,
-          actorType: 'system',
-          actorId: 'territory_harvester',
-          sourceModule: 'lead_ingestion',
-          correlationId,
-          summary: `${addedLead.businessName} was added to the human review queue.`,
-          payload: { taskId, verificationStatus }
-        });
-
-        addedItems.push(addedLead);
-
-      }
-
-      await tx.insert(auditLogs).values({
-        id: crypto.randomUUID(),
+    const result = await ingestTerritoryCandidates(pgDb, contractorId, newLeads, {
+      sourceModule: 'maps_territory_harvest'
+    });
+    if (result.count > 0) {
+      broadcastNotification(
         contractorId,
-        action: 'LEADS_INGESTED',
-        details: `Imported ${addedItems.length} unique territory prospects and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`
-      });
-      return { addedItems };
-    });
-
-    broadcastNotification(
-      contractorId,
-      'success',
-      'Territory Leads Imported',
-      `Imported ${committed.addedItems.length} unique prospects and created ${committed.addedItems.length} human review tasks. Verify each prospect before outreach.`
-    );
-    return res.json({
-      success: true,
-      count: committed.addedItems.length,
-      queuedTasks: committed.addedItems.length,
-      skippedCount,
-      leads: committed.addedItems
-    });
+        'success',
+        'Territory Leads Imported',
+        `Imported ${result.count} unique prospects and created ${result.queuedTasks} human review tasks. Verify each prospect before outreach.`
+      );
+    }
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error('[HAL Lead Ingest] Atomic import failed:', err);
     return res.status(503).json({ error: err.message || 'Lead import could not be committed. No partial import was reported as successful.' });
