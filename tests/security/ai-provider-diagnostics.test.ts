@@ -56,5 +56,8 @@ describe('live AI provider diagnostics', () => {
     expect(panelSource).toContain("requestJson('/api/system/diagnostics/ai-providers', true, 'POST')");
     expect(panelSource).toContain("name: 'Live AI provider inference'");
     expect(panelSource).toContain('Live inference verified');
+    expect(panelSource).toContain("['gemini', 'anthropic', 'nemotron']");
+    expect(panelSource).toContain("status === 'stored_no_runtime_adapter'");
+    expect(panelSource).toContain('Credential stored · no runtime adapter');
   });
 });
