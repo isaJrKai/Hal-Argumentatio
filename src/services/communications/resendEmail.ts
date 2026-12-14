@@ -34,8 +34,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function formatResendFromAddress(senderEmail: string, senderName?: string | null): string {
   const email = senderEmail.trim();
   const name = (senderName || '')
-    .replace(/[\\u0000-\\u001F\\u007F"\\\\<>]/g, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u0000-\u001F\u007F"\\<>]/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120);
   return name ? `"${name}" <${email}>` : email;
