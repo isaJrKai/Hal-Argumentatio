@@ -323,8 +323,6 @@ export default function SettingsPanel({
     gemini: '',
     openai: '',
     anthropic: '',
-    stripe: '',
-    sendgrid: '',
     googleMaps: '',
     googleAds: '',
     metaAds: '',
@@ -1139,52 +1137,12 @@ export default function SettingsPanel({
                 <span className="text-[11px] text-text-secondary block">{connectorStatusDetail(provider.id)}</span>
               </div>
             ))}
-            {/* Stripe */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="stripe" label="Stripe" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Stripe Billing</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('stripe')}`}>
-                  {connectorStatusLabel('stripe')}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.stripe}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, stripe: e.target.value }))}
-                placeholder="sk_live_..."
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('stripe', connectorKeys.stripe)} disabled={connectorSaving.stripe || !connectorKeys.stripe.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.stripe ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: STRIPE_SECRET_KEY</span>
-              <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('stripe')}</p>
-            </div>
-
-            {/* SendGrid */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="sendgrid" label="SendGrid" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">SendGrid Mail</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('sendgrid')}`}>
-                  {connectorStatusLabel('sendgrid')}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.sendgrid}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, sendgrid: e.target.value }))}
-                placeholder="SG..."
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('sendgrid', connectorKeys.sendgrid)} disabled={connectorSaving.sendgrid || !connectorKeys.sendgrid.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.sendgrid ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: SENDGRID_API_KEY</span>
-              <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('sendgrid')}</p>
+            <div className={`border p-4 rounded-xl space-y-2 ${innerBg} ${borderCol}`}>
+              <div className="font-semibold text-[12px] text-text-primary">Billing and alternate email providers</div>
+              <p className="text-[11px] text-text-secondary leading-relaxed">
+                Stripe and SendGrid credentials are not accepted here because HAL has no active runtime adapters for them. Email dispatch currently uses Resend. Do not store unused provider secrets.
+              </p>
+              <span className="text-[10px] font-mono uppercase text-text-dim">Not connected · no active adapter</span>
             </div>
 
             {/* Google Maps */}
