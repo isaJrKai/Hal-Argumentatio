@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
 const dispatcher = readFileSync(new URL('../../src/services/mcp/dispatcher.ts', import.meta.url), 'utf8');
+const leadsPanel = readFileSync(new URL('../../src/components/LeadsPanel.tsx', import.meta.url), 'utf8');
 
 const routeStart = server.indexOf("app.put('/api/leads/:id'");
 const routeEnd = server.indexOf("app.get('/api/leads-events/all'", routeStart);
@@ -28,5 +29,19 @@ describe('CRM stage writes are concurrency-safe', () => {
     expect(leadStageTool).toContain('eq(leads.status, lead.status)');
     expect(leadStageTool).toContain('eq(leads.updatedAt, lead.updatedAt)');
     expect(leadStageTool).toContain('recordLeadStageTransition(tx');
+  });
+
+  it('requires factual evidence and verified leads for qualification and proposal stages', () => {
+    expect(leadUpdateRoute).toContain('evidenceNote.length < 16');
+    expect(leadUpdateRoute).toContain("['qualified', 'sal', 'proposal'].includes(newStatus)");
+    expect(leadUpdateRoute).toContain("currentLead.verificationStatus !== 'VERIFIED'");
+    expect(leadUpdateRoute).not.toContain('Operator recorded a CRM pipeline transition');
+  });
+
+  it('collects an operator evidence note in the Leads UI before submitting a transition', () => {
+    expect(leadsPanel).toContain('requestLeadStatusChange');
+    expect(leadsPanel).toContain('body: JSON.stringify({ status, evidenceNote })');
+    expect(leadsPanel).toContain('minLength={16}');
+    expect(leadsPanel).toContain('Record why this stage changed');
   });
 });
