@@ -34,6 +34,16 @@ describe('integration credential and sender setup', () => {
     expect(communicationsPanel).toContain('senderEmail: resendSenderEmail.trim()');
   });
 
+  it('restores only non-secret setup metadata and can reverify saved provider credentials', () => {
+    expect(communicationsPanel).toContain("setMetaPhoneNumberId(result.bridges?.whatsapp?.phoneNumberId || '')");
+    expect(communicationsPanel).toContain("setTwilioPhoneNumber(result.bridges?.sms?.virtualNumber || '')");
+    expect(communicationsPanel).toContain("setResendSenderEmail(result.bridges?.email?.senderEmail || '')");
+    expect(communicationsPanel).toContain('Verify saved WhatsApp number');
+    expect(communicationsPanel).toContain('Verify saved Twilio sender');
+    expect(communicationsPanel).not.toContain("setWhatsappAccessToken(result.bridges");
+    expect(communicationsPanel).not.toContain("setTwilioAuthToken(result.bridges");
+  });
+
   it('does not accept legacy SMTP or duplicate bridge-stored Resend keys', () => {
     expect(server).not.toContain("smtpHost: process.env.SMTP_HOST");
     expect(server).not.toContain("smtpPassword: process.env.SMTP_PASSWORD");
