@@ -214,8 +214,9 @@ Model-reported confidence is not a calibrated probability. Predictive confidence
 - Authenticated chat uses server-owned tenant context and a provider capability registry.
 - Gemini and Anthropic have tool-calling paths; Nemotron uses a deployment-level credential path.
 - Tenant connector credentials are stored encrypted and are not returned to the browser.
+- A central integration catalogue defines credential ownership, runtime maturity, consuming features, and the required health evidence for the saved connector services. The connector health endpoint reports saved configuration separately from readiness and live verification; credential-only integrations are not presented as operational.
 - Territory discovery consumes a tenant-owned Gemini key and Google Maps key when configured, falling back to deployment-level credentials only when tenant keys are absent.
-- The authenticated AI health diagnostic probes Gemini (including a tenant key), Nemotron, and tenant Anthropic; the engine status reports configured-but-unverified separately from a successful probe.
+- The authenticated AI health diagnostic probes Gemini (including a tenant key), Nemotron, tenant Anthropic and tenant OpenAI; OpenAI requires the deployment model setting `HAL_OPENAI_MODEL`.
 - The authenticated MCP gateway and HAL chat now expose the same active capability registry.
 - The operator-facing System Health panel reports Gemini, Anthropic, Nemotron, and OpenAI provider diagnostics. OpenAI has a tenant-key Chat Completions adapter with bounded registered-tool execution; it remains unconfigured until the deployment supplies `HAL_OPENAI_MODEL`.
 - HAL's operational context builds a lead-centred relationship view from canonical IDs, linking lifecycle events, outbound messages, Work Queue tasks, client projects, revenue records, and win/loss outcomes without creating duplicate entity storage.
