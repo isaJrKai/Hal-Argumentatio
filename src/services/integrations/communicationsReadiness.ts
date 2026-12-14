@@ -36,7 +36,7 @@ export function evaluateTwilioReadiness(input: TwilioReadinessInput) {
     /^AC[0-9a-f]{32}$/i.test(input.accountSid) &&
     input.authToken &&
     input.virtualNumber &&
-    /^\\+[1-9]\\d{7,14}$/.test(input.virtualNumber)
+    /^\+[1-9]\d{7,14}$/.test(input.virtualNumber)
   );
   const senderVerified = Boolean(credentialsConfigured && input.senderMappingVerified);
   const callbacksConfigured = Boolean(
