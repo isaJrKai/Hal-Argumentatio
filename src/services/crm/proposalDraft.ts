@@ -35,7 +35,7 @@ export type ProposalDraftResult =
  * communicate the proposal. Those are separate human-controlled workflows.
  */
 export async function createProposalDraft(db: any, input: ProposalDraftInput): Promise<ProposalDraftResult> {
-  if (!input.contractorId || !input.leadId.trim() ||
+  if (!input.contractorId || typeof input.leadId !== 'string' || !input.leadId.trim() ||
       !['Growth', 'Dominance', 'Enterprise'].includes(input.packageTier) ||
       !Number.isSafeInteger(input.monthlyRetainerUsd) || input.monthlyRetainerUsd <= 0 ||
       !Number.isSafeInteger(input.setupFeeUsd) || input.setupFeeUsd <= 0) {
