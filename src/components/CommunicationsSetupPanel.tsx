@@ -11,6 +11,32 @@ export function CommunicationsSetupPanel() {
   const [consentSource, setConsentSource] = useState<'written' | 'verbal' | 'web_form'>('written');
   const [consentEvidence, setConsentEvidence] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [channelStatus, setChannelStatus] = useState<any>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+
+  const refreshChannelStatus = async () => {
+    setStatusLoading(true);
+    try {
+      const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
+      if (!token) throw new Error('Sign in to inspect communications setup.');
+      const response = await fetch('/api/outreach/bridges/status', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.bridges) {
+        throw new Error(result.error || 'Communications readiness could not be loaded.');
+      }
+      setChannelStatus(result.bridges);
+    } catch (error: any) {
+      setChannelStatus({ error: error?.message || 'Communications readiness is unavailable.' });
+    } finally {
+      setStatusLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshChannelStatus();
+  }, []);
 
   const post = async (path: string, payload: Record<string, string>) => {
     const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
@@ -29,6 +55,7 @@ export function CommunicationsSetupPanel() {
     setBusy(key);
     try {
       await post(path, payload);
+      await refreshChannelStatus();
       toast({ variant: 'success', title: success, description: 'The request completed successfully.' });
     } catch (error: any) {
       toast({ variant: 'danger', title: 'Configuration not completed', description: error?.message || 'Please try again.' });
@@ -45,6 +72,51 @@ export function CommunicationsSetupPanel() {
       <div className="mb-4">
         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Workspace channel setup</h3>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Provider tokens must first be saved in this workspace's encrypted connector settings. This panel never asks you to paste secrets here.</p>
+      </div>
+      <div className="mb-4 rounded-lg border border-zinc-200 dark:border-zinc-800 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Current channel readiness</span>
+          <button type="button" onClick={() => void refreshChannelStatus()} disabled={statusLoading} className="text-[11px] font-medium text-blue-600 dark:text-blue-400 disabled:opacity-50">
+            {statusLoading ? 'Checking…' : 'Refresh status'}
+          </button>
+        </div>
+        {channelStatus?.error ? (
+          <p role="status" className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">{channelStatus.error}</p>
+        ) : (
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">WhatsApp inbound</span>
+                <span className="text-[10px] font-mono text-zinc-500">{channelStatus?.whatsapp?.status || (statusLoading ? 'CHECKING' : 'UNKNOWN')}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {channelStatus?.whatsapp?.liveInboundSupported
+                  ? 'Signed inbound routing is configured. Meta webhook subscription and a real inbound event still need verification.'
+                  : channelStatus?.whatsapp?.status === 'phone_number_mapping_required'
+                    ? 'Save the workspace Meta token and verify its phone-number ID before inbound events can be assigned.'
+                    : channelStatus?.whatsapp?.status === 'webhook_secret_required'
+                      ? 'The workspace number is mapped; the Meta app secret and webhook verify token are still required.'
+                      : 'Workspace Meta credentials are not configured.'}
+                {' '}Outbound WhatsApp sending is not available.
+              </p>
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">Twilio SMS</span>
+                <span className="text-[10px] font-mono text-zinc-500">{channelStatus?.sms?.status || (statusLoading ? 'CHECKING' : 'UNKNOWN')}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {channelStatus?.sms?.liveDispatchSupported
+                  ? 'The sender and HTTPS callbacks are configured. Each live message still requires a saved lead, verified eligibility and current recorded consent; submission is not delivery.'
+                  : channelStatus?.sms?.status === 'sender_verification_required'
+                    ? 'Credentials are configured, but this workspace sender number has not been verified.'
+                    : channelStatus?.sms?.status === 'https_webhooks_required'
+                      ? 'The sender is verified; the HTTPS inbound and status callback URLs are still required.'
+                      : 'Twilio Account SID, auth token and sender number are not fully configured.'}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
       <div className="grid gap-5 md:grid-cols-2">
         <form className="space-y-2" onSubmit={event => { event.preventDefault(); void run('meta', '/api/outreach/whatsapp/connect-number', { phoneNumberId: metaPhoneNumberId.trim() }, 'WhatsApp number verified'); }}>
