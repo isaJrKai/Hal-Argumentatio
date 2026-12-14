@@ -5986,7 +5986,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
         }
       }
     }
-    if (probe.httpReachable) {
+    if (probe.httpReachable && !technicalAudit) {
       recommendedFixes.push('Run Lighthouse or Google PageSpeed Insights for measured performance, accessibility and Core Web Vitals.');
     }
 
@@ -6033,7 +6033,10 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       dnsResolved: report.dnsResolved,
       httpReachable: report.httpReachable,
       sslStatus: report.sslStatus,
-      pageSpeedStatus: report.pageSpeedStatus
+      pageSpeedStatus: report.pageSpeedStatus,
+      technicalSeoStatus: report.technicalSeoStatus,
+      seoHealthScore: report.seoHealthScore,
+      issueCount: technicalAudit?.issues.length ?? null
     };
     const workEvent = {
       contractorId,
@@ -6094,15 +6097,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
             pageSpeedStatus: report.pageSpeedStatus
           })
         });
-        await recordWorkEvent(tx, {
-          ...workEvent,
-          payload: {
-            ...auditEvidence,
-            technicalSeoStatus: report.technicalSeoStatus,
-            seoHealthScore: report.seoHealthScore,
-            issueCount: technicalAudit?.issues.length ?? null
-          }
-        });
+        await recordWorkEvent(tx, workEvent);
       });
     } else {
       await recordWorkEvent(pgDb, workEvent);
