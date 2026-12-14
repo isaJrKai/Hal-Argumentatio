@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../src/lib/gemini.ts', import.meta.url), 'utf8');
+const nemotronService = readFileSync(new URL('../../src/services/nemotron.ts', import.meta.url), 'utf8');
+const landingGenerator = readFileSync(new URL('../../src/services/landingGenerator.ts', import.meta.url), 'utf8');
 const configStart = source.indexOf('const config: any = {');
 const configEnd = source.indexOf('\n        };', configStart);
 const geminiConfig = source.slice(configStart, configEnd);
@@ -13,6 +15,15 @@ describe('Gemini 3.8 Flash runtime compatibility', () => {
     expect(geminiConfig).not.toMatch(/\btemperature\s*:/);
     expect(geminiConfig).not.toMatch(/\btop_p\s*:/);
     expect(geminiConfig).not.toMatch(/\btop_k\s*:/);
+    expect(source).not.toMatch(/\btemperature\s*:/);
+    expect(source).not.toMatch(/\btop_p\s*:/);
+    expect(source).not.toMatch(/\btop_k\s*:/);
+    const callGeminiStart = nemotronService.indexOf('export async function callGemini(');
+    const callGeminiEnd = nemotronService.indexOf('/**\n * Dual-Drive Co-Synthesis', callGeminiStart);
+    expect(callGeminiStart).toBeGreaterThanOrEqual(0);
+    expect(callGeminiEnd).toBeGreaterThan(callGeminiStart);
+    expect(nemotronService.slice(callGeminiStart, callGeminiEnd)).not.toMatch(/\btemperature\s*:/);
+    expect(landingGenerator).not.toMatch(/\btemperature\s*:/);
   });
 
   it('does not retry grounding after a HAL tool has executed', () => {
