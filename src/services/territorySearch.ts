@@ -53,8 +53,8 @@ async function geocodeBusiness(address: string, businessName: string, city: stri
   };
 }
 
-async function lookupGooglePlace(businessName: string, city: string) {
-  const key = process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
+async function lookupGooglePlace(businessName: string, city: string, tenantApiKey?: string) {
+  const key = tenantApiKey || process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY;
   if (!key) return null;
   const response = await fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',
@@ -105,13 +105,20 @@ export async function searchTerritoryBusinesses(input: {
   niche: string;
   limit?: number;
   preferredAI?: string;
+  tenantCredentials?: { gemini?: string; googleMaps?: string };
 }): Promise<{ city: string; niche: string; count: number; providers: { discovery: string; geocoding: string; reviews: string }; results: TerritoryBusinessResult[] }> {
   const city = String(input.city || '').trim();
   const niche = String(input.niche || '').trim();
   if (!city || !niche) throw new Error('A city/territory and trade or business type are required.');
   if (city.length > 160 || niche.length > 120) throw new Error('Search terms exceed the allowed length.');
   const limit = Math.min(50, Math.max(1, Math.floor(Number(input.limit) || 20)));
-  const candidates = await harvestRealBusinesses(city, niche, input.preferredAI, limit);
+  const candidates = await harvestRealBusinesses(
+    city,
+    niche,
+    input.preferredAI || (input.tenantCredentials?.gemini ? 'gemini' : undefined),
+    limit,
+    { gemini: input.tenantCredentials?.gemini }
+  );
   const results = await Promise.all(candidates.map(async candidate => {
     let geocoded: Awaited<ReturnType<typeof geocodeBusiness>> = null;
     let place: Awaited<ReturnType<typeof lookupGooglePlace>> = null;
@@ -122,7 +129,7 @@ export async function searchTerritoryBusinesses(input: {
       warnings.push(error?.message || 'Location lookup unavailable.');
     }
     try {
-      place = await lookupGooglePlace(candidate.businessName, city);
+      place = await lookupGooglePlace(candidate.businessName, city, input.tenantCredentials?.googleMaps);
     } catch (error: any) {
       warnings.push(error?.message || 'Google Places lookup unavailable.');
     }
