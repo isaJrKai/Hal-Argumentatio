@@ -25,8 +25,9 @@ describe('integration credential and sender setup', () => {
 
   it('provides encrypted setup controls for Resend, Twilio and WhatsApp', () => {
     expect(communicationsPanel).toContain("channel: 'email'");
-    expect(communicationsPanel).toContain("channel: 'sms'");
-    expect(communicationsPanel).toContain("channel: 'whatsapp'");
+    expect(communicationsPanel).toContain("await post('/api/outreach/bridges/configure', { channel, settings })");
+    expect(communicationsPanel).toContain("'sms',\n            'sms',");
+    expect(communicationsPanel).toContain("'whatsapp',\n            'whatsapp',");
     expect(communicationsPanel).toContain('accountSid: twilioAccountSid.trim()');
     expect(communicationsPanel).toContain('authToken: twilioAuthToken.trim()');
     expect(communicationsPanel).toContain('accessToken: whatsappAccessToken.trim()');
