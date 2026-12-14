@@ -95,7 +95,6 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. You produce objective, analytical, short learning insights without marketing fluff. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -170,7 +169,6 @@ Return your response strictly as a raw JSON object matching this structure:
           config: {
             systemInstruction: "You are HAL, a Swiss-style, highly professional AI Business Operating Intelligence system. Always output valid JSON.",
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -262,7 +260,6 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -311,7 +308,6 @@ Return your response in a raw JSON object format (no markdown blocks, no code bl
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
 
@@ -445,7 +441,6 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
             model,
             contents: prompt,
             config: {
-              temperature: 0.2,
               tools: [{ googleSearch: {} }],
             }
           });
@@ -484,7 +479,6 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.2,
           }
         });
         const text = fallbackResponse.text || "[]";
@@ -609,7 +603,6 @@ export async function callGeminiWithTools(
     try {
       const config: any = {
         systemInstruction,
-        temperature: 0.4,
         responseMimeType,
         tools: [{ functionDeclarations: declarations }]
       };
@@ -1001,7 +994,6 @@ RESPONSE STANDARD
       try {
         const config: any = {
           systemInstruction,
-          temperature: 0.3,
           abortSignal: AbortSignal.timeout(45_000),
           automaticContinuation: false
         };
