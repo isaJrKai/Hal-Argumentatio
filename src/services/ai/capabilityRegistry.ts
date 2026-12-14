@@ -36,11 +36,11 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
   {
     id: 'workflow.tasks.manage',
     name: 'Manage work queue',
-    description: 'Create and inspect tenant-owned work tasks; execution remains constrained by task policy.',
+    description: 'Create and inspect tenant-owned work tasks, including registered Hermes Lab draft generation; execution remains constrained by task policy.',
     category: 'workflow',
     risk: 'draft_write',
     status: 'active',
-    toolNames: ['hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task'],
+    toolNames: ['hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hermes_synthesize_lab_asset'],
     approvalRequired: false
   },
   {
