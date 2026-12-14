@@ -93,6 +93,44 @@ describe('HAL integration catalogue', () => {
     });
   });
 
+  it('requires Resend sender configuration before the email adapter is ready to probe', () => {
+    const withoutSender = buildIntegrationHealth({
+      tenantCredentials: { resend: 'tenant-resend-key' },
+      runtimeConfiguration: { resend: false }
+    });
+    expect(withoutSender.find(row => row.id === 'resend')).toMatchObject({
+      configured: true,
+      runtimeReadiness: 'runtime_configuration_required',
+      health: 'unverified'
+    });
+
+    const withSender = buildIntegrationHealth({
+      tenantCredentials: { resend: 'tenant-resend-key' },
+      runtimeConfiguration: { resend: true }
+    });
+    expect(withSender.find(row => row.id === 'resend')?.runtimeReadiness).toBe('ready_to_probe');
+  });
+
+  it('requires complete channel runtime prerequisites before treating Twilio and WhatsApp as ready', () => {
+    const rows = buildIntegrationHealth({
+      tenantConfiguration: { twilio: true, whatsapp: true },
+      runtimeConfiguration: { twilio: false, whatsapp: false }
+    });
+    expect(rows.find(row => row.id === 'twilio')?.runtimeReadiness).toBe('runtime_configuration_required');
+    expect(rows.find(row => row.id === 'whatsapp')?.runtimeReadiness).toBe('runtime_configuration_required');
+  });
+
+  it('treats the inbound CRM webhook as deployment-owned and not ready without its secret', () => {
+    const missing = buildIntegrationHealth({ tenantCredentials: {} });
+    expect(missing.find(row => row.id === 'crmWebhook')?.runtimeReadiness).toBe('credentials_missing');
+
+    const ready = buildIntegrationHealth({
+      tenantCredentials: {},
+      deploymentCredentials: { crmWebhook: true }
+    });
+    expect(ready.find(row => row.id === 'crmWebhook')?.runtimeReadiness).toBe('ready_to_probe');
+  });
+
   it('does not let the connector catalogue label any provider healthy without evidence', () => {
     const rows = buildIntegrationHealth({
       tenantCredentials: { gemini: 'tenant-gemini', anthropic: 'tenant-anthropic', openai: 'tenant-openai' },
