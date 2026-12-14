@@ -657,7 +657,7 @@ describe('client project HTTP route tenant isolation', () => {
     if (!dbAvailable) return ctx.skip();
 
     const [project] = (await pool.query(
-      'SELECT id, status FROM client_projects WHERE lead_id = $1 AND contractor_id = $2',
+      'SELECT id, status, updated_at FROM client_projects WHERE lead_id = $1 AND contractor_id = $2',
       [leadConcurrentA, tenantA]
     )).rows;
     expect(project).toBeTruthy();
