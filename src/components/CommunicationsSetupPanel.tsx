@@ -5,7 +5,12 @@ import { Card } from './ui/Card';
 export function CommunicationsSetupPanel() {
   const { toast } = useToast();
   const [metaPhoneNumberId, setMetaPhoneNumberId] = useState('');
+  const [whatsappAccessToken, setWhatsappAccessToken] = useState('');
+  const [twilioAccountSid, setTwilioAccountSid] = useState('');
+  const [twilioAuthToken, setTwilioAuthToken] = useState('');
   const [twilioPhoneNumber, setTwilioPhoneNumber] = useState('');
+  const [resendSenderEmail, setResendSenderEmail] = useState('');
+  const [resendSenderName, setResendSenderName] = useState('');
   const [leadId, setLeadId] = useState('');
   const [consentStatus, setConsentStatus] = useState<'opted_in' | 'opted_out'>('opted_in');
   const [consentSource, setConsentSource] = useState<'written' | 'verbal' | 'web_form'>('written');
@@ -38,7 +43,7 @@ export function CommunicationsSetupPanel() {
     void refreshChannelStatus();
   }, []);
 
-  const post = async (path: string, payload: Record<string, string>) => {
+  const post = async (path: string, payload: Record<string, unknown>) => {
     const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
     if (!token) throw new Error('Sign in again before configuring communications.');
     const response = await fetch(path, {
@@ -59,6 +64,63 @@ export function CommunicationsSetupPanel() {
       toast({ variant: 'success', title: success, description: 'The request completed successfully.' });
     } catch (error: any) {
       toast({ variant: 'danger', title: 'Configuration not completed', description: error?.message || 'Please try again.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveBridgeAndVerify = async (
+    key: string,
+    channel: 'whatsapp' | 'sms',
+    settings: Record<string, unknown>,
+    verifyPath: string,
+    verifyPayload: Record<string, unknown>,
+    clearSecrets: () => void,
+    successTitle: string
+  ) => {
+    setBusy(key);
+    try {
+      await post('/api/outreach/bridges/configure', { channel, settings });
+      clearSecrets();
+      try {
+        await post(verifyPath, verifyPayload);
+        await refreshChannelStatus();
+        toast({ variant: 'success', title: successTitle, description: 'Credentials were saved encrypted and the provider verified ownership of this sender.' });
+      } catch (verificationError: any) {
+        await refreshChannelStatus();
+        toast({
+          variant: 'warning',
+          title: 'Credentials saved; verification incomplete',
+          description: verificationError?.message || 'The encrypted settings were saved, but the provider did not verify the sender. Review the readiness status and retry verification.'
+        });
+      }
+    } catch (error: any) {
+      toast({ variant: 'danger', title: 'Credentials not saved', description: error?.message || 'The encrypted settings could not be saved.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveEmailSender = async () => {
+    setBusy('email');
+    try {
+      await post('/api/outreach/bridges/configure', {
+        channel: 'email',
+        settings: {
+          provider: 'resend',
+          senderEmail: resendSenderEmail.trim(),
+          senderName: resendSenderName.trim(),
+          enabled: true
+        }
+      });
+      await refreshChannelStatus();
+      toast({
+        variant: 'success',
+        title: 'Email sender saved',
+        description: 'Sender details are encrypted. Resend still needs a saved API key and a successful provider-backed send before delivery can be considered verified.'
+      });
+    } catch (error: any) {
+      toast({ variant: 'danger', title: 'Email sender not saved', description: error?.message || 'The sender details could not be saved.' });
     } finally {
       setBusy(null);
     }
@@ -119,20 +181,64 @@ export function CommunicationsSetupPanel() {
         )}
       </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <form className="space-y-2" onSubmit={event => { event.preventDefault(); void run('meta', '/api/outreach/whatsapp/connect-number', { phoneNumberId: metaPhoneNumberId.trim() }, 'WhatsApp number verified'); }}>
-          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">Meta WhatsApp phone-number ID</label>
+        <form className="space-y-2" onSubmit={event => {
+          event.preventDefault();
+          void saveBridgeAndVerify(
+            'whatsapp',
+            'whatsapp',
+            { accessToken: whatsappAccessToken.trim(), phoneNumberId: metaPhoneNumberId.trim(), enabled: true },
+            '/api/outreach/whatsapp/connect-number',
+            { phoneNumberId: metaPhoneNumberId.trim() },
+            () => setWhatsappAccessToken(''),
+            'WhatsApp number verified'
+          );
+        }}>
+          <h4 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">WhatsApp inbound credentials</h4>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Meta system-user access token</label>
+          <input type="password" autoComplete="new-password" className={fieldClass} value={whatsappAccessToken} onChange={event => setWhatsappAccessToken(event.target.value)} placeholder="Paste workspace Meta token" required />
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">WhatsApp phone-number ID</label>
           <input className={fieldClass} value={metaPhoneNumberId} onChange={event => setMetaPhoneNumberId(event.target.value)} placeholder="Numeric Meta phone-number ID" required />
-          <button className={buttonClass} disabled={busy !== null || !metaPhoneNumberId.trim()} type="submit">{busy === 'meta' ? 'Verifying…' : 'Verify WhatsApp number'}</button>
-          <p className="text-[11px] text-zinc-500">Meta verifies the ID using this workspace's saved access token before tenant routing is enabled.</p>
+          <button className={buttonClass} disabled={busy !== null || !whatsappAccessToken.trim() || !metaPhoneNumberId.trim()} type="submit">{busy === 'whatsapp' ? 'Saving and verifying…' : 'Save and verify number'}</button>
+          <p className="text-[11px] text-zinc-500">The token is encrypted server-side. Signed inbound also requires the deployment Meta app secret and verify token. WhatsApp outbound remains unavailable.</p>
         </form>
 
-        <form className="space-y-2" onSubmit={event => { event.preventDefault(); void run('twilio', '/api/outreach/sms/connect-number', { phoneNumber: twilioPhoneNumber.trim() }, 'Twilio sender verified'); }}>
-          <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">Twilio sender number (E.164)</label>
+        <form className="space-y-2" onSubmit={event => {
+          event.preventDefault();
+          void saveBridgeAndVerify(
+            'sms',
+            'sms',
+            { provider: 'twilio', accountSid: twilioAccountSid.trim(), authToken: twilioAuthToken.trim(), virtualNumber: twilioPhoneNumber.trim(), enabled: true },
+            '/api/outreach/sms/connect-number',
+            { phoneNumber: twilioPhoneNumber.trim() },
+            () => { setTwilioAccountSid(''); setTwilioAuthToken(''); },
+            'Twilio sender verified'
+          );
+        }}>
+          <h4 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Twilio SMS credentials</h4>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Account SID</label>
+          <input className={fieldClass} value={twilioAccountSid} onChange={event => setTwilioAccountSid(event.target.value)} placeholder="AC…" autoComplete="off" required />
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Auth token</label>
+          <input type="password" autoComplete="new-password" className={fieldClass} value={twilioAuthToken} onChange={event => setTwilioAuthToken(event.target.value)} placeholder="Twilio auth token" required />
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Sender number (E.164)</label>
           <input className={fieldClass} value={twilioPhoneNumber} onChange={event => setTwilioPhoneNumber(event.target.value)} placeholder="+15551234567" required />
-          <button className={buttonClass} disabled={busy !== null || !twilioPhoneNumber.trim()} type="submit">{busy === 'twilio' ? 'Verifying…' : 'Verify Twilio sender'}</button>
-          <p className="text-[11px] text-zinc-500">Twilio checks that the sender number belongs to this workspace's saved account.</p>
+          <button className={buttonClass} disabled={busy !== null || !twilioAccountSid.trim() || !twilioAuthToken.trim() || !twilioPhoneNumber.trim()} type="submit">{busy === 'sms' ? 'Saving and verifying…' : 'Save and verify sender'}</button>
+          <p className="text-[11px] text-zinc-500">Credentials are encrypted. A verified sender and HTTPS inbound/status callback URLs are still required before live SMS can be submitted; every send also requires recorded consent.</p>
         </form>
       </div>
+
+      <form className="mt-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]" onSubmit={event => { event.preventDefault(); void saveEmailSender(); }}>
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Resend sender email</label>
+          <input type="email" className={fieldClass} value={resendSenderEmail} onChange={event => setResendSenderEmail(event.target.value)} placeholder="mail@yourdomain.com" required />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Sender name</label>
+          <input className={fieldClass} value={resendSenderName} onChange={event => setResendSenderName(event.target.value)} placeholder="Your business name" maxLength={120} />
+        </div>
+        <div className="flex items-end">
+          <button className={buttonClass} disabled={busy !== null || !resendSenderEmail.trim()} type="submit">{busy === 'email' ? 'Saving…' : 'Save email sender'}</button>
+        </div>
+      </form>
 
       <div className="mt-5 border-t border-zinc-100 dark:border-zinc-800 pt-4">
         <h4 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">SMS consent record</h4>
