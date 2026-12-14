@@ -26,6 +26,25 @@ describe('Gemini 3.8 Flash runtime compatibility', () => {
     expect(landingGenerator).not.toMatch(/\btemperature\s*:/);
   });
 
+  it('validates every Gemini function-call ID before executing any tool and echoes it in responses', () => {
+    const helperStart = source.indexOf('for (let round = 0; round < 5 && response?.functionCalls?.length; round += 1)');
+    const helperPreflight = source.indexOf('for (const call of response.functionCalls)', helperStart);
+    const helperExecute = source.indexOf('result = await execute(call.name', helperStart);
+    const mainStart = source.indexOf('while (response?.functionCalls?.length && toolRuntime && round < 5)');
+    const mainPreflight = source.indexOf('for (const call of calls)', mainStart);
+    const mainExecute = source.indexOf('result = await toolRuntime.execute(call.name', mainStart);
+
+    expect(helperStart).toBeGreaterThanOrEqual(0);
+    expect(helperPreflight).toBeGreaterThan(helperStart);
+    expect(helperExecute).toBeGreaterThan(helperPreflight);
+    expect(mainStart).toBeGreaterThanOrEqual(0);
+    expect(mainPreflight).toBeGreaterThan(mainStart);
+    expect(mainExecute).toBeGreaterThan(mainPreflight);
+    expect(source.match(/typeof call\.id !== 'string' \|\| !call\.id\.trim\(\)/g)).toHaveLength(2);
+    expect(source).toContain('id: call.id,');
+    expect(source).toContain('no tools were executed.');
+  });
+
   it('does not retry grounding after a HAL tool has executed', () => {
     expect(source).toContain('if (usedGrounding && !toolCalls.length)');
   });
