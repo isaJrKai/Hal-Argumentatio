@@ -36,11 +36,11 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
   {
     id: 'workflow.tasks.manage',
     name: 'Manage work queue',
-    description: 'Create and inspect tenant-owned work tasks; execution remains constrained by task policy.',
+    description: 'Create and inspect tenant-owned work tasks, including registered Hermes Lab draft generation; execution remains constrained by task policy.',
     category: 'workflow',
     risk: 'draft_write',
     status: 'active',
-    toolNames: ['hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task'],
+    toolNames: ['hal_create_work_task', 'hal_list_work_tasks', 'hal_execute_hermes_work_task', 'hermes_synthesize_lab_asset'],
     approvalRequired: false
   },
   {
@@ -66,11 +66,11 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
   {
     id: 'finance.scenario.simulate',
     name: 'Simulate business scenarios',
-    description: 'Run deterministic what-if simulations without changing live budgets.',
+    description: 'Planned capability. It remains unavailable until measured campaign-specific performance and a validated marginal-response model are connected.',
     category: 'finance',
     risk: 'bounded_execution',
-    status: 'active',
-    toolNames: ['hal_run_what_if_simulation'],
+    status: 'planned',
+    toolNames: [],
     approvalRequired: false
   },
   {
@@ -84,6 +84,26 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
     approvalRequired: false
   },
   {
+    id: 'crm.leads.transition',
+    name: 'Record a verified CRM stage transition',
+    description: 'With an explicit operator request and a factual evidence note, move only verified, non-synthetic leads to qualified or sales-accepted, or reactivate a verified dormant lead. Contact, close, payment and delivery states are handled by their own evidence-backed workflows.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_update_lead_stage'],
+    approvalRequired: false
+  },
+  {
+    id: 'crm.proposals.create_draft',
+    name: 'Create a proposal draft',
+    description: 'Create a tenant-owned proposal draft from a verified non-synthetic lead and explicit commercial pricing. Approval, client acceptance and outbound delivery remain separate human-controlled workflows.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_create_proposal_draft'],
+    approvalRequired: false
+  },
+  {
     id: 'territory.search',
     name: 'Search business territories',
     description: 'Discover businesses by trade and city using the shared map territory-search service, including sourced coordinates and optional licensed review enrichment. Results are candidates only and are not automatically imported or contacted.',
@@ -91,6 +111,16 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
     risk: 'read_only',
     status: 'active',
     toolNames: ['hal_search_territory'],
+    approvalRequired: false
+  },
+  {
+    id: 'territory.import',
+    name: 'Import discovered prospects',
+    description: 'Search a requested city and trade, then add source-returned candidates to the authenticated CRM workspace. Every imported candidate remains unverified and receives a human qualification task; no outreach is sent.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_discover_and_import_territory'],
     approvalRequired: false
   },
   {

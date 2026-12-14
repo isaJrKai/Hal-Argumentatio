@@ -7,7 +7,6 @@ import {
   halLoops, 
   halLoopEvents, 
   auditLogs,
-  revenueSimulations,
   campaigns,
   clientProjects,
   communicationsOutbox,
@@ -17,7 +16,11 @@ import {
   hermesLabArtifacts,
   leadEvents,
   winLossRecords,
-  revenueOutcomes
+  revenueOutcomes,
+  proposals,
+  invoices,
+  invoicePayments,
+  leadAttribution
 } from '../../db/schema.ts';
 import { eq, and, desc, gte, inArray, or, isNotNull } from 'drizzle-orm';
 import crypto from 'crypto';
@@ -25,7 +28,6 @@ import {
   McpToolDefinition,
   validateFinancialHealthInput,
   validateInspectAnomaliesInput,
-  validateRunWhatIfSimulationInput,
   validateGetLoopContextInput,
   validateAttachLoopIntelligenceInput
 } from './types.ts';
@@ -39,6 +41,11 @@ import { validateDomainAndDns } from '../../lib/networkVerification';
 import { executeRegisteredTool } from '../../tools/executionService';
 import { presentTerritorySearch } from '../../tools/territorySearch';
 import type { TerritorySearchToolOutput } from '../../tools/territorySearch';
+import { getConnectorCredentials } from '../../db/connectorCredentials';
+import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
+import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
+import { recordLeadStageTransition } from '../crm/leadLifecycle';
+import { createProposalDraft } from '../crm/proposalDraft';
 
 export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -110,30 +117,6 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
     }
   },
   {
-    name: 'hal_run_what_if_simulation',
-    description: 'Executes a deterministic revenue simulation model to project financial lift, CPA delta, and baseline variance for proposed budget shifts.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        scenarioType: {
-          type: 'string',
-          enum: ['budget_reallocation', 'cpa_target_shift', 'bid_cap_adjustment', 'conversion_rate_stress_test']
-        },
-        parameters: {
-          type: 'object',
-          properties: {
-            fromCampaign: { type: 'string' },
-            toCampaign: { type: 'string' },
-            shiftAmount: { type: 'number' },
-            targetCpa: { type: 'number' }
-          },
-          required: ['shiftAmount']
-        }
-      },
-      required: ['scenarioType', 'parameters']
-    }
-  },
-  {
     name: 'hal_get_loop_context',
     description: 'Retrieves active Phase 7 Business Operating Loop state, current stage, hypothesis notes, and critic evaluation findings.',
     inputSchema: {
@@ -202,6 +185,41 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
     }
   },
   {
+    name: 'hal_create_proposal_draft',
+    description: 'Creates an internal, persisted proposal draft for a verified non-synthetic lead using explicit whole-dollar retainer and setup pricing. It does not approve, sign, send, email, or create a contract. The operator must explicitly request the draft.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leadId: { type: 'string', description: 'Canonical verified lead ID in the authenticated workspace.' },
+        packageTier: { type: 'string', enum: ['Growth', 'Dominance', 'Enterprise'] },
+        monthlyRetainerUsd: { type: 'integer', minimum: 1 },
+        setupFeeUsd: { type: 'integer', minimum: 1 },
+        auditScores: {
+          type: 'object',
+          properties: {
+            mobileSpeedScore: { type: 'number', minimum: 0, maximum: 100 },
+            seoHealthScore: { type: 'number', minimum: 0, maximum: 100 },
+            sslStatus: { type: 'string', enum: ['secured', 'missing', 'unknown', 'unverified'] }
+          }
+        }
+      },
+      required: ['leadId', 'packageTier', 'monthlyRetainerUsd', 'setupFeeUsd']
+    }
+  },
+  {
+    name: 'hal_update_lead_stage',
+    description: 'Records a narrow, evidence-noted CRM lifecycle transition for a verified lead in the authenticated workspace. Supports only qualified, sales-accepted, or reactivated. Requires the operator to explicitly request the update and provide a factual evidence note. It cannot mark a lead contacted, closed won/lost, paid, or delivered, and it never sends outreach.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        leadId: { type: 'string', description: 'Canonical lead ID in the authenticated workspace.' },
+        targetStage: { type: 'string', enum: ['qualified', 'sal', 'reactivated'] },
+        evidenceNote: { type: 'string', minLength: 16, maxLength: 2000, description: 'Meaningful factual evidence from recorded workspace records or details explicitly supplied by the operator.' }
+      },
+      required: ['leadId', 'targetStage', 'evidenceNote']
+    }
+  },
+  {
     name: 'hal_audit_website_connectivity',
     description: 'Runs a safe, bounded public DNS and pinned HTTP/TLS connectivity audit for a website. Reports only measured connectivity evidence; it does not claim Lighthouse, PageSpeed, SEO, mobile, content, or conversion analysis. Optionally links the result to a lead owned by the authenticated tenant.',
     inputSchema: {
@@ -228,6 +246,19 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
       },
       required: ['city', 'niche']
     }
+  },
+  {
+    name: 'hal_discover_and_import_territory',
+    description: 'When the operator explicitly asks to add or import prospects, searches the requested city and trade, then imports the source-returned candidates into this authenticated workspace. Imports are tenant-scoped, deduplicated, stored as UNVERIFIED_STAGING, and each creates a human qualification task. It never contacts prospects or sends outreach.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        city: { type: 'string', description: 'Target city or territory.' },
+        niche: { type: 'string', description: 'Business type or trade.' },
+        limit: { type: 'number', description: 'Maximum candidates to discover and import, 1-50 (default 10).' }
+      },
+      required: ['city', 'niche']
+    }
   }
 ];
 
@@ -245,7 +276,7 @@ export async function executeMcpTool(
     case 'hal_get_operational_context': {
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) && requested > 0 ? Math.min(20, Math.floor(requested)) : 10;
-      const [events, recentLeads, recentMissions, tasks, recentCampaigns, recentRevenue, recentProjects, recentMessages, recentLeadEvents, recentWinLoss, recentRevenueOutcomes] = await Promise.all([
+      const [events, recentLeads, recentMissions, tasks, recentCampaigns, recentRevenue, recentProjects, recentMessages, recentLeadEvents, recentWinLoss, recentRevenueOutcomes, recentProposals, recentInvoices, recentInvoicePayments, recentAttribution] = await Promise.all([
         getRecentWorkEvents(pgDb, contractorId, limit),
         pgDb.select({ id: leads.id, businessName: leads.businessName, city: leads.city, niche: leads.niche, status: leads.status, websiteUrl: leads.websiteUrl, updatedAt: leads.updatedAt })
           .from(leads).where(eq(leads.contractorId, contractorId)).orderBy(desc(leads.updatedAt)).limit(limit),
@@ -265,22 +296,60 @@ export async function executeMcpTool(
         pgDb.select({ id: winLossRecords.id, leadId: winLossRecords.leadId, businessName: winLossRecords.businessName, outcome: winLossRecords.outcome, closedValueUsd: winLossRecords.closedValueUsd, primaryReason: winLossRecords.primaryReason, keyLesson: winLossRecords.keyLesson, closedAt: winLossRecords.closedAt })
           .from(winLossRecords).where(eq(winLossRecords.contractorId, contractorId)).orderBy(desc(winLossRecords.closedAt)).limit(limit),
         pgDb.select({ id: revenueOutcomes.id, outcomeStatus: revenueOutcomes.outcomeStatus, outcomeClassification: revenueOutcomes.outcomeClassification, predictionAccuracy: revenueOutcomes.predictionAccuracy, confidenceScore: revenueOutcomes.confidenceScore, observationStart: revenueOutcomes.observationStart, observationEnd: revenueOutcomes.observationEnd, updatedAt: revenueOutcomes.updatedAt })
-          .from(revenueOutcomes).where(eq(revenueOutcomes.contractorId, contractorId)).orderBy(desc(revenueOutcomes.updatedAt)).limit(limit)
+          .from(revenueOutcomes).where(eq(revenueOutcomes.contractorId, contractorId)).orderBy(desc(revenueOutcomes.updatedAt)).limit(limit),
+        pgDb.select({ id: proposals.id, leadId: proposals.leadId, status: proposals.status, createdAt: proposals.createdAt, approvedAt: proposals.approvedAt, signedAt: proposals.signedAt })
+          .from(proposals).where(eq(proposals.contractorId, contractorId)).orderBy(desc(proposals.createdAt)).limit(limit),
+        pgDb.select({ id: invoices.id, leadId: invoices.leadId, projectId: invoices.projectId, invoiceNumber: invoices.invoiceNumber, currency: invoices.currency, amountDueMinor: invoices.amountDueMinor, status: invoices.status, issuedAt: invoices.issuedAt, dueAt: invoices.dueAt })
+          .from(invoices).where(eq(invoices.contractorId, contractorId)).orderBy(desc(invoices.issuedAt)).limit(limit),
+        pgDb.select({ id: invoicePayments.id, invoiceId: invoicePayments.invoiceId, amountMinor: invoicePayments.amountMinor, createdAt: invoicePayments.createdAt })
+          .from(invoicePayments).where(eq(invoicePayments.contractorId, contractorId)).orderBy(desc(invoicePayments.createdAt)).limit(limit),
+        pgDb.select({ id: leadAttribution.id, leadId: leadAttribution.leadId, utmSource: leadAttribution.utmSource, utmMedium: leadAttribution.utmMedium, utmCampaign: leadAttribution.utmCampaign, utmTerm: leadAttribution.utmTerm, utmContent: leadAttribution.utmContent, landingPage: leadAttribution.landingPage, touchType: leadAttribution.touchType, createdAt: leadAttribution.createdAt })
+          .from(leadAttribution).innerJoin(leads, eq(leadAttribution.leadId, leads.id))
+          .where(eq(leads.contractorId, contractorId)).orderBy(desc(leadAttribution.createdAt)).limit(limit)
       ]);
+      const contextTasks = tasks.map(task => ({
+        id: task.id,
+        taskType: task.taskType,
+        title: task.title,
+        status: task.status,
+        assignedWorker: task.assignedWorker,
+        priority: task.priority,
+        entityType: task.entityType,
+        entityId: task.entityId
+      }));
+      const leadRelationshipContext = buildLeadRelationshipContext({
+        leads: recentLeads,
+        leadEvents: recentLeadEvents,
+        outboundMessages: recentMessages,
+        revenue: recentRevenue,
+        projects: recentProjects,
+        workTasks: contextTasks,
+        winLoss: recentWinLoss,
+        proposals: recentProposals,
+        invoices: recentInvoices,
+        invoicePayments: recentInvoicePayments,
+        attribution: recentAttribution
+      });
+
       return {
         generatedAt: new Date().toISOString(),
         tenantScope: 'authenticated contractor only',
         recentEvents: events,
         recentLeads,
+        leadRelationshipContext,
         recentMissions,
-        workTasks: tasks.map(task => ({ id: task.id, taskType: task.taskType, title: task.title, status: task.status, assignedWorker: task.assignedWorker, priority: task.priority, entityType: task.entityType, entityId: task.entityId })),
+        workTasks: contextTasks,
         recentCampaigns,
         recentRevenue,
         recentClientProjects: recentProjects,
         recentOutboundMessages: recentMessages,
         recentLeadLifecycleEvents: recentLeadEvents,
         recentWinLossOutcomes: recentWinLoss,
-        measuredRevenueOutcomes: recentRevenueOutcomes
+        measuredRevenueOutcomes: recentRevenueOutcomes,
+        recentProposals,
+        recentInvoices,
+        recentInvoicePayments,
+        recentAcquisitionAttribution: recentAttribution
       };
     }
 
@@ -340,8 +409,8 @@ export async function executeMcpTool(
         }).returning();
         await tx.insert(workEvents).values({
           id: 'evt_' + crypto.randomUUID(), contractorId, eventType: 'task.created',
-          entityType: 'work_task', entityId: taskId, actorType: 'agent', actorId: 'mcp_agent',
-          sourceModule: 'mcp_work_queue', correlationId,
+          entityType: 'work_task', entityId: taskId, actorType: actor.actorType, actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'mcp_work_queue', correlationId,
           summary: `Agent queued task: ${title}.`,
           payload: { taskType, assignedWorker, priority, status, entityType, entityId }
         });
@@ -444,7 +513,6 @@ export async function executeMcpTool(
                   'hal_get_operational_context',
                   'hal_get_financial_health',
                   'hal_inspect_campaign_anomalies',
-                  'hal_run_what_if_simulation',
                   'hal_get_loop_context'
                 ].includes(tool.name)),
                 execute: async (toolName, toolArgs) => {
@@ -683,20 +751,6 @@ export async function executeMcpTool(
       };
     }
 
-    case 'hal_run_what_if_simulation': {
-      // Fail closed rather than persisting fabricated baseline spend, conversion
-      // value, ROAS, or confidence. A valid simulation needs measured campaign
-      // data and an explicit, tested marginal-response assumption.
-      const parsed = validateRunWhatIfSimulationInput(rawParams || {});
-      return {
-        status: 'unavailable',
-        scenarioType: parsed.scenarioType,
-        message: 'Budget simulation is unavailable until measured campaign-specific performance and a validated marginal-response model are connected. No simulation was stored and no budget was changed.',
-        simulationStored: false,
-        executionEnabled: false
-      };
-    }
-
     case 'hal_get_loop_context': {
       const parsed = validateGetLoopContextInput(rawParams || {});
       const [loop] = await pgDb
@@ -803,6 +857,144 @@ export async function executeMcpTool(
         loopId: parsed.loopId,
         currentStage: loop.currentStage,
         intelligenceAttachedAt: new Date().toISOString()
+      };
+    }
+
+    case 'hal_create_proposal_draft': {
+      const leadId = typeof rawParams?.leadId === 'string' ? rawParams.leadId.trim() : '';
+      const packageTier = typeof rawParams?.packageTier === 'string' ? rawParams.packageTier : '';
+      const monthlyRetainerUsd = typeof rawParams?.monthlyRetainerUsd === 'number' ? rawParams.monthlyRetainerUsd : NaN;
+      const setupFeeUsd = typeof rawParams?.setupFeeUsd === 'number' ? rawParams.setupFeeUsd : NaN;
+      const auditScores = rawParams?.auditScores === undefined
+        ? undefined
+        : rawParams.auditScores;
+
+      const result = await createProposalDraft(pgDb, {
+        contractorId,
+        leadId,
+        packageTier: packageTier as 'Growth' | 'Dominance' | 'Enterprise',
+        monthlyRetainerUsd,
+        setupFeeUsd,
+        auditScores,
+        actor: {
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'hal_ai_proposal'
+        }
+      });
+      if (result.kind !== 'created') throw new Error(result.error);
+
+      return {
+        success: true,
+        proposal: result.proposal,
+        approvalStatus: 'draft',
+        clientSignatureRequested: false,
+        externalCommunicationSent: false,
+        contractCreated: false,
+        message: 'Proposal draft persisted for internal review. It has not been approved, signed, emailed or sent to the client.'
+      };
+    }
+
+    case 'hal_update_lead_stage': {
+      const leadId = typeof rawParams?.leadId === 'string' ? rawParams.leadId.trim() : '';
+      const targetStage = typeof rawParams?.targetStage === 'string' ? rawParams.targetStage.trim() : '';
+      const evidenceNote = typeof rawParams?.evidenceNote === 'string' ? rawParams.evidenceNote.trim() : '';
+      const supportedStages = ['qualified', 'sal', 'reactivated'];
+      if (!leadId || leadId.length > 128 || !supportedStages.includes(targetStage) ||
+          evidenceNote.length < 16 || evidenceNote.length > 2000) {
+        throw new Error('Provide a workspace lead ID, a supported CRM stage and a meaningful evidence note between 16 and 2,000 characters.');
+      }
+
+      const [lead] = await pgDb.select().from(leads).where(and(
+        eq(leads.id, leadId),
+        eq(leads.contractorId, contractorId)
+      )).limit(1);
+      if (!lead) throw new Error('Lead not found or inaccessible in this workspace.');
+
+      if (['qualified', 'sal'].includes(targetStage)) {
+        if (lead.verificationStatus !== 'VERIFIED' || lead.isSynthetic) {
+          throw new Error('Only a genuinely verified, non-synthetic lead can be qualified or sales-accepted. Run the lead grounding verification and review its evidence first.');
+        }
+      }
+      if (targetStage === 'reactivated' && lead.verificationStatus !== 'VERIFIED') {
+        throw new Error('Reactivation requires current verified lead evidence. Run grounding verification before reactivation.');
+      }
+
+      if (lead.status === targetStage) {
+        return {
+          success: true,
+          changed: false,
+          leadId: lead.id,
+          businessName: lead.businessName,
+          currentStage: lead.status,
+          message: 'The lead is already at the requested stage. No duplicate lifecycle event was created.'
+        };
+      }
+
+      const updated = await pgDb.transaction(async tx => {
+        const previousUpdatedAt = new Date(lead.updatedAt).getTime();
+        const updatedAt = new Date(Math.max(Date.now(), previousUpdatedAt + 1));
+        const [updatedLead] = await tx.update(leads).set({
+          status: targetStage,
+          updatedAt
+        }).where(and(
+          eq(leads.id, lead.id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, lead.status),
+          eq(leads.updatedAt, lead.updatedAt)
+        )).returning();
+
+        if (!updatedLead) {
+          throw new Error('The lead changed while HAL was recording this transition. Reload the workspace and try again.');
+        }
+
+        const transition = await recordLeadStageTransition(tx, {
+          leadId: lead.id,
+          businessName: lead.businessName,
+          previousStage: lead.status,
+          nextStage: targetStage,
+          dealValue: lead.predictedLtv,
+          reason: evidenceNote,
+          correlationId: lead.id,
+          actor: {
+            actorType: actor.actorType,
+            actorId: actor.actorId,
+            sourceModule: actor.sourceModule || 'hal_ai_crm'
+          }
+        });
+
+        await tx.insert(workEvents).values({
+          id: 'evt_' + crypto.randomUUID(),
+          contractorId,
+          eventType: 'lead.stage_changed',
+          entityType: 'lead',
+          entityId: lead.id,
+          actorType: actor.actorType,
+          actorId: actor.actorId,
+          sourceModule: actor.sourceModule || 'hal_ai_crm',
+          correlationId: lead.id,
+          summary: `Moved ${lead.businessName} from ${lead.status} to ${targetStage}.`,
+          payload: {
+            previousStage: lead.status,
+            currentStage: targetStage,
+            transitionEventType: transition.eventType,
+            evidenceNote
+          }
+        });
+
+        return updatedLead;
+      });
+
+      return {
+        success: true,
+        changed: true,
+        leadId: updated.id,
+        businessName: updated.businessName,
+        previousStage: lead.status,
+        currentStage: updated.status,
+        verificationStatus: updated.verificationStatus,
+        outreachExecuted: false,
+        message: `${updated.businessName} moved to ${updated.status}. No outreach or external communication was sent.`
       };
     }
 
@@ -989,6 +1181,43 @@ export async function executeMcpTool(
         evidence: run.evidence,
       };
     }
+    case 'hal_discover_and_import_territory': {
+      const city = typeof rawParams?.city === 'string' ? rawParams.city.trim() : '';
+      const niche = typeof rawParams?.niche === 'string' ? rawParams.niche.trim() : '';
+      if (!city || !niche || city.length > 160 || niche.length > 120) {
+        throw new Error('A valid city/territory and business type are required.');
+      }
+      const requested = Number(rawParams?.limit);
+      const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
+      const tenantCredentials = await getConnectorCredentials(contractorId);
+      const discovery = await searchTerritoryBusinesses({
+        city,
+        niche,
+        limit,
+        tenantCredentials: {
+          gemini: tenantCredentials.gemini,
+          googleMaps: tenantCredentials.googleMaps
+        }
+      });
+      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discovery.results, {
+        sourceModule: 'hal_ai_territory_discovery',
+        actorType: actor.actorType,
+        actorId: actor.actorId
+      });
+      return {
+        city,
+        niche,
+        discoveryCount: discovery.count,
+        providers: discovery.providers,
+        ...imported,
+        verificationRequired: imported.count > 0,
+        outreachExecuted: false,
+        message: imported.count > 0
+          ? `Imported ${imported.count} unique ${niche} prospects in ${city} and queued ${imported.queuedTasks} human review tasks. Verify each lead before outreach.`
+          : imported.message || `No new ${niche} prospects were imported for ${city}.`
+      };
+    }
+
 
     default:
       throw new Error(`Unrecognized MCP tool: ${toolName}`);

@@ -326,20 +326,10 @@ export default function SettingsPanel({
     nvidia: '',
     openai: '',
     anthropic: '',
-    stripe: '',
-    twilio: '',
-    sendgrid: '',
     googleMaps: '',
-    googleDrive: '',
-    linkedin: '',
-    salesforce: '',
-    hubspot: '',
-    mailchimp: '',
-    notion: '',
     googleAds: '',
     metaAds: '',
     ga4: '',
-    quickbooks: '',
     slack: ''
   });
   const [connectorKeySuccess, setConnectorKeySuccess] = useState<string | null>(null);
@@ -392,8 +382,68 @@ export default function SettingsPanel({
           console.warn('Connector credentials sync pending:', err);
         }
       }
-    };
-    fetchCreds();
+
+      const byId = Object.fromEntries(
+        data.connectors
+          .filter((item: any) => item && typeof item.id === 'string')
+          .map((item: any) => [item.id, item])
+      );
+      const configured = Object.fromEntries(
+        data.connectors
+          .filter((item: any) => item && typeof item.id === 'string')
+          .map((item: any) => [item.id, Boolean(item.configured)])
+      );
+      setConnectorHealth(byId);
+      setConnectorConfigured(configured);
+    } catch (error) {
+      if (retry > 0) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return refreshConnectorHealth(retry - 1);
+      }
+      console.warn('Connector health refresh failed:', error);
+    }
+  };
+
+  const connectorStatusLabel = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status) return connectorConfigured[service] ? 'Saved · unverified' : 'Not saved';
+    switch (status.runtimeReadiness) {
+      case 'ready_to_probe': return 'Ready to verify';
+      case 'model_configuration_required': return 'Model setting required';
+      case 'credential_only': return 'Credential only';
+      case 'partial_runtime': return 'Partial adapter';
+      default: return 'Not configured';
+    }
+  };
+
+  const connectorStatusDetail = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status) return 'Connector readiness has not loaded yet.';
+    switch (status.runtimeReadiness) {
+      case 'ready_to_probe':
+        return status.probe ? `Adapter available. Verification: ${status.probe}.` : 'Adapter available; run a live connection check.';
+      case 'model_configuration_required':
+        return 'Tenant key is saved. The deployment must set HAL_OPENAI_MODEL before HAL can call OpenAI.';
+      case 'credential_only':
+        return status.probe || 'Credential is stored, but no active HAL feature consumes it yet.';
+      case 'partial_runtime':
+        return status.probe || 'The adapter is only partially connected. Do not treat this as live delivery.';
+      default:
+        return 'No credential is saved for this workspace.';
+    }
+  };
+
+  const connectorStatusClass = (service: string): string => {
+    const status = connectorHealth[service];
+    if (!status?.configured) return 'bg-warning-dim text-warning';
+    if (status.runtimeReadiness === 'credential_only' || status.runtimeReadiness === 'partial_runtime') {
+      return 'bg-bg-base text-text-secondary border border-border-dim';
+    }
+    return 'bg-warning-dim text-warning';
+  };
+
+  useEffect(() => {
+    void refreshConnectorHealth();
   }, []);
 
   const handleSaveConnectorKey = async (service: string, keyVal: string) => {
@@ -419,7 +469,8 @@ export default function SettingsPanel({
 
       setConnectorConfigured(prev => ({ ...prev, [service]: true }));
       setConnectorKeys(prev => ({ ...prev, [service]: '' }));
-      setConnectorKeySuccess(`${service.toUpperCase()} credential saved securely. Provider connectivity has not been tested.`);
+      await refreshConnectorHealth();
+      setConnectorKeySuccess(`${service.toUpperCase()} credential saved securely. The catalogue status has been refreshed; live connectivity still requires a provider-specific check.`);
     } catch (err: any) {
       setConnectorKeySuccess(`Could not save ${service.toUpperCase()} credential: ${err.message || 'request failed'}`);
     } finally {
@@ -1122,8 +1173,8 @@ export default function SettingsPanel({
               <div key={provider.id} className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
                 <div className="flex justify-between items-center">
                   <span className="flex min-w-0 items-center gap-2.5"><ProviderBrandIcon brand={provider.brand} label={provider.label} /><span className="font-semibold text-[12px] text-text-primary normal-case tracking-normal">{provider.label}</span></span>
-                  <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured[provider.id] ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                    {connectorConfigured[provider.id] ? 'Saved' : 'Not saved'}
+                  <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass(provider.id)}`}>
+                    {connectorStatusLabel(provider.id)}
                   </span>
                 </div>
                 <input
@@ -1135,7 +1186,7 @@ export default function SettingsPanel({
                   className={`w-full border rounded-lg p-3 focus:outline-none focus:border-accent text-inherit text-sm ${innerBg} ${borderCol}`}
                 />
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs text-text-secondary">{connectorConfigured[provider.id] ? 'Credential saved' : 'Not saved'}</span>
+                  <span className="text-xs text-text-secondary">{connectorStatusLabel(provider.id)}</span>
                   <button type="button" onClick={() => handleSaveConnectorKey(provider.id, connectorKeys[provider.id])} disabled={connectorSaving[provider.id] || !connectorKeys[provider.id].trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
                     {connectorSaving[provider.id] ? 'Saving…' : 'Save credential'}
                   </button>
@@ -1143,81 +1194,20 @@ export default function SettingsPanel({
                 <span className="text-[11px] text-text-secondary block">Stored encrypted. HAL uses this workspace key for live assistant requests; System Health can test provider access.</span>
               </div>
             ))}
-            {/* Stripe */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="stripe" label="Stripe" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Stripe Billing</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.stripe || connectorKeys.stripe ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.stripe || connectorKeys.stripe ? 'Saved' : 'Not saved'}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.stripe}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, stripe: e.target.value }))}
-                placeholder="sk_live_..."
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('stripe', connectorKeys.stripe)} disabled={connectorSaving.stripe || !connectorKeys.stripe.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.stripe ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: STRIPE_SECRET_KEY</span>
-            </div>
-
-            {/* Twilio */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="twilio" label="Twilio" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Twilio SMS</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.twilio || connectorKeys.twilio ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.twilio || connectorKeys.twilio ? 'Saved' : 'Not saved'}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.twilio}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, twilio: e.target.value }))}
-                placeholder="AC... (Auth Token)"
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('twilio', connectorKeys.twilio)} disabled={connectorSaving.twilio || !connectorKeys.twilio.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.twilio ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: TWILIO_AUTH_TOKEN</span>
-            </div>
-
-            {/* SendGrid */}
-            <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
-              <div className="flex justify-between items-center">
-                <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="sendgrid" label="SendGrid" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">SendGrid Mail</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.sendgrid || connectorKeys.sendgrid ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.sendgrid || connectorKeys.sendgrid ? 'Saved' : 'Not saved'}
-                </span>
-              </div>
-              <input
-                type="password"
-                value={connectorKeys.sendgrid}
-                onChange={(e) => setConnectorKeys(prev => ({ ...prev, sendgrid: e.target.value }))}
-                placeholder="SG..."
-                className={`w-full border rounded p-2 focus:outline-none focus:border-accent text-inherit font-mono text-xs ${innerBg} ${borderCol}`}
-              />
-              <div className="flex justify-end">
-                <button type="button" onClick={() => handleSaveConnectorKey('sendgrid', connectorKeys.sendgrid)} disabled={connectorSaving.sendgrid || !connectorKeys.sendgrid.trim()} className="px-3 py-2 rounded-md bg-accent text-black text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-accent/85 transition-colors">
-                  {connectorSaving.sendgrid ? 'Saving…' : 'Save credential'}
-                </button>
-              </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Key: SENDGRID_API_KEY</span>
+            <div className={`border p-4 rounded-xl space-y-2 ${innerBg} ${borderCol}`}>
+              <div className="font-semibold text-[12px] text-text-primary">Billing and alternate email providers</div>
+              <p className="text-[11px] text-text-secondary leading-relaxed">
+                Stripe and SendGrid credentials are not accepted here because HAL has no active runtime adapters for them. Email dispatch currently uses Resend. Do not store unused provider secrets.
+              </p>
+              <span className="text-[10px] font-mono uppercase text-text-dim">Not connected · no active adapter</span>
             </div>
 
             {/* Google Maps */}
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="googlemaps" label="Google Maps" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Google Maps Platform</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.googleMaps || connectorKeys.googleMaps ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.googleMaps || connectorKeys.googleMaps ? 'Saved' : 'Not saved'}
+                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('googleMaps')}`}>
+                  {connectorStatusLabel('googleMaps')}
                 </span>
               </div>
               <input
@@ -1239,8 +1229,8 @@ export default function SettingsPanel({
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="googleads" label="Google Ads" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Google Ads</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.googleAds || connectorKeys.googleAds ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.googleAds || connectorKeys.googleAds ? 'Saved' : 'Not saved'}
+                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('googleAds')}`}>
+                  {connectorStatusLabel('googleAds')}
                 </span>
               </div>
               <input
@@ -1264,8 +1254,8 @@ export default function SettingsPanel({
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="meta" label="Meta" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Meta Marketing</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.metaAds || connectorKeys.metaAds ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.metaAds || connectorKeys.metaAds ? 'Saved' : 'Not saved'}
+                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('metaAds')}`}>
+                  {connectorStatusLabel('metaAds')}
                 </span>
               </div>
               <input
@@ -1287,8 +1277,8 @@ export default function SettingsPanel({
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="googleanalytics" label="Google Analytics" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">GA4 & Search Console</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.ga4 || connectorKeys.ga4 ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.ga4 || connectorKeys.ga4 ? 'Saved' : 'Not saved'}
+                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('ga4')}`}>
+                  {connectorStatusLabel('ga4')}
                 </span>
               </div>
               <input
@@ -1310,8 +1300,8 @@ export default function SettingsPanel({
             <div className={`border p-4 rounded-xl space-y-3 transition-colors hover:border-accent/40 ${innerBg} ${borderCol}`}>
               <div className="flex justify-between items-center">
                 <span className="flex items-center gap-2.5"><ProviderBrandIcon brand="slack" label="Slack" /><span className="text-[12px] font-semibold normal-case tracking-normal text-text-primary">Slack Operations</span></span>
-                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorConfigured.slack || connectorKeys.slack ? 'bg-positive/20 text-positive' : 'bg-warning-dim text-warning'}`}>
-                  {connectorConfigured.slack || connectorKeys.slack ? 'Saved' : 'Not saved'}
+                <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${connectorStatusClass('slack')}`}>
+                  {connectorStatusLabel('slack')}
                 </span>
               </div>
               <input

@@ -8,7 +8,7 @@ This guide separates deployment-owned infrastructure from buyer-configurable int
 - JWT signing secrets and encryption keys (`JWT_SECRET`, `LEAD_ENCRYPTION_KEY_B64`, `HAL_LEGACY_ENCRYPTION_KEY_B64`).
 - MCP server authentication and tenant bootstrap values (`MCP_SECRET`, `HAL_MCP_CONTRACTOR_ID`).
 - Webhook signing secrets and allow-lists (`HAL_WEBHOOK_SIGNING_SECRET`, `HAL_CRM_WEBHOOK_SECRET`, `HAL_WEBHOOK_ALLOWED_HOSTS`).
-- SMTP credentials and private OAuth client secrets.
+- Private OAuth client secrets and webhook signing credentials. SMTP settings are not supported by the active Resend-only email adapter.
 - Any deployment-only credentials used to bootstrap the application or access its infrastructure.
 
 These belong in the hosting provider's protected environment/secrets manager. They must never be committed to Git, included in browser bundles, logged, or displayed back to a user. A buyer taking ownership should replace them with credentials from their own infrastructure during a documented handover.
@@ -26,6 +26,7 @@ AI provider runtime wiring:
 - Resend password-reset delivery still reads deployment-level `RESEND_API_KEY` or a legacy bootstrap path; saving a tenant Resend key is not proof it is used.
 - Meta credentials are stored in the tenant vault. The access token and ad-account identifier are configuration only; Meta API connectivity and ad operations are not verified by saving them.
 - Google Workspace uses its separate OAuth flow; it is not the same as saving a Google API key.
+- Tenant Google Maps credentials are passed server-side into territory enrichment; the status remains configured-but-unverified until a live request is measured.
 
 Before marking any provider operational, implement and test:
 1. A documented purpose and required credential set.

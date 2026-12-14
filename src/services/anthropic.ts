@@ -57,12 +57,38 @@ export async function callAnthropicWithTools(args: {
     }
 
     if (!response.ok) {
+      if (toolCalls.length) {
+        return {
+          text: 'Anthropic returned an error after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
+          toolCalls,
+          model
+        };
+      }
       const detail = (await response.text()).slice(0, 500);
       throw new Error(`Anthropic Messages API failed (${response.status}): ${detail}`);
     }
 
-    const payload: any = await response.json();
+    let payload: any;
+    try {
+      payload = await response.json();
+    } catch {
+      if (toolCalls.length) {
+        return {
+          text: 'Anthropic returned an unreadable response after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
+          toolCalls,
+          model
+        };
+      }
+      throw new Error('Anthropic returned an invalid Messages API payload.');
+    }
     const blocks = Array.isArray(payload.content) ? payload.content : [];
+    if (!Array.isArray(payload.content) && toolCalls.length) {
+      return {
+        text: 'Anthropic returned an incomplete response after HAL tool execution. Review each recorded result in Work Queue and Work History; HAL did not retry those actions.',
+        toolCalls,
+        model: typeof payload.model === 'string' ? payload.model : model
+      };
+    }
     const text = blocks.filter((block: any) => block.type === 'text' && typeof block.text === 'string')
       .map((block: any) => block.text).join('\n').trim();
     const calls = blocks.filter((block: any) => block.type === 'tool_use' && typeof block.name === 'string');

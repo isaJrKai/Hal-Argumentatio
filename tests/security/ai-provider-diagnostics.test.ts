@@ -54,5 +54,12 @@ describe('live AI provider diagnostics', () => {
     expect(panelSource).toContain("requestJson('/api/system/diagnostics/ai-providers', true, 'POST')");
     expect(panelSource).toContain("name: 'Live AI provider inference'");
     expect(panelSource).toContain('Live inference verified');
+    expect(panelSource).toContain("['gemini', 'anthropic', 'nemotron', 'openai']");
+    expect(panelSource).toContain("status === 'model_not_configured'");
+    expect(panelSource).toContain('Credential saved · model configuration needed');
+    const intelligencePanel = readFileSync('src/components/IntelligencePanel.tsx', 'utf8');
+    expect(intelligencePanel).toContain("setActiveAi('openai')");
+    expect(intelligencePanel).toContain("localStorage.setItem('hal_active_ai', 'openai')");
+    expect(intelligencePanel).toContain("'openai') ? saved : 'gemini'");
   });
 });

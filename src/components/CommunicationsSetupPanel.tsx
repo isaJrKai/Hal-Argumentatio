@@ -29,7 +29,12 @@ const DEFAULT_SETTINGS: CommunicationSettings = {
 export function CommunicationsSetupPanel() {
   const { toast } = useToast();
   const [metaPhoneNumberId, setMetaPhoneNumberId] = useState('');
+  const [whatsappAccessToken, setWhatsappAccessToken] = useState('');
+  const [twilioAccountSid, setTwilioAccountSid] = useState('');
+  const [twilioAuthToken, setTwilioAuthToken] = useState('');
   const [twilioPhoneNumber, setTwilioPhoneNumber] = useState('');
+  const [resendSenderEmail, setResendSenderEmail] = useState('');
+  const [resendSenderName, setResendSenderName] = useState('');
   const [leadId, setLeadId] = useState('');
   const [consentChannel, setConsentChannel] = useState<Channel>('sms');
   const [consentStatus, setConsentStatus] = useState<ConsentStatus>('opted_in');
@@ -38,6 +43,8 @@ export function CommunicationsSetupPanel() {
   const [settings, setSettings] = useState<CommunicationSettings>(DEFAULT_SETTINGS);
   const [settingsReady, setSettingsReady] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [channelStatus, setChannelStatus] = useState<any>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
 
   const token = () => localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
 
@@ -78,6 +85,7 @@ export function CommunicationsSetupPanel() {
     setBusy(key);
     try {
       await request(path, 'POST', payload);
+      await refreshChannelStatus();
       toast({ variant: 'success', title: success, description: 'The request completed successfully.' });
     } catch (error: any) {
       toast({ variant: 'danger', title: 'Configuration not completed', description: error?.message || 'Please try again.' });
@@ -160,6 +168,16 @@ export function CommunicationsSetupPanel() {
           <button className={buttonClass} disabled={busy !== null || !metaPhoneNumberId.trim()} type="submit">{busy === 'meta' ? 'Verifying…' : 'Verify inbound number'}</button>
           <p className="text-[11px] text-zinc-500">This registers inbound tenant routing. WhatsApp outbound is not available yet.</p>
         </form>
+        {channelStatus?.whatsapp?.accessToken && channelStatus?.whatsapp?.phoneNumberId && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy !== null}
+            onClick={() => void run('whatsapp-saved-verification', '/api/outreach/whatsapp/connect-number', { phoneNumberId: metaPhoneNumberId.trim() }, 'Saved WhatsApp credentials verified')}
+          >
+            {busy === 'whatsapp-saved-verification' ? 'Verifying saved number…' : 'Verify saved WhatsApp number'}
+          </button>
+        )}
 
         <form className="space-y-2" onSubmit={event => { event.preventDefault(); void run('twilio', '/api/outreach/sms/connect-number', { phoneNumber: twilioPhoneNumber.trim() }, 'Twilio sender verified'); }}>
           <label className={labelClass}>Twilio sender number (E.164)</label>
@@ -167,7 +185,31 @@ export function CommunicationsSetupPanel() {
           <button className={buttonClass} disabled={busy !== null || !twilioPhoneNumber.trim()} type="submit">{busy === 'twilio' ? 'Verifying…' : 'Verify Twilio sender'}</button>
           <p className="text-[11px] text-zinc-500">Twilio checks that the sender number belongs to this workspace before SMS can be enabled.</p>
         </form>
+        {channelStatus?.sms?.accountSid && channelStatus?.sms?.authToken && channelStatus?.sms?.virtualNumber && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy !== null}
+            onClick={() => void run('sms-saved-verification', '/api/outreach/sms/connect-number', { phoneNumber: twilioPhoneNumber.trim() }, 'Saved Twilio credentials verified')}
+          >
+            {busy === 'sms-saved-verification' ? 'Verifying saved sender…' : 'Verify saved Twilio sender'}
+          </button>
+        )}
       </div>
+
+      <form className="mt-5 grid gap-3 md:grid-cols-[1fr_1fr_auto]" onSubmit={event => { event.preventDefault(); void saveEmailSender(); }}>
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Resend sender email</label>
+          <input type="email" className={fieldClass} value={resendSenderEmail} onChange={event => setResendSenderEmail(event.target.value)} placeholder="mail@yourdomain.com" required />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">Sender name</label>
+          <input className={fieldClass} value={resendSenderName} onChange={event => setResendSenderName(event.target.value)} placeholder="Your business name" maxLength={120} />
+        </div>
+        <div className="flex items-end">
+          <button className={buttonClass} disabled={busy !== null || !resendSenderEmail.trim()} type="submit">{busy === 'email' ? 'Saving…' : 'Save email sender'}</button>
+        </div>
+      </form>
 
       <div className="mt-5 border-t border-zinc-100 dark:border-zinc-800 pt-4">
         <h4 className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Lead communication permission</h4>

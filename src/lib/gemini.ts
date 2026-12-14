@@ -346,7 +346,8 @@ export async function harvestRealBusinesses(
   city: string,
   niche: string,
   preferredAI?: string,
-  limit: number = 10
+  limit: number = 10,
+  providerApiKeys?: { gemini?: string }
 ): Promise<Array<{
   businessName: string;
   ownerName?: string;
@@ -389,7 +390,7 @@ For each business, research and provide verified details:
 
 IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside a markdown json block. Do not include introductory text or commentary outside the JSON block.`;
 
-  const activeAI = getActiveAI(preferredAI);
+  const activeAI = getActiveAI(preferredAI || (providerApiKeys?.gemini ? 'gemini' : undefined));
 
   const groundHarvestedBusinesses = async (
     items: any[],
@@ -433,7 +434,7 @@ IMPORTANT: Output ONLY a valid JSON array of objects with the keys above inside 
     }));
   };
 
-  const ai = getAIClient();
+  const ai = getAIClient(providerApiKeys?.gemini);
 
   if (ai) {
     // 1. Primary Path: Gemini with live Google Search Grounding & retry
@@ -684,6 +685,9 @@ OPERATING MODEL
 - When a user explicitly asks you to delegate analysis or an artifact revision to Hermes, create a hermes_agent_task assigned to hermes with input.message and optional input.artifactId. You may call hal_execute_hermes_work_task only for a queued Hermes task that does not require human approval. If approval is required, leave it awaiting approval and explain that a human must approve it in Work Queue.
 - Gemini, Nemotron, Anthropic, and OpenAI are model providers used for reasoning and generation; they are not independent general-purpose Work Queue executors. Tool requests are still constrained by the authenticated server capability registry and dispatcher.
 - Human operators remain responsible for approvals and consequential actions. External communications, spending, contracts, publishing, deletion, and other irreversible actions must not be represented as completed without an explicit authorized execution and receipt.
+- Use hal_update_lead_stage only when the operator explicitly asks to record a qualification, sales acceptance, or reactivation decision. The tool requires a verified, non-synthetic lead and a factual evidence note. Ground that note in loaded records or information the operator supplied; never invent evidence or move a lead merely because a prediction seems likely.
+- Use hal_create_proposal_draft only when the operator explicitly requests a proposal draft and supplies the commercial package, retainer and setup fee. The service accepts only a verified, non-synthetic lead. Never guess prices or ROI. A created draft is not approval, a contract, client acceptance or permission to send it.
+- Never use a CRM stage update to imply that outreach was sent, a deal was won/lost, a payment was received, or delivery occurred. Those outcomes must come from their dedicated application workflows and persisted evidence.
 - When a workflow spans modules, explain the relationship and the next hand-off. Prefer existing records and identifiers over creating disconnected duplicate work.
 
 APPLICATION GUIDANCE
@@ -851,11 +855,17 @@ RESPONSE STANDARD
             response = await ai.models.generateContent({ model, contents, config });
             while (response?.functionCalls?.length && toolRuntime && round < 5) {
               const calls = response.functionCalls;
+              // Fail the whole batch before running any operation if a call
+              // cannot be acknowledged with its exact provider-issued ID.
+              for (const call of calls) {
+                if (!call.name || typeof call.id !== 'string' || !call.id.trim()) {
+                  throw new Error('Gemini returned an incomplete function call; no tools were executed.');
+                }
+              }
               const modelContent = response.candidates?.[0]?.content;
               if (modelContent) contents.push(modelContent);
               const functionResponses: any[] = [];
               for (const [callIndex, call] of calls.entries()) {
-                if (!call.name) continue;
                 let result: any;
                 if (callIndex >= 4) {
                   result = { success: false, error: 'The per-round tool limit is four. Retry the remaining work in a subsequent turn.' };
@@ -868,7 +878,7 @@ RESPONSE STANDARD
                     toolCalls.push({ name: call.name, result });
                   }
                 }
-                functionResponses.push({ functionResponse: { name: call.name, ...(call.id ? { id: call.id } : {}), response: { result } } });
+                functionResponses.push({ functionResponse: { name: call.name, id: call.id, response: { result } } });
               }
               if (!functionResponses.length) break;
               contents.push({ role: 'user', parts: functionResponses });
@@ -878,7 +888,7 @@ RESPONSE STANDARD
             if (response?.text || response?.functionCalls?.length === 0) break;
           } catch (err: any) {
             lastError = err;
-            if (usedGrounding) {
+            if (usedGrounding && !toolCalls.length) {
               // Never silently turn a grounded request into an ungrounded answer.
               console.warn(`[HAL Gemini] Search Grounding failed on ${model}; preserving the grounding requirement.`);
             }
