@@ -6,7 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { isIP } from 'node:net';
 import { execSync } from 'child_process';
-import { sendResendEmail, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
+import { sendResendEmail, formatResendFromAddress, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
 import { verifySvixWebhookSignature } from './src/lib/resendWebhook';
 import { runCommunicationsOutboxWorker } from './src/services/communications/outboxWorker';
 import { verifyMetaWebhookSignature, isMetaPhoneNumberId } from './src/lib/whatsappWebhook';
@@ -6745,7 +6745,7 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
         subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
         text: decrypt(record.body_encrypted),
         idempotencyKey: record.idempotency_key
-      }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
+      }, { apiKey: bridge.email.apiKey, from: formatResendFromAddress(bridge.email.senderEmail, bridge.email.senderName) });
       return { providerMessageId: sent.providerMessageId };
     }, {
       batchSize: Number(process.env.HAL_COMMUNICATIONS_WORKER_BATCH_SIZE) || 10,
@@ -7040,7 +7040,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         idempotencyKey
       }, {
         apiKey: emailBridge.email.apiKey,
-        from: emailBridge.email.senderEmail
+        from: formatResendFromAddress(emailBridge.email.senderEmail, emailBridge.email.senderName)
       });
     } catch (err: any) {
       const providerStatus = Number(String(err?.message || '').match(/HTTP (\d{3})/i)?.[1] || 0);
