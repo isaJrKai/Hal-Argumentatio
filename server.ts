@@ -38,6 +38,7 @@ import { searchTerritoryBusinesses } from './src/services/territorySearch';
 import { ingestTerritoryCandidates } from './src/services/territoryIngestion';
 import { callNemotron } from './src/services/nemotron.ts';
 import { callAnthropicWithTools } from './src/services/anthropic';
+import { callOpenAIWithTools } from './src/services/openai';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
@@ -8952,7 +8953,8 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
 
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
   const geminiConfigured = Boolean(process.env.GEMINI_API_KEY || tenantCredentials.gemini);
-  const [gemini, nemotron, anthropic] = await Promise.all([
+  const openAiConfigured = Boolean(tenantCredentials.openai && process.env.HAL_OPENAI_MODEL);
+  const [gemini, nemotron, anthropic, openai] = await Promise.all([
     runProviderProbe(geminiConfigured, () =>
       callGemini(
         probePrompt,
@@ -8971,15 +8973,26 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
         messages: [{ role: 'user', content: probePrompt }]
       });
       return result.text;
+    }),
+    runProviderProbe(openAiConfigured, async () => {
+      const result = await callOpenAIWithTools({
+        apiKey: tenantCredentials.openai,
+        model: process.env.HAL_OPENAI_MODEL,
+        messages: [
+          { role: 'system', content: 'You are performing a provider connectivity check. Follow the requested exact response.' },
+          { role: 'user', content: probePrompt }
+        ]
+      });
+      return result.text;
     })
   ]);
 
-  const configuredCount = Number(gemini.configured) + Number(nemotron.configured) + Number(anthropic.configured);
-  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified') + Number(anthropic.status === 'verified');
+  const configuredCount = Number(gemini.configured) + Number(nemotron.configured) + Number(anthropic.configured) + Number(openai.configured);
+  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified') + Number(anthropic.status === 'verified') + Number(openai.status === 'verified');
   return res.json({
     testedAt: new Date().toISOString(),
     overall: configuredCount === 0 ? 'not_configured' : verifiedCount === configuredCount ? 'verified' : 'degraded',
-    providers: { gemini, nemotron, anthropic }
+    providers: { gemini, nemotron, anthropic, openai }
   });
 });
 
