@@ -84,6 +84,16 @@ export const HAL_CAPABILITY_REGISTRY: readonly HalCapability[] = [
     approvalRequired: false
   },
   {
+    id: 'crm.leads.transition',
+    name: 'Record a verified CRM stage transition',
+    description: 'With an explicit operator request and a factual evidence note, move only verified, non-synthetic leads to qualified or sales-accepted, or reactivate a verified dormant lead. Contact, close, payment and delivery states are handled by their own evidence-backed workflows.',
+    category: 'workflow',
+    risk: 'draft_write',
+    status: 'active',
+    toolNames: ['hal_update_lead_stage'],
+    approvalRequired: false
+  },
+  {
     id: 'territory.search',
     name: 'Search business territories',
     description: 'Discover businesses by trade and city using the shared map territory-search service, including sourced coordinates and optional licensed review enrichment. Results are candidates only and are not automatically imported or contacted.',
