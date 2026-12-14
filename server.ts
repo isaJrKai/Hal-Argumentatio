@@ -8619,13 +8619,30 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
     const creds = await getTenantConnectorCredentials(contractorId);
+    let savedBridgeSettings: any = {};
+    try {
+      const parsed = creds.bridgeSettings ? JSON.parse(creds.bridgeSettings) : {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) savedBridgeSettings = parsed;
+    } catch {
+      // Preserve a safe unavailable status when an encrypted structured connector
+      // record cannot be parsed; do not echo its content or error details.
+      savedBridgeSettings = {};
+    }
+
     const connectors = buildIntegrationHealth({
       tenantCredentials: creds,
+      tenantConfiguration: {
+        whatsapp: Boolean(savedBridgeSettings.whatsapp?.accessToken && savedBridgeSettings.whatsapp?.phoneNumberId),
+        twilio: Boolean(savedBridgeSettings.sms?.accountSid && savedBridgeSettings.sms?.authToken && savedBridgeSettings.sms?.virtualNumber)
+      },
       deploymentCredentials: {
         gemini: Boolean(process.env.GEMINI_API_KEY),
         nemotron: Boolean(process.env.NVIDIA_API_KEY),
         googleMaps: Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY),
-        resend: Boolean(process.env.RESEND_API_KEY)
+        geoapify: Boolean(process.env.GEOAPIFY_API_KEY),
+        resend: Boolean(process.env.RESEND_API_KEY),
+        twilio: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
+        whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
       },
       modelConfiguration: {
         openai: Boolean((process.env.HAL_OPENAI_MODEL || '').trim())
