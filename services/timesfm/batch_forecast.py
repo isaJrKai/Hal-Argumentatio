@@ -218,8 +218,38 @@ def main() -> None:
                 )
             generated += len(batch_rows)
 
-    print(f"TimesFM batch complete: {generated} forecast points saved; {skipped} contractor-territories skipped.")
     validate_batch_result(len(contractors), generated)
+
+    if generated == 0:
+        message = (
+            "No contractor-territory currently has eight complete, contiguous, "
+            "trade-matched weeks of genuine Google Ads conversion history. "
+            "No forecasts were written; import or complete the source history and retry."
+        )
+        print(f"TimesFM batch skipped: {message} {skipped} contractor-territories skipped.")
+
+        summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "## HAL TimesFM batch\n\n"
+                    "**Skipped — no eligible territory history.**\n\n"
+                    f"{message}\n\n"
+                    f"Contractor-territories skipped: **{skipped}**.\n"
+                )
+    else:
+        message = (
+            f"Saved {generated} forecast points; "
+            f"{skipped} contractor-territories did not meet the history requirements."
+        )
+        print(f"TimesFM batch complete: {message}")
+        summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(
+                    "## HAL TimesFM batch\n\n"
+                    f"**Complete.** {message}\n"
+                )
 
 
 if __name__ == "__main__":
