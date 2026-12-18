@@ -56,7 +56,7 @@ checkpoint on a GitHub-hosted runner, reads tenant-scoped Google Ads history
 for each contractor's active territories and primary service type, and writes
 the median forecast plus q10/q90 bounds into the existing `forecasts` table.
 Other niche selections require the optional HTTP inference mode. It is a
-scheduled batch job, not a live HTTP inference API.
+scheduled batch job, not a live HTTP inference API. It runs once per day at 02:17 UTC. Before installing model dependencies or downloading the checkpoint, the workflow verifies the database target and checks whether Google Ads history exists.
 
 ### Real Google Ads history ingestion
 
@@ -104,7 +104,7 @@ be eligible. OAuth success with zero imported rows is not successful ingestion.
    never commit it or print it in logs.
 4. Run **Actions → HAL TimesFM scheduled forecasts → Run workflow** manually
    after verifying grants and confirming genuine Google Ads history exists.
-   Scheduled runs execute from `main` every six hours after workflow merge.
+   Scheduled runs execute from `main` daily at 02:17 UTC after workflow merge. The Actions secret must point to the same populated production database branch that the HAL application uses.
 
 The workflow does not print connection strings, customer records, or model
 inputs. Do not enable verbose SQL logging or add personal/customer fields to
@@ -131,9 +131,10 @@ The database table existing by itself is not proof of genuine historical ingesti
 
 ### Resource and product limitations
 
-- The GitHub-hosted runner has finite memory. The initial batch configuration
-  caps context at 256 weekly points and processes one contractor at a time.
-  This is a conservative test configuration, not an accuracy guarantee.
+- The GitHub-hosted runner is CPU-only. The workflow installs the CPU PyTorch
+  wheel explicitly, avoiding unused CUDA runtime libraries. It caps context at
+  256 weekly points and processes one contractor at a time. This is a
+  conservative test configuration, not an accuracy guarantee.
 - The job may fail if the runner cannot load the model within its memory or
   time limits. A failed run does not delete or overwrite the last successful
   forecasts.
@@ -158,3 +159,21 @@ The workflow requires the GitHub Actions repository secret above. No secret
 is included in source control. Do not enable or run it against production
 customer data until the dedicated database role and access policy have been
 reviewed.
+
+### Production database target check (2026-12-18)
+
+The latest scheduled Actions runs connected successfully but saw **zero
+contractor rows**. A read-only Neon check identified the mismatch: the Neon
+project **HalBiz** production branch had 0 contractors and 0 Google Ads rows,
+while **halAI intelligence** production had 24 contractors and 0 Google Ads
+rows. Set the GitHub Actions repository secret `HAL_FORECAST_DATABASE_URL` to
+a dedicated least-privilege connection for the same populated production
+branch used by HAL (the current `halAI intelligence` production branch), not
+the empty HalBiz database. The secret value must be updated in GitHub Settings;
+it must never be committed to this repository.
+
+After that correction, the current database still needs genuine Google Ads
+history imported through Settings → Google Ads → **Verify & import last 365
+days**. At the time of this check the populated database had no rows in
+`google_ads_daily_performance`, so the scheduler will correctly report a
+successful data-readiness skip rather than claim that a forecast exists.
