@@ -176,8 +176,8 @@ test('a selected prospect can run and inspect its measured website audit', async
 
     await expect(page.getByText('91/100').first()).toBeVisible();
     await expect(page.getByText('96/100').first()).toBeVisible();
-    await expect(page.getByText('Missing Open Graph image')).toBeVisible();
-    await expect(page.getByText('Search rankings and traffic were not measured.')).toBeVisible();
+    await expect(page.getByText('Missing Open Graph image').first()).toBeVisible();
+    await expect(page.getByText('Search rankings and traffic were not measured.').first()).toBeVisible();
     expect(auditRequest).toMatchObject({
       leadId,
       url: 'https://example.com',
