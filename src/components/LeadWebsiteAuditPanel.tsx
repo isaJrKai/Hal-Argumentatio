@@ -127,7 +127,7 @@ export default function LeadWebsiteAuditPanel({ lead, token, onRefresh }: LeadWe
   useEffect(() => {
     const evidence = lead.groundingEvidence as (Lead['groundingEvidence'] & { websiteTechnicalAudit?: SavedPageAudit }) | undefined;
     if (evidence?.websiteTechnicalAudit) setSavedAudit(evidence.websiteTechnicalAudit);
-  }, [lead.id, lead.groundingEvidence?.websiteTechnicalAudit]);
+  }, [lead.id, lead.groundingEvidence]);
 
   const runAudit = async () => {
     if (!lead.websiteUrl || loading) return;
