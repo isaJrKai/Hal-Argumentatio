@@ -114,8 +114,6 @@ import {
   normalizeDeliveryWebhookStatus,
   DEFAULT_CIRCUIT_BREAKER_CONFIG
 } from './src/lib/circuitBreaker';
-import { isInsufficientTimesFmHistory } from './src/lib/timesfmError';
-
 
 
 type StructuredLedgerInput = Parameters<typeof db.recordLedgerEntry>[0];
