@@ -180,7 +180,7 @@ test('a selected prospect can run and inspect its measured website audit', async
     await expect(page.getByText('Search rankings and traffic were not measured.').first()).toBeVisible();
     expect(auditRequest).toMatchObject({
       leadId,
-      url: 'https://example.com',
+      url: 'https://example.com/',
       businessName,
       city: 'Kampala',
       niche: 'roofing'
