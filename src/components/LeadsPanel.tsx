@@ -62,6 +62,10 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const [reportLeadTarget, setReportLeadTarget] = useState<Lead | null>(null);
   const [copiedAuditId, setCopiedAuditId] = useState<string | null>(null);
   const [showContractModal, setShowContractModal] = useState(false);
+  const [pendingStageChange, setPendingStageChange] = useState<{ lead: Lead; status: Lead['status'] } | null>(null);
+  const [stageEvidenceNote, setStageEvidenceNote] = useState('');
+  const [stageChangeError, setStageChangeError] = useState<string | null>(null);
+  const [stageChangeSaving, setStageChangeSaving] = useState(false);
 
   // Phase 2: Sourced Real Business Intelligence State
   const [harvestCity, setHarvestCity] = useState(activeCity);
@@ -497,7 +501,15 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     }
   };
 
-  const updateLeadStatus = async (lead: Lead, status: Lead['status']) => {
+  const requestLeadStatusChange = (lead: Lead, status: Lead['status']) => {
+    setStageEvidenceNote('');
+    setStageChangeError(null);
+    setPendingStageChange({ lead, status });
+  };
+
+  const updateLeadStatus = async (lead: Lead, status: Lead['status'], evidenceNote: string) => {
+    setStageChangeSaving(true);
+    setStageChangeError(null);
     try {
       const res = await fetch(`/api/leads/${lead.id}`, {
         method: 'PUT',
@@ -505,19 +517,30 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status, evidenceNote })
       });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.error || `Lead status could not be updated (HTTP ${res.status}).`);
 
-      if (res.ok) {
-        const updated = { ...lead, status };
-        if (selectedLead && selectedLead.id === lead.id) {
-          setSelectedLead(updated);
-        }
-        onRefresh();
-      }
+      const updated = { ...lead, status };
+      if (selectedLead && selectedLead.id === lead.id) setSelectedLead(updated);
+      setPendingStageChange(null);
+      setStageEvidenceNote('');
+      onRefresh();
     } catch (err) {
-      console.error(err);
+      setStageChangeError(err instanceof Error ? err.message : 'Lead status could not be updated.');
+    } finally {
+      setStageChangeSaving(false);
     }
+  };
+
+  const handleStageChangeSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pendingStageChange || stageEvidenceNote.trim().length < 16) {
+      setStageChangeError('Add a factual note of at least 16 characters before saving this transition.');
+      return;
+    }
+    void updateLeadStatus(pendingStageChange.lead, pendingStageChange.status, stageEvidenceNote.trim());
   };
 
   // Spreadsheet Clipboard / CSV Parsers
@@ -1821,19 +1844,19 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               <div className="flex flex-wrap gap-2">
                 {selectedLead.status === 'new' && (
                   <button
-                    onClick={() => updateLeadStatus(selectedLead, 'contacted')}
+                    onClick={() => requestLeadStatusChange(selectedLead, 'contacted')}
                     className="flex-1 bg-card-highlight text-text-secondary hover:text-text-primary py-1.5 px-3 rounded-sm text-xs font-mono border border-border-dark font-bold uppercase tracking-wider transition-colors"
                   >Mark Contacted</button>
                 )}
                 {selectedLead.status === 'contacted' && (
                   <button
-                    onClick={() => updateLeadStatus(selectedLead, 'qualified')}
+                    onClick={() => requestLeadStatusChange(selectedLead, 'qualified')}
                     className="flex-1 bg-card-highlight text-text-secondary hover:text-text-primary py-1.5 px-3 rounded-sm text-xs font-mono border border-border-dark font-bold uppercase tracking-wider transition-colors"
                   >Mark Qualified</button>
                 )}
                 {selectedLead.status === 'qualified' && (
                   <button
-                    onClick={() => updateLeadStatus(selectedLead, 'proposal')}
+                    onClick={() => requestLeadStatusChange(selectedLead, 'proposal')}
                     className="flex-1 bg-card-highlight text-text-secondary hover:text-text-primary py-1.5 px-3 rounded-sm text-xs font-mono border border-border-dark font-bold uppercase tracking-wider transition-colors"
                   >Move to Proposal</button>
                 )}
@@ -1845,7 +1868,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 )}
                 {['new', 'contacted', 'qualified', 'proposal'].includes(selectedLead.status) && (
                   <button
-                    onClick={() => updateLeadStatus(selectedLead, 'dead')}
+                    onClick={() => requestLeadStatusChange(selectedLead, 'dead')}
                     className="bg-card-inner text-text-dim hover:text-red-400 py-1.5 px-3 rounded-sm text-xs font-mono border border-border-dark font-bold uppercase tracking-wider transition-colors"
                   >Mark Lost</button>
                 )}
@@ -2014,6 +2037,60 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
               >
                 Save New Lead Profile
               </button>
+            </form>
+          </motion.div>
+        </div>
+      )}
+
+      {/* EVIDENCE REQUIRED FOR A CRM STAGE CHANGE */}
+      {pendingStageChange && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-[10000]" role="presentation">
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-card-dark border border-border-dark rounded-sm max-w-md w-full p-5 space-y-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="stage-change-title"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="stage-change-title" className="text-sm font-semibold text-text-primary">Record why this stage changed</h3>
+                <p className="mt-1 text-xs text-text-secondary">
+                  {pendingStageChange.lead.businessName}: {pendingStageChange.lead.status} → {pendingStageChange.status}
+                </p>
+              </div>
+              <button type="button" onClick={() => setPendingStageChange(null)} className="text-text-dim hover:text-text-primary" aria-label="Close stage change">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-text-secondary">
+              Add the observed action or decision. This note is saved with the CRM history; do not record an outreach, sale or payment that has not happened.
+            </p>
+            {stageChangeError && <p role="alert" className="text-xs text-red-400">{stageChangeError}</p>}
+            <form onSubmit={handleStageChangeSubmit} className="space-y-3">
+              <label className="block text-xs text-text-secondary">
+                Evidence note
+                <textarea
+                  autoFocus
+                  required
+                  minLength={16}
+                  maxLength={2000}
+                  rows={4}
+                  value={stageEvidenceNote}
+                  onChange={event => setStageEvidenceNote(event.target.value)}
+                  placeholder="Record what happened, when, and the evidence supporting this decision."
+                  className="mt-1 w-full bg-card-inner border border-border-dark rounded-sm p-3 text-sm text-text-primary resize-y focus:outline-none focus:border-brand"
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setPendingStageChange(null)} disabled={stageChangeSaving} className="px-3 py-2 text-xs text-text-secondary hover:text-text-primary">
+                  Cancel
+                </button>
+                <button type="submit" disabled={stageChangeSaving || stageEvidenceNote.trim().length < 16} className="px-3 py-2 bg-brand text-black text-xs font-semibold disabled:opacity-50">
+                  {stageChangeSaving ? 'Saving…' : 'Save stage change'}
+                </button>
+              </div>
             </form>
           </motion.div>
         </div>

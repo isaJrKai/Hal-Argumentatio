@@ -257,14 +257,14 @@ export function getActiveAI(preferred?: string): AIModelType {
 export async function callGemini(
   prompt: string,
   systemInstruction?: string,
-  temperature: number = 0.3,
+  _temperature: number = 0.3,
   jsonMode: boolean = false
 ): Promise<string> {
   const ai = getAIClient();
   if (!ai) {
     throw new Error("GEMINI_API_KEY is not configured.");
   }
-  const config: any = { temperature };
+  const config: any = {};
   if (systemInstruction) {
     config.systemInstruction = systemInstruction;
   }

@@ -47,4 +47,27 @@ describe('HAL Anthropic adapter', () => {
     expect(result.text).toBe('Workspace inspected.');
     expect(result.toolCalls).toHaveLength(1);
   });
+  it('returns completed tool receipts when a follow-up HTTP response fails', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        model: 'claude-haiku-5-5',
+        content: [{ type: 'tool_use', id: 'tool_2', name: 'create_review_task', input: {} }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValueOnce(new Response('upstream failure', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const execute = vi.fn().mockResolvedValue({ success: true, taskId: 'task_2' });
+
+    const result = await callAnthropicWithTools({
+      apiKey: 'tenant-secret',
+      system: 'HAL system',
+      messages: [{ role: 'user', content: 'Create a review task' }],
+      tools: [{ name: 'create_review_task', description: 'Create a review task', inputSchema: { type: 'object', properties: {} } }],
+      execute
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.toolCalls).toEqual([{ name: 'create_review_task', result: { success: true, taskId: 'task_2' } }]);
+    expect(result.text).toContain('did not retry');
+  });
 });

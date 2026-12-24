@@ -3,9 +3,16 @@ import {
   EmailProviderConfigurationError,
   EmailProviderRequestError,
   sendResendEmail,
+  formatResendFromAddress,
 } from '../../src/services/communications/resendEmail';
 
 describe('Resend email adapter', () => {
+  it('formats tenant sender names without allowing header injection', () => {
+    expect(formatResendFromAddress('verified@example.com', 'HAL Business')).toBe('"HAL Business" <verified@example.com>');
+    expect(formatResendFromAddress('verified@example.com', 'Ops\r\nBcc: victim@example.com')).toBe('"Ops Bcc: victim@example.com" <verified@example.com>');
+    expect(formatResendFromAddress('verified@example.com', '   ')).toBe('verified@example.com');
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });

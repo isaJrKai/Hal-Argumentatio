@@ -163,20 +163,34 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
         : failure(readyResult) || 'Application database is not ready.';
     
     const activeEngine = typeof ai?.activeEngine === 'string' ? ai.activeEngine : 'unavailable';
-    const configuredProviders = ['gemini', 'nemotron'].filter(key => ai?.engines?.[key]?.configured);
-    const verifiedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
-    const failedProviders = ['gemini', 'nemotron'].filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const inferenceProviderKeys = ['gemini', 'anthropic', 'nemotron', 'openai'];
+    const configuredProviders = inferenceProviderKeys.filter(key => ai?.engines?.[key]?.configured);
+    const verifiedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'verified');
+    const failedProviders = inferenceProviderKeys.filter(key => providerProbeData?.providers?.[key]?.status === 'failed');
+    const awaitingModelConfiguration = ['openai'].filter(key =>
+      ai?.engines?.[key]?.status === 'model_not_configured'
+    );
     const liveProbeUnavailable = !silent && providerProbeResult.status === 'rejected';
     const aiVerified = configuredProviders.length > 0 && verifiedProviders.length === configuredProviders.length;
+    const providerEvidence = awaitingModelConfiguration.length
+      ? ` Credential saved; deployment model configuration is still required for: ${awaitingModelConfiguration.join(', ')}.`
+      : '';
     const aiDetails = configuredProviders.length
-      ? silent
+      ? (silent
         ? `Configured: ${configuredProviders.join(', ')}. Live inference has not been tested during this background refresh.`
         : liveProbeUnavailable
           ? failure(providerProbeResult) || 'Live provider diagnostics could not run.'
-          : `Live inference verified: ${verifiedProviders.join(', ') || 'none'}.${failedProviders.length ? ` Failed: ${failedProviders.join(', ')}.` : ''}`
-      : failure(aiResult) || 'No AI provider is configured.';
+          : `Live inference verified: ${verifiedProviders.join(', ') || 'none'}.${failedProviders.length ? ` Failed: ${failedProviders.join(', ')}.` : ''}`) + providerEvidence
+      : awaitingModelConfiguration.length
+        ? `No provider can run until its model is configured: ${awaitingModelConfiguration.join(', ')}. The tenant credential is already saved.`
+        : failure(aiResult) || 'No AI provider is configured.';
     setAiEngineLabel(activeEngine === 'unavailable' ? 'Unavailable' : activeEngine);
-    setAiEngineDetail(aiVerified ? 'Live inference verified' : configuredProviders.length ? 'Configured · inference unverified' : 'No configured provider');
+    setAiEngineDetail(
+      aiVerified ? 'Live inference verified'
+        : configuredProviders.length ? 'Configured · inference unverified'
+        : awaitingModelConfiguration.length ? 'Credential saved · model configuration needed'
+        : 'No configured provider'
+    );
 
     const hermesProvider = typeof hermes?.provider === 'string' ? hermes.provider : 'unknown';
     const hermesDetails = hermesProvider === 'fallback'
@@ -214,9 +228,13 @@ export default function SystemHealthPanel({ token }: SystemHealthPanelProps) {
       {
         name: 'AI provider configuration',
         category: 'ai',
-        status: !configuredProviders.length ? 'critical' : aiVerified ? 'healthy' : 'warning',
+        status: !configuredProviders.length
+          ? awaitingModelConfiguration.length ? 'warning' : 'critical'
+          : aiVerified ? 'healthy' : 'warning',
         details: aiDetails,
-        metric: !configuredProviders.length ? 'UNAVAILABLE' : aiVerified ? 'VERIFIED' : 'UNVERIFIED'
+        metric: !configuredProviders.length
+          ? awaitingModelConfiguration.length ? 'MODEL CONFIG NEEDED' : 'UNAVAILABLE'
+          : aiVerified ? 'VERIFIED' : 'UNVERIFIED'
       },
       {
         name: 'Hermes provider configuration',

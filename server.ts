@@ -6,7 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { isIP } from 'node:net';
 import { execSync } from 'child_process';
-import { sendResendEmail, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
+import { sendResendEmail, formatResendFromAddress, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
 import { verifySvixWebhookSignature } from './src/lib/resendWebhook';
 import { runCommunicationsOutboxWorker } from './src/services/communications/outboxWorker';
 import { verifyMetaWebhookSignature, isMetaPhoneNumberId } from './src/lib/whatsappWebhook';
@@ -35,8 +35,15 @@ import {
   draftOutreachMessage
 } from './src/lib/gemini';
 import { searchTerritoryBusinesses } from './src/services/territorySearch';
+import { ingestTerritoryCandidates } from './src/services/territoryIngestion';
 import { callNemotron } from './src/services/nemotron.ts';
+import { callAnthropicWithTools } from './src/services/anthropic';
+import { callOpenAIWithTools } from './src/services/openai';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
+import { buildIntegrationHealth } from './src/services/integrations/catalogue';
+import { recordLeadStageTransition } from './src/services/crm/leadLifecycle';
+import { createProposalDraft } from './src/services/crm/proposalDraft';
+import { evaluateTwilioReadiness, evaluateWhatsAppReadiness } from './src/services/integrations/communicationsReadiness';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
 import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
 import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
@@ -49,7 +56,7 @@ import { buildHalMcpServer } from './src/services/mcp/halMcpServer';
 import { HERMES_LAB_CATALOG, executeHermesLabTool, chatWithHermesAgent, LabToolType } from './src/services/hermesLab';
 import { generateContractorLandingPage, regenerateLandingSection } from './src/services/landingGenerator';
 import { generateLandingPageHtml } from './src/components/landing/htmlGenerator';
-import { validateCrmTransition, isKnownCrmStage } from './src/lib/crmStateMachine';
+import { validateCrmTransition, isKnownCrmStage, canonicalizeStage } from './src/lib/crmStateMachine';
 import { buildFinancialSnapshotCore } from './src/lib/financialSnapshot';
 import { getRevenueAmountUsd } from './src/lib/revenueAmounts';
 import { buildPasswordResetResponse } from './src/lib/passwordResetResponse';
@@ -3767,9 +3774,28 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'Status must be a non-empty string' });
     }
     const newStatus = updates.status !== undefined ? updates.status.trim() : oldStatus;
+    const stageChanged = updates.status !== undefined && newStatus !== oldStatus;
+    const evidenceNote = typeof updates.evidenceNote === 'string' ? updates.evidenceNote.trim() : '';
+
+    if (stageChanged && (evidenceNote.length < 16 || evidenceNote.length > 2000)) {
+      return res.status(400).json({
+        error: 'A factual CRM transition evidence note between 16 and 2,000 characters is required.'
+      });
+    }
+    if (stageChanged && canonicalizeStage(newStatus) === 'closed_won') {
+      return res.status(409).json({
+        error: 'A lead can only be marked closed-won by the revenue conversion workflow, which records the transaction and its evidence together.'
+      });
+    }
+    if (stageChanged && ['qualified', 'sal', 'proposal'].includes(newStatus) &&
+        (currentLead.verificationStatus !== 'VERIFIED' || currentLead.isSynthetic)) {
+      return res.status(409).json({
+        error: 'Only a verified, non-synthetic lead can move into qualification or proposal. Verify the lead and review its evidence first.'
+      });
+    }
 
     // Enforce CRM Pipeline Invariant Gate before opening the write transaction.
-    if (updates.status !== undefined && newStatus !== oldStatus) {
+    if (stageChanged) {
       const transitionCheck = validateCrmTransition(oldStatus, newStatus);
       if (!transitionCheck.valid) {
         return res.status(409).json({
@@ -3817,36 +3843,33 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
     // The lead row and its immutable audit event(s) must commit or roll back together.
     const transactionResult = await pgDb.transaction(async (tx) => {
       const [updatedLead] = await tx.update(leads).set(safeUpdates)
-        .where(and(eq(leads.id, id), eq(leads.contractorId, contractorId)))
+        // The stage snapshot was read before the transaction. Compare-and-set
+        // prevents a concurrent operator or HAL action from producing an
+        // event whose previousStage no longer matches the persisted record.
+        .where(and(
+          eq(leads.id, id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, oldStatus),
+          eq(leads.updatedAt, currentLead.updatedAt)
+        ))
         .returning();
 
       if (!updatedLead) {
-        throw new Error('Lead update affected no rows; the lead may have changed or been removed');
+        return { kind: 'conflict' as const };
       }
 
       let statusChanged = false;
       if (updates.status !== undefined && newStatus !== oldStatus) {
         statusChanged = true;
-        let eventType = 'StatusUpdated';
-        const normalizedStatus = newStatus.toLowerCase();
-        if (normalizedStatus === 'qualified') eventType = 'Qualified';
-        else if (normalizedStatus === 'sal' || normalizedStatus === 'sales_accepted') eventType = 'SalesAccepted';
-        else if (normalizedStatus === 'appointment' || normalizedStatus === 'booked') eventType = 'AppointmentBooked';
-        else if (normalizedStatus === 'opportunity') eventType = 'OpportunityCreated';
-        else if (normalizedStatus === 'estimate') eventType = 'EstimateSent';
-        else if (normalizedStatus === 'won' || normalizedStatus === 'closed_won' || normalizedStatus === 'converted') eventType = 'ClosedWon';
-        else if (normalizedStatus === 'lost' || normalizedStatus === 'closed_lost' || normalizedStatus === 'dead') eventType = 'ClosedLost';
-
-        await tx.insert(leadEvents).values({
-          id: crypto.randomUUID(),
+        await recordLeadStageTransition(tx, {
           leadId: id,
-          eventType,
+          businessName: updatedLead.businessName,
           previousStage: oldStatus,
-          newStage: newStatus,
+          nextStage: newStatus,
           dealValue: newDealValue,
-          currency: 'USD',
-          notes: `Pipeline stage transitioned from "${oldStatus}" to "${newStatus}"`,
-          createdBy: 'crm_operator'
+          reason: evidenceNote,
+          correlationId: id,
+          actor: { actorType: 'human', actorId: contractorId, sourceModule: 'sales_pipeline' }
         });
       }
 
@@ -3880,9 +3903,14 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
         payload: { previousStage: oldStatus, currentStage: newStatus, dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue }
       });
 
-      return { updatedLead, statusChanged };
+      return { kind: 'updated' as const, updatedLead, statusChanged };
     });
 
+    if (transactionResult.kind === 'conflict') {
+      return res.status(409).json({
+        error: 'This lead changed in another action. Reload the lead and retry with its current stage.'
+      });
+    }
     const { updatedLead: updated, statusChanged } = transactionResult;
     if (statusChanged) {
       try {
@@ -4005,11 +4033,16 @@ app.post('/api/maps/territory-search', authenticate, async (req, res) => {
     return res.status(400).json({ success: false, error: 'city and niche are required.' });
   }
   try {
+    const tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
     const result = await searchTerritoryBusinesses({
       city: city.trim(),
       niche: niche.trim(),
       limit,
-      preferredAI: activeAi
+      preferredAI: activeAi,
+      tenantCredentials: {
+        gemini: tenantCredentials.gemini,
+        googleMaps: tenantCredentials.googleMaps
+      }
     });
     return res.json({ success: true, ...result });
   } catch (error: any) {
@@ -4028,167 +4061,20 @@ app.post('/api/leads/ingest', authenticate, async (req, res) => {
   }
 
   try {
-    const existingRows = await pgDb.select({
-      businessName: leads.businessName,
-      city: leads.city,
-      niche: leads.niche
-    }).from(leads).where(eq(leads.contractorId, contractorId));
-    const normalize = (value: any) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const seen = new Set(existingRows.map(row => [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')));
-    const accepted = [];
-    let skippedCount = 0;
-
-    for (const item of newLeads) {
-      if (!item || typeof item.businessName !== 'string' || !item.businessName.trim() ||
-          typeof item.city !== 'string' || !item.city.trim() ||
-          typeof item.serviceType !== 'string' || !item.serviceType.trim()) {
-        skippedCount++;
-        continue;
-      }
-      const key = [normalize(item.businessName), normalize(item.city), normalize(item.serviceType)].join('|');
-      if (seen.has(key)) {
-        skippedCount++;
-        continue;
-      }
-      seen.add(key);
-      accepted.push(item);
-    }
-
-    if (!accepted.length) {
-      return res.json({ success: true, count: 0, queuedTasks: 0, skippedCount, leads: [], message: 'No new unique prospects were found; existing leads were left unchanged.' });
-    }
-
-    const now = new Date();
-    const committed = await pgDb.transaction(async tx => {
-      const addedItems: any[] = [];
-
-      for (const item of accepted) {
-        const id = crypto.randomUUID();
-        const rawEmail = item.email ? String(item.email) : null;
-        const rawPhone = item.phone ? String(item.phone) : null;
-        const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
-        const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
-        const verificationStatus = item.verificationStatus || 'UNVERIFIED_STAGING';
-        const dnsVerified = item.dnsVerified !== undefined ? Boolean(item.dnsVerified) : false;
-        const notes = item.notes || `Harvested business profile. Niche: ${item.serviceType}.`;
-
-        const [addedLead] = await tx.insert(leads).values({
-          id,
-          contractorId,
-          businessName: item.businessName.trim(),
-          ownerName: item.ownerName || 'Unknown Owner',
-          email: rawEmail ? '[ENCRYPTED]' : '',
-          phone: rawPhone ? '[ENCRYPTED]' : '',
-          emailEncrypted,
-          phoneEncrypted,
-          isSynthetic: Boolean(item.isSynthetic),
-          sourceType: item.sourceType || 'unknown',
-          city: item.city.trim(),
-          niche: item.serviceType.trim(),
-          source: 'harvested_intelligence',
-          status: 'new',
-          urgencyScore: null,
-          predictedLtv: null,
-          notes,
-          websiteUrl: item.websiteUrl || null,
-          performanceScore: null,
-          sslStatus: null,
-          reviewCount: null,
-          googleRating: null,
-          seoScore: null,
-          sentimentScore: null,
-          verificationStatus,
-          dnsVerified,
-          groundingEvidence: {
-            ...(item.groundingEvidence && typeof item.groundingEvidence === 'object' ? item.groundingEvidence : {}),
-            ...(typeof item.address === 'string' && item.address.trim()
-              ? { businessAddress: item.address.trim() }
-              : {})
-          },
-          createdAt: now,
-          updatedAt: now
-        }).returning();
-
-        await tx.insert(leadEvents).values({
-          id: crypto.randomUUID(),
-          leadId: addedLead.id,
-          eventType: 'LeadCreated',
-          newStage: 'new',
-          notes: 'Imported from the live territory harvester. Verification remains a separate step.'
-        });
-
-        const taskId = 'task_' + crypto.randomUUID();
-        const correlationId = taskId;
-        await tx.insert(workTasks).values({
-          id: taskId,
-          contractorId,
-          taskType: 'lead_follow_up',
-          title: `Review and qualify: ${addedLead.businessName}`,
-          description: 'Review this Maps/territory prospect, confirm its business details and verification evidence, then record the next step in the lead workspace. Do not contact the prospect until the outreach verification gate passes.',
-          status: 'queued',
-          priority: 'normal',
-          assignedWorker: 'human',
-          entityType: 'lead',
-          entityId: addedLead.id,
-          correlationId,
-          input: { source: 'maps_territory_harvest', verificationStatus },
-          requiresApproval: false,
-          createdAt: now,
-          updatedAt: now
-        });
-        await tx.insert(workEvents).values({
-          id: 'evt_' + crypto.randomUUID(),
-          contractorId,
-          eventType: 'task.created',
-          entityType: 'work_task',
-          entityId: taskId,
-          actorType: 'system',
-          actorId: 'territory_harvester',
-          sourceModule: 'lead_ingestion',
-          correlationId,
-          summary: `Created qualification task for ${addedLead.businessName}.`,
-          payload: { taskType: 'lead_follow_up', assignedWorker: 'human', priority: 'normal', status: 'queued', leadId: addedLead.id }
-        });
-        await tx.insert(workEvents).values({
-          id: 'evt_' + crypto.randomUUID(),
-          contractorId,
-          eventType: 'lead.queued_for_review',
-          entityType: 'lead',
-          entityId: addedLead.id,
-          actorType: 'system',
-          actorId: 'territory_harvester',
-          sourceModule: 'lead_ingestion',
-          correlationId,
-          summary: `${addedLead.businessName} was added to the human review queue.`,
-          payload: { taskId, verificationStatus }
-        });
-
-        addedItems.push(addedLead);
-
-      }
-
-      await tx.insert(auditLogs).values({
-        id: crypto.randomUUID(),
+    const result = await ingestTerritoryCandidates(pgDb, contractorId, newLeads, {
+      sourceModule: 'maps_territory_harvest',
+      actorType: 'human',
+      actorId: contractorId
+    });
+    if (result.count > 0) {
+      broadcastNotification(
         contractorId,
-        action: 'LEADS_INGESTED',
-        details: `Imported ${addedItems.length} unique territory prospects and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`
-      });
-      return { addedItems };
-    });
-
-    broadcastNotification(
-      contractorId,
-      'success',
-      'Territory Leads Imported',
-      `Imported ${committed.addedItems.length} unique prospects and created ${committed.addedItems.length} human review tasks. Verify each prospect before outreach.`
-    );
-    return res.json({
-      success: true,
-      count: committed.addedItems.length,
-      queuedTasks: committed.addedItems.length,
-      skippedCount,
-      leads: committed.addedItems
-    });
+        'success',
+        'Territory Leads Imported',
+        `Imported ${result.count} unique prospects and created ${result.queuedTasks} human review tasks. Verify each prospect before outreach.`
+      );
+    }
+    return res.status(200).json(result);
   } catch (err: any) {
     console.error('[HAL Lead Ingest] Atomic import failed:', err);
     return res.status(503).json({ error: err.message || 'Lead import could not be committed. No partial import was reported as successful.' });
@@ -5356,7 +5242,7 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
         }
         return toolResult;
       }
-    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, hermesTenantId: contractorId, hermesConversationId: conversationId });
+    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, openai: tenantAiCredentials.openai, hermesTenantId: contractorId, hermesConversationId: conversationId });
     providerUsed = result.provider || null;
     modelUsed = result.model || null;
 
@@ -5753,22 +5639,56 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
     };
 
     const auditEventId = crypto.randomUUID();
-    if (linkedLead) {
-      await pgDb.update(leads).set({ sslStatus: report.sslStatus, updatedAt: new Date() })
-        .where(and(eq(leads.id, linkedLead.id), eq(leads.contractorId, contractorId)));
-      await pgDb.insert(leadEvents).values({
-        id: crypto.randomUUID(), leadId: linkedLead.id, eventType: 'WebsiteConnectivityAuditCompleted',
-        newStage: linkedLead.status,
-        notes: JSON.stringify({ targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus })
-      });
-    }
-    await recordWorkEvent(pgDb, {
-      contractorId, eventType: 'website_audit.completed', entityType: linkedLead ? 'lead' : 'website_audit', entityId: linkedLead?.id || auditEventId,
-      actorType: 'human', actorId: contractorId, sourceModule: 'website_audit',
+    const auditEvidence = {
+      targetUrl: formattedUrl,
+      measurementStatus: report.measurementStatus,
+      dnsResolved: report.dnsResolved,
+      httpReachable: report.httpReachable,
+      sslStatus: report.sslStatus,
+      pageSpeedStatus: report.pageSpeedStatus
+    };
+    const workEvent = {
+      contractorId,
+      eventType: 'website_audit.completed',
+      entityType: linkedLead ? 'lead' : 'website_audit',
+      entityId: linkedLead?.id || auditEventId,
+      actorType: 'human' as const,
+      actorId: contractorId,
+      sourceModule: 'website_audit',
       correlationId: linkedLead?.id || auditEventId,
       summary: `Completed DNS/HTTP/TLS connectivity check for ${report.businessName || formattedUrl}.`,
-      payload: { targetUrl: formattedUrl, measurementStatus: report.measurementStatus, dnsResolved: report.dnsResolved, httpReachable: report.httpReachable, sslStatus: report.sslStatus, pageSpeedStatus: report.pageSpeedStatus }
-    });
+      payload: auditEvidence
+    };
+
+    if (linkedLead) {
+      await pgDb.transaction(async tx => {
+        const [updatedLead] = await tx.update(leads).set({
+          sslStatus: report.sslStatus,
+          updatedAt: new Date()
+        }).where(and(
+          eq(leads.id, linkedLead.id),
+          eq(leads.contractorId, contractorId),
+          eq(leads.status, linkedLead.status),
+          eq(leads.updatedAt, linkedLead.updatedAt)
+        )).returning();
+
+        if (!updatedLead) {
+          throw new Error('The lead changed during the website audit. Refresh the lead and review the audit result before saving it.');
+        }
+
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: linkedLead.id,
+          eventType: 'WebsiteConnectivityAuditCompleted',
+          previousStage: linkedLead.status,
+          newStage: linkedLead.status,
+          notes: JSON.stringify(auditEvidence)
+        });
+        await recordWorkEvent(tx, workEvent);
+      });
+    } else {
+      await recordWorkEvent(pgDb, workEvent);
+    }
 
     await persistAuditLog({
       contractorId,
@@ -6497,13 +6417,9 @@ interface ChannelBridgeSettings {
   };
   email: {
     enabled: boolean;
-    provider: 'smtp' | 'resend' | 'sendgrid';
+    provider: 'resend';
     senderEmail: string;
     senderName: string;
-    smtpHost?: string;
-    smtpPort?: number;
-    smtpUser?: string;
-    smtpPassword?: string;
     apiKey?: string;
   };
   sms: {
@@ -6522,8 +6438,10 @@ interface ChannelBridgeSettings {
 }
 
 function getDefaultBridgeSettings(): ChannelBridgeSettings {
-  const emailProvider: ChannelBridgeSettings['email']['provider'] =
-    process.env.SENDGRID_API_KEY ? 'sendgrid' : process.env.SMTP_HOST ? 'smtp' : 'resend';
+  // Only Resend is wired to the authenticated outbox and provider receipt path.
+  // Saved SendGrid/SMTP credentials must not silently redirect live mail to an
+  // adapter that does not exist.
+  const emailProvider: ChannelBridgeSettings['email']['provider'] = 'resend';
   const calendarProvider: ChannelBridgeSettings['calendar']['provider'] =
     process.env.CALCOM_BOOKING_URL ? 'cal_com' : 'google_calendar';
   return {
@@ -6536,15 +6454,11 @@ function getDefaultBridgeSettings(): ChannelBridgeSettings {
       accessToken: process.env.WHATSAPP_ACCESS_TOKEN
     },
     email: {
-      enabled: Boolean(process.env.RESEND_API_KEY || process.env.SENDGRID_API_KEY || (process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.HAL_SENDER_EMAIL)),
+      enabled: Boolean(process.env.RESEND_API_KEY && process.env.HAL_SENDER_EMAIL),
       provider: emailProvider,
       senderEmail: process.env.HAL_SENDER_EMAIL || '',
       senderName: process.env.HAL_SENDER_NAME || 'HAL',
-      smtpHost: process.env.SMTP_HOST || undefined,
-      smtpPort: process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined,
-      smtpUser: process.env.SMTP_USER || undefined,
-      smtpPassword: process.env.SMTP_PASSWORD || undefined,
-      apiKey: process.env.RESEND_API_KEY || process.env.SENDGRID_API_KEY
+      apiKey: process.env.RESEND_API_KEY
     },
     sms: {
       enabled: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
@@ -6572,15 +6486,18 @@ async function getBridgesForContractor(contractorId: string): Promise<ChannelBri
   } catch {
     console.warn('[Connectors] Ignoring invalid persisted bridge settings for workspace', contractorId);
   }
-  const emailProvider: ChannelBridgeSettings['email']['provider'] =
-    credentials.resend ? 'resend' : credentials.sendgrid ? 'sendgrid' : defaults.email.provider;
-  const emailApiKey = credentials.resend || credentials.sendgrid || defaults.email.apiKey;
+  // A tenant Resend key overrides the deployment Resend key. SendGrid and SMTP
+  // remain stored-only until a tested adapter is registered for this outbox.
+  const emailProvider: ChannelBridgeSettings['email']['provider'] = 'resend';
+  const emailApiKey = credentials.resend || defaults.email.apiKey;
   const savedEmail = (saved.email || {}) as Partial<ChannelBridgeSettings['email']>;
   const email = {
     ...defaults.email,
-    provider: emailProvider,
-    apiKey: emailApiKey,
     ...savedEmail,
+    // Live dispatch is currently Resend-only. A stored SendGrid/SMTP setting
+    // must never pass its credential into the Resend adapter.
+    provider: 'resend' as const,
+    apiKey: emailApiKey,
     enabled: Boolean(emailApiKey && (savedEmail.senderEmail || defaults.email.senderEmail) && savedEmail.enabled !== false)
   };
   return {
@@ -6601,7 +6518,7 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
   }
   const stringKeys: Record<keyof ChannelBridgeSettings, string[]> = {
     whatsapp: ['phoneNumberId', 'displayNumber', 'accessToken'],
-    email: ['senderEmail', 'senderName', 'smtpHost', 'smtpUser', 'smtpPassword', 'apiKey'],
+    email: ['senderEmail', 'senderName'],
     sms: ['accountSid', 'authToken', 'virtualNumber'],
     calendar: ['bookingUrl', 'timezone']
   };
@@ -6610,8 +6527,10 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
     output[key] = input[key].trim();
   }
   if (channel === 'email' && 'provider' in input) {
-    if (!['smtp', 'resend', 'sendgrid'].includes(input.provider)) throw new Error('Unsupported email provider.');
-    output.provider = input.provider;
+    if (input.provider !== 'resend') {
+      throw new Error('Only Resend currently has a registered live email delivery adapter.');
+    }
+    output.provider = 'resend';
   }
   if (channel === 'sms' && 'provider' in input) {
     if (!['twilio', 'virtual_carrier'].includes(input.provider)) throw new Error('Unsupported SMS provider.');
@@ -6620,11 +6539,6 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
   if (channel === 'calendar' && 'provider' in input) {
     if (!['google_calendar', 'cal_com', 'direct_booking'].includes(input.provider)) throw new Error('Unsupported calendar provider.');
     output.provider = input.provider;
-  }
-  if (channel === 'email' && 'smtpPort' in input) {
-    const port = Number(input.smtpPort);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('SMTP port must be between 1 and 65535.');
-    output.smtpPort = port;
   }
   if (channel === 'calendar' && output.bookingUrl) {
     let parsed: URL;
@@ -6637,9 +6551,40 @@ function sanitizeBridgeSettings(channel: keyof ChannelBridgeSettings, input: any
 app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const cfg = await getBridgesForContractor(contractorId);
-  const userLogs = await pgDb.select().from(communicationsOutbox)
-    .where(eq(communicationsOutbox.contractorId, contractorId))
-    .orderBy(desc(communicationsOutbox.createdAt)).limit(500);
+  const [userLogs, twilioSenderMapping, whatsappNumberMapping] = await Promise.all([
+    pgDb.select().from(communicationsOutbox)
+      .where(eq(communicationsOutbox.contractorId, contractorId))
+      .orderBy(desc(communicationsOutbox.createdAt)).limit(500),
+    cfg.sms.accountSid && cfg.sms.virtualNumber
+      ? pgDb.select().from(twilioPhoneNumberMappings).where(and(
+          eq(twilioPhoneNumberMappings.contractorId, contractorId),
+          eq(twilioPhoneNumberMappings.phoneNumber, cfg.sms.virtualNumber),
+          eq(twilioPhoneNumberMappings.accountSid, cfg.sms.accountSid)
+        )).limit(1)
+      : Promise.resolve([]),
+    cfg.whatsapp.phoneNumberId
+      ? pgDb.select().from(whatsappPhoneNumberMappings).where(and(
+          eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+          eq(whatsappPhoneNumberMappings.phoneNumberId, cfg.whatsapp.phoneNumberId)
+        )).limit(1)
+      : Promise.resolve([])
+  ]);
+  const twilioReadiness = evaluateTwilioReadiness({
+    provider: cfg.sms.provider,
+    accountSid: cfg.sms.accountSid,
+    authToken: cfg.sms.authToken,
+    virtualNumber: cfg.sms.virtualNumber,
+    senderMappingVerified: twilioSenderMapping.length > 0,
+    inboundWebhookUrl: process.env.TWILIO_INBOUND_WEBHOOK_URL,
+    statusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL
+  });
+  const whatsappReadiness = evaluateWhatsAppReadiness({
+    accessToken: cfg.whatsapp.accessToken,
+    phoneNumberId: cfg.whatsapp.phoneNumberId,
+    phoneNumberMapped: whatsappNumberMapping.length > 0,
+    appSecret: process.env.WHATSAPP_APP_SECRET,
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN
+  });
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
@@ -6648,17 +6593,19 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
     success: true,
     bridges: {
       whatsapp: {
-        enabled: false,
-        configured: Boolean(cfg.whatsapp.accessToken && cfg.whatsapp.phoneNumberId),
-        liveInboundSupported: false,
+        enabled: whatsappReadiness.liveInboundSupported,
+        configured: whatsappReadiness.configured,
+        liveInboundSupported: whatsappReadiness.liveInboundSupported,
+        liveOutboundSupported: whatsappReadiness.liveOutboundSupported,
         phoneNumberId: cfg.whatsapp.phoneNumberId,
         displayNumber: cfg.whatsapp.displayNumber,
-        webhookActive: cfg.whatsapp.webhookActive,
+        webhookActive: whatsappReadiness.webhookConfigured,
+        tenantNumberMapped: whatsappReadiness.phoneNumberMapped,
         verifiedBusiness: cfg.whatsapp.verifiedBusiness,
         accessToken: cfg.whatsapp.accessToken ? '••••••••' : undefined,
         deliveredCount: whatsappDelivered,
         replyRate: null,
-        status: cfg.whatsapp.enabled ? 'tenant_routing_required' : 'not_configured'
+        status: whatsappReadiness.status
       },
       email: {
         enabled: cfg.email.enabled,
@@ -6673,16 +6620,18 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: false,
-        configured: cfg.sms.enabled,
-        liveDispatchSupported: false,
+        enabled: twilioReadiness.liveDispatchSupported,
+        configured: twilioReadiness.configured,
+        liveDispatchSupported: twilioReadiness.liveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
+        senderVerified: twilioReadiness.senderVerified,
+        callbacksConfigured: twilioReadiness.callbacksConfigured,
         accountSid: cfg.sms.accountSid ? '••••••••' : undefined,
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: cfg.sms.enabled ? 'simulation_only' : 'not_configured'
+        status: twilioReadiness.status
       },
       calendar: {
         enabled: cfg.calendar.enabled,
@@ -6696,7 +6645,7 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   });
 });
 
-app.post('/api/outreach/bridges/configure', authenticate, async (req, res) => {
+app.post('/api/outreach/bridges/configure', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { channel, settings } = req.body || {};
   if (!['whatsapp', 'email', 'sms', 'calendar'].includes(channel)) {
@@ -6712,7 +6661,15 @@ app.post('/api/outreach/bridges/configure', authenticate, async (req, res) => {
       throw new Error('Existing saved bridge settings are invalid and must be repaired before updating.');
     }
     const sanitized = sanitizeBridgeSettings(channel as keyof ChannelBridgeSettings, settings);
-    const next = { ...saved, [channel]: { ...(saved[channel] || {}), ...sanitized } };
+    const existingChannelSettings: Record<string, any> = { ...(saved[channel] || {}) };
+    if (channel === 'email') {
+      // Remove secrets from retired SMTP/SendGrid/bridge-local-key paths when
+      // an administrator next saves the current Resend sender configuration.
+      for (const obsoleteKey of ['apiKey', 'smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword']) {
+        delete existingChannelSettings[obsoleteKey];
+      }
+    }
+    const next = { ...saved, [channel]: { ...existingChannelSettings, ...sanitized } };
     const id = 'conn_' + crypto.createHash('sha256').update(`${contractorId}:bridgeSettings`).digest('hex');
     const encryptedValue = encrypt(JSON.stringify(next));
     await pgDb.insert(connectorCredentials).values({
@@ -6783,7 +6740,7 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
         subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
         text: decrypt(record.body_encrypted),
         idempotencyKey: record.idempotency_key
-      }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
+      }, { apiKey: bridge.email.apiKey, from: formatResendFromAddress(bridge.email.senderEmail, bridge.email.senderName) });
       return { providerMessageId: sent.providerMessageId };
     }, {
       batchSize: Number(process.env.HAL_COMMUNICATIONS_WORKER_BATCH_SIZE) || 10,
@@ -7078,7 +7035,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         idempotencyKey
       }, {
         apiKey: emailBridge.email.apiKey,
-        from: emailBridge.email.senderEmail
+        from: formatResendFromAddress(emailBridge.email.senderEmail, emailBridge.email.senderName)
       });
     } catch (err: any) {
       const providerStatus = Number(String(err?.message || '').match(/HTTP (\d{3})/i)?.[1] || 0);
@@ -7345,7 +7302,7 @@ app.get('/api/outreach/whatsapp/webhook', (req, res) => {
 
 // WhatsApp Inbound Message Listener
 // Workspace-owned Twilio sender registration. The account API must confirm ownership.
-app.post('/api/outreach/sms/connect-number', authenticate, async (req, res) => {
+app.post('/api/outreach/sms/connect-number', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const phoneNumber = String(req.body?.phoneNumber || '').trim();
   if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber)) return res.status(400).json({ success: false, error: 'A valid E.164 Twilio phone number is required.' });
@@ -7546,7 +7503,7 @@ app.post('/api/webhooks/twilio/status', async (req, res) => {
 });
 
 // A workspace may register only a phone number that its own Meta token can read.
-app.post('/api/outreach/whatsapp/connect-number', authenticate, async (req, res) => {
+app.post('/api/outreach/whatsapp/connect-number', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const phoneNumberId = String(req.body?.phoneNumberId || '').trim();
   if (!isMetaPhoneNumberId(phoneNumberId)) {
@@ -7723,102 +7680,21 @@ app.post('/api/proposals/generate', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { leadId, packageTier, monthlyRetainerUsd, setupFeeUsd, auditScores } = req.body || {};
 
-  const retainer = Number(monthlyRetainerUsd);
-  const setup = Number(setupFeeUsd);
-  if (typeof leadId !== 'string' || !leadId.trim() ||
-      !['Growth', 'Dominance', 'Enterprise'].includes(packageTier) ||
-      !Number.isSafeInteger(retainer) || retainer <= 0 ||
-      !Number.isSafeInteger(setup) || setup <= 0) {
-    return res.status(400).json({
-      error: 'A saved lead, valid package tier, and explicit positive whole-dollar retainer and setup fee are required.'
-    });
-  }
-
-  if (auditScores !== undefined && (!auditScores || typeof auditScores !== 'object' || Array.isArray(auditScores))) {
-    return res.status(400).json({ error: 'Audit evidence must be a structured object.' });
-  }
-
   try {
-    const [lead] = await pgDb.select({
-      id: leads.id,
-      businessName: leads.businessName,
-      ownerName: leads.ownerName
-    }).from(leads)
-      .where(and(eq(leads.id, leadId.trim()), eq(leads.contractorId, contractorId)))
-      .limit(1);
-    if (!lead) return res.status(404).json({ error: 'Lead not found or inaccessible.' });
-
-    const highlights: string[] = [];
-    const appendScore = (key: string, label: string) => {
-      const value = auditScores?.[key];
-      if (value === undefined || value === null || value === '') return;
-      const score = Number(value);
-      if (Number.isFinite(score) && score >= 0 && score <= 100) {
-        highlights.push(`${label}: ${score}/100 (recorded audit value)`);
-      }
-    };
-    appendScore('mobileSpeedScore', 'Mobile Speed Score');
-    appendScore('seoHealthScore', 'SEO Health Score');
-    if (typeof auditScores?.sslStatus === 'string' && auditScores.sslStatus.trim()) {
-      highlights.push(`SSL Status: ${auditScores.sslStatus.trim()}`);
-    }
-
-    const proposal = {
-      id: 'prop_' + crypto.randomBytes(8).toString('hex'),
-      leadId: lead.id,
-      clientName: lead.ownerName?.trim() || lead.businessName,
-      companyName: lead.businessName,
-      preparedBy: 'HAL Business Intelligence Operations',
-      packageTier,
-      monthlyRetainerUsd: retainer,
-      setupFeeUsd: setup,
-      deliverables: [
-        'Core Web Vitals & Mobile Speed Optimization',
-        'TLS and security configuration review',
-        'Local SEO and business listing consistency',
-        'Lead capture and notification workflow setup',
-        'Monthly performance review using verified measurements'
-      ],
-      // No attributable revenue model exists to support an ROI estimate.
-      roiEstimateAnnualUsd: null,
-      auditHighlights: highlights,
-      validUntil: new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString(),
-      persistenceStatus: 'persisted_draft'
-    };
-
-    await pgDb.transaction(async tx => {
-      await tx.insert(proposals).values({
-        id: proposal.id,
-        contractorId,
-        leadId: lead.id,
-        status: 'draft',
-        content: proposal,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      });
-      await recordWorkEvent(tx, {
+    const result = await createProposalDraft(pgDb, {
       contractorId,
-      eventType: 'proposal.generated',
-      entityType: 'lead',
-      entityId: lead.id,
-      actorType: 'human',
-      actorId: contractorId,
-      sourceModule: 'proposal_studio',
-      correlationId: proposal.id,
-      summary: `Generated a proposal draft for ${lead.businessName}; it has not been persisted as a contract.`,
-      payload: {
-        proposalId: proposal.id,
-        workflowId: lead.id,
-        packageTier,
-        monthlyRetainerUsd: retainer,
-        setupFeeUsd: setup,
-        persistenceStatus: 'persisted_draft'
-      }
-      });
+      leadId,
+      packageTier,
+      monthlyRetainerUsd,
+      setupFeeUsd,
+      auditScores,
+      actor: { actorType: 'human', actorId: contractorId, sourceModule: 'proposal_studio' }
     });
 
-    const persistedProposal = { ...proposal, persistenceStatus: 'persisted_draft' };
-    return res.status(201).json(persistedProposal);
+    if (result.kind === 'invalid') return res.status(400).json({ error: result.error });
+    if (result.kind === 'not_found') return res.status(404).json({ error: result.error });
+    if (result.kind === 'unverified') return res.status(409).json({ error: result.error });
+    return res.status(201).json(result.proposal);
   } catch (err: any) {
     console.error('[Proposal Generation] Failed:', err);
     return res.status(503).json({ error: 'Proposal draft could not be generated from the saved lead and verified inputs.' });
@@ -8489,6 +8365,18 @@ app.put('/api/projects/:id', authenticate, async (req, res) => {
       .limit(1);
     if (!existingProject) return res.status(404).json({ error: 'Project not found or unauthorized' });
 
+    // A client sends the project version it last read. Reject stale screens
+    // before treating their write as a fresh operation on the latest row.
+    if (updates.expectedUpdatedAt !== undefined) {
+      const expectedUpdatedAt = new Date(updates.expectedUpdatedAt);
+      if (typeof updates.expectedUpdatedAt !== 'string' || !Number.isFinite(expectedUpdatedAt.getTime())) {
+        return res.status(400).json({ error: 'expectedUpdatedAt must be a valid ISO timestamp.' });
+      }
+      if (expectedUpdatedAt.getTime() !== new Date(existingProject.updatedAt).getTime()) {
+        return res.status(409).json({ error: 'This project changed after you opened it. Refresh the project before saving.' });
+      }
+    }
+
     // Accept only fields used by the delivery workflow; tenant ownership and
     // immutable identifiers can never be changed by a client-supplied payload.
     // PostgreSQL timestamps may retain the same millisecond as the previous
@@ -8711,11 +8599,11 @@ app.get('/api/connectors/credentials', authenticate, async (req, res) => {
   }
 });
 
-app.post('/api/connectors/credentials', authenticate, async (req, res) => {
+app.post('/api/connectors/credentials', authenticate, requireRole('admin'), async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { service, keyVal } = req.body || {};
   const allowedServices = new Set([
-    'stripe', 'twilio', 'sendgrid', 'googleMaps', 'googleDrive', 'linkedin',
+    'twilio', 'googleMaps', 'googleDrive', 'linkedin',
     'salesforce', 'hubspot', 'mailchimp', 'notion', 'googleAds', 'metaAds',
     'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'openai', 'anthropic', 'metaAdsAccountId'
   ]);
@@ -8757,55 +8645,117 @@ app.get('/api/connectors/health', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
     const creds = await getTenantConnectorCredentials(contractorId);
+    let savedBridgeSettings: any = {};
+    try {
+      const parsed = creds.bridgeSettings ? JSON.parse(creds.bridgeSettings) : {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) savedBridgeSettings = parsed;
+    } catch {
+      // Preserve a safe unavailable status when an encrypted structured connector
+      // record cannot be parsed; do not echo its content or error details.
+      savedBridgeSettings = {};
+    }
 
-    const services = [
-      { id: 'stripe', name: 'Stripe Billing API', category: 'billing' },
-      { id: 'twilio', name: 'Twilio SMS Gateway', category: 'communication' },
-      { id: 'sendgrid', name: 'SendGrid Mail API', category: 'communication' },
-      { id: 'resend', name: 'Resend Email API', category: 'communication' },
-      { id: 'googleMaps', name: 'Google Maps Platform', category: 'local_business' },
-      { id: 'googleDrive', name: 'Google Drive Asset Cloud', category: 'storage' },
-      { id: 'linkedin', name: 'LinkedIn Sales Integrator', category: 'marketing' },
-      { id: 'salesforce', name: 'Salesforce CRM Bridge', category: 'intelligence' },
-      { id: 'hubspot', name: 'HubSpot Marketing Sync', category: 'marketing' },
-      { id: 'mailchimp', name: 'Mailchimp Newsletter API', category: 'communication' },
-      { id: 'notion', name: 'Notion Workspace Sync', category: 'documents' },
-      { id: 'googleAds', name: 'Google Ads API', category: 'marketing' },
-      { id: 'metaAds', name: 'Meta Marketing API', category: 'marketing' },
-      { id: 'ga4', name: 'GA4 & Search Console', category: 'analytics' },
-      { id: 'quickbooks', name: 'QuickBooks Accounting API', category: 'finance' },
-      { id: 'slack', name: 'Slack Operations Webhook', category: 'communication' }
-    ];
-
-    // A saved API key proves configuration only. It does not prove that the
-    // provider authenticated successfully or that a sync has completed.
-    const healthStatus = services.map(service => {
-      const hasKey = Boolean(creds[service.id] && creds[service.id].trim().length > 0);
-      return {
-        ...service,
-        status: hasKey ? 'configured' : 'not_configured',
-        health: hasKey ? 'unverified' : 'none',
-        configured: hasKey
-      };
+    const [twilioMapping, whatsappMapping] = await Promise.all([
+      savedBridgeSettings.sms?.accountSid && savedBridgeSettings.sms?.virtualNumber
+        ? pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+            eq(twilioPhoneNumberMappings.contractorId, contractorId),
+            eq(twilioPhoneNumberMappings.accountSid, savedBridgeSettings.sms.accountSid),
+            eq(twilioPhoneNumberMappings.phoneNumber, savedBridgeSettings.sms.virtualNumber)
+          )).limit(1)
+        : Promise.resolve([]),
+      savedBridgeSettings.whatsapp?.phoneNumberId
+        ? pgDb.select({ id: whatsappPhoneNumberMappings.id }).from(whatsappPhoneNumberMappings).where(and(
+            eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+            eq(whatsappPhoneNumberMappings.phoneNumberId, savedBridgeSettings.whatsapp.phoneNumberId)
+          )).limit(1)
+        : Promise.resolve([])
+    ]);
+    const twilioReadiness = evaluateTwilioReadiness({
+      provider: 'twilio',
+      accountSid: savedBridgeSettings.sms?.accountSid || process.env.TWILIO_ACCOUNT_SID,
+      authToken: savedBridgeSettings.sms?.authToken || process.env.TWILIO_AUTH_TOKEN,
+      virtualNumber: savedBridgeSettings.sms?.virtualNumber || process.env.TWILIO_PHONE_NUMBER,
+      senderMappingVerified: twilioMapping.length > 0,
+      inboundWebhookUrl: process.env.TWILIO_INBOUND_WEBHOOK_URL,
+      statusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL
+    });
+    const whatsappReadiness = evaluateWhatsAppReadiness({
+      accessToken: savedBridgeSettings.whatsapp?.accessToken || creds.whatsappAccessToken || process.env.WHATSAPP_ACCESS_TOKEN,
+      phoneNumberId: savedBridgeSettings.whatsapp?.phoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID,
+      phoneNumberMapped: whatsappMapping.length > 0,
+      appSecret: process.env.WHATSAPP_APP_SECRET,
+      verifyToken: process.env.WHATSAPP_VERIFY_TOKEN
     });
 
-    const configuredCount = healthStatus.filter(service => service.configured).length;
-    const unconfiguredCount = healthStatus.length - configuredCount;
+    let googleAdsRuntimeReady = false;
+    if (creds.googleAds) {
+      try {
+        parseGoogleAdsConnection(creds.googleAds);
+        googleAdsRuntimeReady = true;
+      } catch {
+        googleAdsRuntimeReady = false;
+      }
+    }
 
-    res.json({
-      connectors: healthStatus,
+    const resendCredentialConfigured = Boolean(creds.resend || process.env.RESEND_API_KEY);
+    const resendSenderConfigured = Boolean(savedBridgeSettings.email?.senderEmail || process.env.HAL_SENDER_EMAIL);
+    const crmWebhookConfigured = Boolean(process.env.HAL_CRM_WEBHOOK_SECRET && process.env.HAL_CRM_WEBHOOK_SECRET.length >= 16);
+    const connectors = buildIntegrationHealth({
+      tenantCredentials: creds,
+      tenantConfiguration: {
+        whatsapp: Boolean(savedBridgeSettings.whatsapp?.accessToken && savedBridgeSettings.whatsapp?.phoneNumberId),
+        twilio: Boolean(savedBridgeSettings.sms?.accountSid && savedBridgeSettings.sms?.authToken && savedBridgeSettings.sms?.virtualNumber)
+      },
+      deploymentCredentials: {
+        gemini: Boolean(process.env.GEMINI_API_KEY),
+        nemotron: Boolean(process.env.NVIDIA_API_KEY),
+        googleMaps: Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY),
+        geoapify: Boolean(process.env.GEOAPIFY_API_KEY),
+        resend: Boolean(process.env.RESEND_API_KEY),
+        twilio: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
+        whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+        crmWebhook: crmWebhookConfigured
+      },
+      modelConfiguration: {
+        openai: Boolean((process.env.HAL_OPENAI_MODEL || '').trim())
+      },
+      runtimeConfiguration: {
+        resend: resendCredentialConfigured && resendSenderConfigured,
+        googleAds: googleAdsRuntimeReady,
+        twilio: twilioReadiness.liveDispatchSupported,
+        whatsapp: whatsappReadiness.liveInboundSupported
+      }
+    });
+
+    const configuredCount = connectors.filter(service => service.configured).length;
+    const unconfiguredCount = connectors.length - configuredCount;
+    const credentialOnlyCount = connectors.filter(service => service.runtimeReadiness === 'credential_only').length;
+    const modelConfigurationRequiredCount = connectors.filter(service => service.runtimeReadiness === 'model_configuration_required').length;
+    const runtimeConfigurationRequiredCount = connectors.filter(service => service.runtimeReadiness === 'runtime_configuration_required').length;
+    const partialRuntimeCount = connectors.filter(service => service.runtimeReadiness === 'partial_runtime').length;
+    const readyToProbeCount = connectors.filter(service => service.runtimeReadiness === 'ready_to_probe').length;
+
+    // This endpoint reports configuration and ownership metadata only. It never
+    // reports a connector as verified; verified health needs provider-specific evidence.
+    return res.json({
+      connectors,
       summary: {
-        total: healthStatus.length,
+        total: connectors.length,
         configuredCount,
         unverifiedCount: configuredCount,
         unconfiguredCount,
         failingOrMissingCount: unconfiguredCount,
+        credentialOnlyCount,
+        modelConfigurationRequiredCount,
+        runtimeConfigurationRequiredCount,
+        partialRuntimeCount,
+        readyToProbeCount,
         verifiedCount: 0,
         allHealthy: false
       }
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: 'Connector health could not be read for this workspace.' });
   }
 });
 
@@ -9083,22 +9033,55 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   }
   lastAiProviderDiagnosticAt = now;
 
+  let tenantCredentials: Record<string, string> = {};
+  try {
+    tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
+  } catch (error: any) {
+    console.warn('[HAL provider diagnostics] Tenant credentials unavailable; probing deployment-level Gemini only.', error?.message || error);
+  }
+
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
-  const [gemini, nemotron] = await Promise.all([
-    runProviderProbe(Boolean(process.env.GEMINI_API_KEY), () =>
-      callGemini(probePrompt, 'You are performing a provider connectivity check. Follow the requested exact response.', 0)
+  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY || tenantCredentials.gemini);
+  const openAiConfigured = Boolean(tenantCredentials.openai && process.env.HAL_OPENAI_MODEL);
+  const [gemini, nemotron, anthropic, openai] = await Promise.all([
+    runProviderProbe(geminiConfigured, () =>
+      callGemini(
+        probePrompt,
+        'You are performing a provider connectivity check. Follow the requested exact response.',
+        0,
+        tenantCredentials.gemini
+      )
     ),
     runProviderProbe(Boolean(process.env.NVIDIA_API_KEY), () =>
       callNemotron([{ role: 'user', content: probePrompt }], 0, false)
-    )
+    ),
+    runProviderProbe(Boolean(tenantCredentials.anthropic), async () => {
+      const result = await callAnthropicWithTools({
+        apiKey: tenantCredentials.anthropic,
+        system: 'You are performing a provider connectivity check. Follow the requested exact response.',
+        messages: [{ role: 'user', content: probePrompt }]
+      });
+      return result.text;
+    }),
+    runProviderProbe(openAiConfigured, async () => {
+      const result = await callOpenAIWithTools({
+        apiKey: tenantCredentials.openai,
+        model: process.env.HAL_OPENAI_MODEL,
+        messages: [
+          { role: 'system', content: 'You are performing a provider connectivity check. Follow the requested exact response.' },
+          { role: 'user', content: probePrompt }
+        ]
+      });
+      return result.text;
+    })
   ]);
 
-  const configuredCount = Number(gemini.configured) + Number(nemotron.configured);
-  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified');
+  const configuredCount = Number(gemini.configured) + Number(nemotron.configured) + Number(anthropic.configured) + Number(openai.configured);
+  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified') + Number(anthropic.status === 'verified') + Number(openai.status === 'verified');
   return res.json({
     testedAt: new Date().toISOString(),
     overall: configuredCount === 0 ? 'not_configured' : verifiedCount === configuredCount ? 'verified' : 'degraded',
-    providers: { gemini, nemotron }
+    providers: { gemini, nemotron, anthropic, openai }
   });
 });
 
@@ -9109,18 +9092,30 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   } catch {
     console.warn('[HAL AI status] Tenant credentials unavailable; checking deployment-level keys only.');
   }
-  // The current inference services read the deployment-level Gemini key only.
-  // A tenant-saved Gemini credential is stored securely but is not yet wired into request-scoped inference.
-  const geminiKeySet = !!process.env.GEMINI_API_KEY;
+  // Chat and territory discovery consume tenant Gemini credentials server-side.
+  // A configured key is not a successful health probe; keep that distinction visible.
   const tenantGeminiCredentialSaved = Boolean(tenantCredentials.gemini);
+  const tenantGoogleMapsCredentialSaved = Boolean(tenantCredentials.googleMaps);
+  const tenantAnthropicCredentialSaved = Boolean(tenantCredentials.anthropic);
+  const tenantOpenAICredentialSaved = Boolean(tenantCredentials.openai);
+  const openAiModel = (process.env.HAL_OPENAI_MODEL || '').trim();
+  const openAiReady = tenantOpenAICredentialSaved && Boolean(openAiModel);
+  const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
+  const anthropicKeySet = tenantAnthropicCredentialSaved;
+  const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || tenantGoogleMapsCredentialSaved);
   const nvidiaKeySet = !!process.env.NVIDIA_API_KEY;
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
   const requestedPreference = process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
+    requestedPreference === 'openai' && openAiReady ? 'openai' :
+    requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
     requestedPreference === 'dual' && geminiKeySet && nvidiaKeySet ? 'dual' :
     requestedPreference === 'nemotron' && nvidiaKeySet ? 'nemotron' :
+    requestedPreference === 'gemini' && geminiKeySet ? 'gemini' :
     geminiKeySet ? 'gemini' :
-    nvidiaKeySet ? 'nemotron' : 'unavailable';
+    nvidiaKeySet ? 'nemotron' :
+    anthropicKeySet ? 'anthropic' :
+    openAiReady ? 'openai' : 'unavailable';
   const tenantLearning = getTenantAutonomousLearning(String((req as any).contractorId || ''));
   await tenantLearning.initializeFromDb();
   const learningState = tenantLearning.getState();
@@ -9128,6 +9123,20 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   res.json({
     activeEngine: activeAiPreference,
     isDualDrive: activeAiPreference === 'dual',
+    integrations: {
+      territoryDiscovery: {
+        gemini: {
+          configured: geminiKeySet,
+          tenantCredentialSaved: tenantGeminiCredentialSaved,
+          status: geminiKeySet ? 'configured_unverified' : 'not_configured'
+        },
+        googleMaps: {
+          configured: googleMapsKeySet,
+          tenantCredentialSaved: tenantGoogleMapsCredentialSaved,
+          status: googleMapsKeySet ? 'configured_unverified' : 'not_configured'
+        }
+      }
+    },
     engines: {
       dual_drive: {
         name: 'HAL True Dual-Drive (Consensus Co-Pilot)',
@@ -9135,6 +9144,24 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
         active: activeAiPreference === 'dual',
         role: 'Simultaneous Multimodal Discovery (Gemini) + High-Speed Structured Verification (Nemotron)',
         capabilities: ['Parallel Consensus', 'Cross-Validation', 'Zero-Downtime Resilience']
+      },
+      anthropic: {
+        tenantCredentialSaved: tenantAnthropicCredentialSaved,
+        name: 'Anthropic Claude',
+        model: 'HAL_ANTHROPIC_MODEL or adapter default',
+        configured: anthropicKeySet,
+        status: anthropicKeySet ? 'configured_unverified' : 'not_configured',
+        role: 'Alternative tenant-scoped reasoning and tool calling',
+        capabilities: ['Text reasoning', 'Registered HAL capability tools']
+      },
+      openai: {
+        tenantCredentialSaved: tenantOpenAICredentialSaved,
+        name: 'OpenAI',
+        model: openAiModel || null,
+        configured: openAiReady,
+        status: openAiReady ? 'configured_unverified' : tenantOpenAICredentialSaved ? 'model_not_configured' : 'not_configured',
+        role: 'Tenant-scoped reasoning and registered HAL capability tool calling',
+        capabilities: openAiReady ? ['Text reasoning', 'Registered HAL capability tools'] : []
       },
       gemini: {
         tenantCredentialSaved: tenantGeminiCredentialSaved,
@@ -9197,11 +9224,15 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
       ? ['Dual-Drive (Gemini + Nemotron)', 'HAL Self-Taught Autonomous Neural Engine']
       : activeAiPreference === 'unavailable'
         ? []
-        : [
-            activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
-            activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
-            'HAL Self-Taught Autonomous Neural Engine'
-          ]
+        : activeAiPreference === 'anthropic'
+          ? ['Anthropic Claude', ...(geminiKeySet ? ['Google Gemini'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : activeAiPreference === 'openai'
+            ? ['OpenAI', ...(geminiKeySet ? ['Google Gemini'] : []), ...(anthropicKeySet ? ['Anthropic Claude'] : []), ...(nvidiaKeySet ? ['NVIDIA Nemotron'] : [])]
+          : [
+              activeAiPreference === 'nemotron' ? 'NVIDIA Nemotron' : 'Google Gemini',
+              activeAiPreference === 'nemotron' ? 'Google Gemini' : 'NVIDIA Nemotron',
+              'HAL Self-Taught Autonomous Neural Engine'
+            ]
   });
 });
 
@@ -12236,7 +12267,7 @@ async function startServer() {
           jsonrpc: '2.0',
           id: body.id,
           result: {
-            tools: HAL_MCP_TOOLS
+            tools: getProviderCapabilityTools()
           }
         } as McpJsonRpcResponse);
       }
@@ -12251,6 +12282,18 @@ async function startServer() {
             error: {
               code: -32602,
               message: 'Invalid params: "name" is required for tools/call'
+            }
+          } as McpJsonRpcResponse);
+        }
+
+        const availableToolNames = new Set(getProviderCapabilityTools().map(tool => tool.name));
+        if (!availableToolNames.has(name)) {
+          return res.status(400).json({
+            jsonrpc: '2.0',
+            id: body.id,
+            error: {
+              code: -32602,
+              message: `Unknown or unavailable tool: ${String(name)}`
             }
           } as McpJsonRpcResponse);
         }
@@ -13468,13 +13511,117 @@ async function startServer() {
         entry.entityType === 'conversion_outbox'
       );
       const credentials = await getTenantConnectorCredentials(contractorId);
+      const bridge = await getBridgesForContractor(contractorId);
+      const [twilioMapping, whatsappMapping] = await Promise.all([
+        bridge.sms.accountSid && bridge.sms.virtualNumber
+          ? pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+              eq(twilioPhoneNumberMappings.contractorId, contractorId),
+              eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid),
+              eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber)
+            )).limit(1)
+          : Promise.resolve([]),
+        bridge.whatsapp.phoneNumberId
+          ? pgDb.select({ id: whatsappPhoneNumberMappings.id }).from(whatsappPhoneNumberMappings).where(and(
+              eq(whatsappPhoneNumberMappings.contractorId, contractorId),
+              eq(whatsappPhoneNumberMappings.phoneNumberId, bridge.whatsapp.phoneNumberId)
+            )).limit(1)
+          : Promise.resolve([])
+      ]);
+
+      const twilioReadiness = evaluateTwilioReadiness({
+        provider: bridge.sms.provider,
+        accountSid: bridge.sms.accountSid,
+        authToken: bridge.sms.authToken,
+        virtualNumber: bridge.sms.virtualNumber,
+        senderMappingVerified: twilioMapping.length > 0,
+        inboundWebhookUrl: process.env.TWILIO_INBOUND_WEBHOOK_URL,
+        statusCallbackUrl: process.env.TWILIO_STATUS_CALLBACK_URL
+      });
+      const whatsappReadiness = evaluateWhatsAppReadiness({
+        accessToken: bridge.whatsapp.accessToken,
+        phoneNumberId: bridge.whatsapp.phoneNumberId,
+        phoneNumberMapped: whatsappMapping.length > 0,
+        appSecret: process.env.WHATSAPP_APP_SECRET,
+        verifyToken: process.env.WHATSAPP_VERIFY_TOKEN
+      });
+
+      let googleAdsReady = false;
+      if (credentials.googleAds) {
+        try {
+          parseGoogleAdsConnection(credentials.googleAds);
+          googleAdsReady = true;
+        } catch {
+          googleAdsReady = false;
+        }
+      }
+      const resendConfigured = Boolean(bridge.email.apiKey && bridge.email.senderEmail);
+      const crmWebhookConfigured = Boolean(process.env.HAL_CRM_WEBHOOK_SECRET && process.env.HAL_CRM_WEBHOOK_SECRET.length >= 16);
+      const integrationRows = buildIntegrationHealth({
+        tenantCredentials: credentials,
+        tenantConfiguration: {
+          twilio: Boolean(bridge.sms.accountSid && bridge.sms.authToken && bridge.sms.virtualNumber),
+          whatsapp: Boolean(bridge.whatsapp.accessToken && bridge.whatsapp.phoneNumberId)
+        },
+        deploymentCredentials: {
+          resend: Boolean(process.env.RESEND_API_KEY),
+          twilio: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER),
+          whatsapp: Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+          crmWebhook: crmWebhookConfigured
+        },
+        runtimeConfiguration: {
+          resend: resendConfigured,
+          twilio: twilioReadiness.liveDispatchSupported,
+          whatsapp: whatsappReadiness.liveInboundSupported,
+          googleAds: googleAdsReady
+        }
+      });
+      const integration = (id: string) => integrationRows.find(row => row.id === id)!;
+      const integrationGateway = (id: string, gatewayId: string, name: string, type: string, encryption: string) => {
+        const item = integration(id);
+        return {
+          id: gatewayId,
+          name,
+          type,
+          configured: item.configured,
+          status: item.runtimeReadiness,
+          mode: item.runtimeReadiness === 'ready_to_probe'
+            ? 'Adapter and runtime configuration are present; live provider verification is still required.'
+            : item.runtimeReadiness === 'credential_only'
+              ? 'Credential is stored, but no active HAL adapter consumes it.'
+              : item.runtimeReadiness === 'partial_runtime'
+                ? 'Partial inbound capability only; full channel execution is not implemented.'
+                : item.runtimeReadiness === 'runtime_configuration_required'
+                  ? 'Credential is present; required sender, webhook, or connection settings are missing.'
+                  : item.runtimeReadiness === 'model_configuration_required'
+                    ? 'Credential is present; required deployment model configuration is missing.'
+                    : 'No usable credential is configured.',
+          runtimeReadiness: item.runtimeReadiness,
+          health: item.health,
+          latencyMs: null,
+          encryption,
+          deliverability: null,
+          lastHeartbeat: null
+        };
+      };
 
       const gateways = [
-        { id: 'resend_email', name: 'Resend Email API', type: 'email', configured: Boolean(credentials.resend), status: credentials.resend ? 'configured_unverified' : 'not_configured', mode: credentials.resend ? 'Credential saved; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'sendgrid_email', name: 'SendGrid Email API', type: 'email', configured: Boolean(credentials.sendgrid || process.env.SENDGRID_API_KEY), status: (credentials.sendgrid || process.env.SENDGRID_API_KEY) ? 'configured_unverified' : 'not_configured', mode: (credentials.sendgrid || process.env.SENDGRID_API_KEY) ? 'Credential present; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'twilio_sms', name: 'Twilio SMS / WhatsApp API', type: 'sms', configured: Boolean(credentials.twilio || process.env.TWILIO_ACCOUNT_SID), status: (credentials.twilio || process.env.TWILIO_ACCOUNT_SID) ? 'configured_unverified' : 'not_configured', mode: (credentials.twilio || process.env.TWILIO_ACCOUNT_SID) ? 'Credential present; provider not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'google_ads_conversion', name: 'Google Ads Conversion Upload', type: 'conversion', configured: Boolean(credentials.googleAds), status: credentials.googleAds ? 'configured_unverified' : 'not_configured', mode: credentials.googleAds ? 'Credential present; upload not verified' : 'No credential configured', latencyMs: null, encryption: 'HTTPS API', deliverability: null, lastHeartbeat: null },
-        { id: 'webhook_ingest', name: 'Inbound CRM Webhook Verification', type: 'webhook', configured: Boolean(process.env.CRM_WEBHOOK_SECRET), status: process.env.CRM_WEBHOOK_SECRET ? 'configured_unverified' : 'not_configured', mode: process.env.CRM_WEBHOOK_SECRET ? 'Inbound signature secret configured; delivery not verified' : 'No webhook secret configured', latencyMs: null, encryption: 'HMAC-SHA256 verification path', deliverability: null, lastHeartbeat: null }
+        integrationGateway('resend', 'resend_email', 'Resend Email API', 'email', 'HTTPS API'),
+        integrationGateway('sendgrid', 'sendgrid_email', 'SendGrid Email API', 'email', 'HTTPS API'),
+        {
+          ...integrationGateway('twilio', 'twilio_sms', 'Twilio SMS', 'sms', 'HTTPS API'),
+          status: twilioReadiness.status,
+          senderVerified: twilioReadiness.senderVerified,
+          callbacksConfigured: twilioReadiness.callbacksConfigured,
+          liveDispatchSupported: twilioReadiness.liveDispatchSupported
+        },
+        integrationGateway('googleAds', 'google_ads_conversion', 'Google Ads API', 'conversion', 'HTTPS API'),
+        integrationGateway('crmWebhook', 'webhook_ingest', 'Inbound CRM Webhook', 'webhook', 'HMAC-SHA256 verification path'),
+        {
+          ...integrationGateway('whatsapp', 'whatsapp_inbound', 'WhatsApp Business Inbound', 'messaging', 'Meta signature verification'),
+          status: whatsappReadiness.status,
+          liveInboundSupported: whatsappReadiness.liveInboundSupported,
+          liveOutboundSupported: false
+        }
       ];
       const configuredGatewaysCount = gateways.filter(gateway => gateway.configured).length;
       const integrity = await checkStructuredLedgerIntegrity(contractorId);
