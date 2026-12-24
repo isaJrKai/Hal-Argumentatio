@@ -26,8 +26,8 @@ def write_summary(database: dict, eligible: bool, reason: str) -> None:
         "## HAL TimesFM preflight",
         "",
         f"- Status: **{status}**",
-        f"- Contractor records present: **{'yes' if database['contractor_count'] > 0 else 'no'}**",
-        f"- Google Ads history present: **{'yes' if database['google_ads_row_count'] > 0 else 'no'}**",
+        f"- Contractor records present: **{'yes' if database['has_contractors'] else 'no'}**",
+        f"- Google Ads history present: **{'yes' if database['has_google_ads_history'] else 'no'}**",
         "",
         reason,
         "",
@@ -51,14 +51,14 @@ def main() -> int:
                 cursor.execute(
                     """
                     SELECT
-                      (SELECT count(*)::bigint FROM public.contractors) AS contractor_count,
-                      (SELECT count(*)::bigint FROM public.google_ads_daily_performance) AS google_ads_row_count
+                      EXISTS (SELECT 1 FROM public.contractors) AS has_contractors,
+                      EXISTS (SELECT 1 FROM public.google_ads_daily_performance) AS has_google_ads_history
                     """
                 )
                 row = cursor.fetchone()
             database = {
-                "contractor_count": int(row["contractor_count"]),
-                "google_ads_row_count": int(row["google_ads_row_count"]),
+                "has_contractors": bool(row["has_contractors"]),
+                "has_google_ads_history": bool(row["has_google_ads_history"]),
             }
     except Exception as error:
         # Do not print DATABASE_URL or credentials. The exception class and
@@ -73,13 +73,13 @@ def main() -> int:
 
     print(
         "TimesFM preflight: "
-        f"contractors_present={database['contractor_count'] > 0} "
-        f"google_ads_history_present={database['google_ads_row_count'] > 0}"
+        f"contractors_present={database['has_contractors']} "
+        f"google_ads_history_present={database['has_google_ads_history']}"
     )
 
     try:
         eligible, reason = assess_batch_inputs(
-            database["contractor_count"], database["google_ads_row_count"]
+            int(database["has_contractors"]), int(database["has_google_ads_history"])
         )
     except RuntimeError as error:
         print(f"::error::{error}")
