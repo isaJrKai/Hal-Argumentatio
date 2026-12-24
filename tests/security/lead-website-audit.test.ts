@@ -18,12 +18,13 @@ describe('Lead website audit UI and tenant boundary', () => {
     expect(panel).toContain("typeof value === 'number' && Number.isFinite(value)");
     expect(panel).toContain("PageSpeed was unavailable. No performance or accessibility score was generated.");
     expect(panel).toContain('Measurement limitations');
-    expect(panel).toContain('No search rankings, traffic, form submissions or revenue impact are measured.');
+    expect(panel).toContain('no search rankings, traffic, form submissions or revenue impact are measured.');
   });
 
   it('uses the measured report values and distinguishes saved page inspection from a fresh run', () => {
-    expect(panel).toContain('report.mobileSpeedScore');
-    expect(panel).toContain('report.desktopSpeedScore');
+    expect(panel).toContain('report.pageSpeedAudit');
+    expect(panel).toContain('pageSpeed.mobile');
+    expect(panel).toContain('pageSpeed.desktop');
     expect(panel).toContain('report.technicalSeoAudit');
     expect(panel).toContain('Saved page inspection');
     expect(panel).toContain('measurementLimitations');
