@@ -8,6 +8,7 @@ export interface Lead {
   email?: string;
   phone?: string;
   city: string;
+  niche?: string;
   latitude?: number | null;
   longitude?: number | null;
   serviceType: string;
