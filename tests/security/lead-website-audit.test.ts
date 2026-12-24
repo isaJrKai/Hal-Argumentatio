@@ -25,7 +25,7 @@ describe('Lead website audit UI and tenant boundary', () => {
     expect(panel).toContain('report?.pageSpeedAudit');
     expect(panel).toContain('pageSpeed.mobile');
     expect(panel).toContain('pageSpeed.desktop');
-    expect(panel).toContain('report.technicalSeoAudit');
+    expect(panel).toContain('report?.technicalSeoAudit');
     expect(panel).toContain('Saved page inspection');
     expect(panel).toContain('measurementLimitations');
   });
