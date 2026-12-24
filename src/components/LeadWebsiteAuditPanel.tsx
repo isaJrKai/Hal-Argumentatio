@@ -145,7 +145,7 @@ export default function LeadWebsiteAuditPanel({ lead, token, onRefresh }: LeadWe
           url: lead.websiteUrl,
           businessName: lead.businessName,
           city: lead.city,
-          niche: lead.serviceType
+          niche: lead.niche || lead.serviceType
         })
       });
       const data = await response.json();
