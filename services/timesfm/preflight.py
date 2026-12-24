@@ -26,11 +26,8 @@ def write_summary(database: dict, eligible: bool, reason: str) -> None:
         "## HAL TimesFM preflight",
         "",
         f"- Status: **{status}**",
-        f"- Database: `{database['database_name']}`",
-        f"- Host: `{database['database_host']}`",
-        f"- Database role: `{database['database_role']}`",
-        f"- Contractor rows: **{database['contractor_count']}**",
-        f"- Google Ads daily rows: **{database['google_ads_row_count']}**",
+        f"- Contractor records present: **{'yes' if database['contractor_count'] > 0 else 'no'}**",
+        f"- Google Ads history present: **{'yes' if database['google_ads_row_count'] > 0 else 'no'}**",
         "",
         reason,
         "",
@@ -54,17 +51,12 @@ def main() -> int:
                 cursor.execute(
                     """
                     SELECT
-                      current_database() AS database_name,
-                      current_user AS database_role,
                       (SELECT count(*)::bigint FROM public.contractors) AS contractor_count,
                       (SELECT count(*)::bigint FROM public.google_ads_daily_performance) AS google_ads_row_count
                     """
                 )
                 row = cursor.fetchone()
             database = {
-                "database_name": row["database_name"],
-                "database_role": row["database_role"],
-                "database_host": connection.info.host or "unknown",
                 "contractor_count": int(row["contractor_count"]),
                 "google_ads_row_count": int(row["google_ads_row_count"]),
             }
@@ -80,12 +72,9 @@ def main() -> int:
         return 2
 
     print(
-        "TimesFM database target: "
-        f"database={database['database_name']} "
-        f"host={database['database_host']} "
-        f"role={database['database_role']} "
-        f"contractors={database['contractor_count']} "
-        f"google_ads_rows={database['google_ads_row_count']}"
+        "TimesFM preflight: "
+        f"contractors_present={database['contractor_count'] > 0} "
+        f"google_ads_history_present={database['google_ads_row_count'] > 0}"
     )
 
     try:
