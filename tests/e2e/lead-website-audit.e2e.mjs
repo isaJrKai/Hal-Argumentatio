@@ -15,7 +15,7 @@ test('a selected prospect can run and inspect its measured website audit', async
   const businessName = `HAL Audit Fixture ${suffix.slice(0, 8)}`;
   let contractorId = '';
   let leadId = '';
-  let auditRequest: Record<string, unknown> | null = null;
+  let auditRequest = null;
 
   try {
     const registration = await request.post('/api/auth/register', {
