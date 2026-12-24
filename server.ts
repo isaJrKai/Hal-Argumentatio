@@ -113,6 +113,7 @@ import {
   normalizeDeliveryWebhookStatus,
   DEFAULT_CIRCUIT_BREAKER_CONFIG
 } from './src/lib/circuitBreaker';
+import { isInsufficientTimesFmHistory } from './src/lib/timesfmError';
 
 
 
@@ -9344,16 +9345,27 @@ app.post(['/api/ai/test-timesfm', '/api/forecast/scenario'], authenticate, async
 
     return res.json(result);
   } catch (err: any) {
-    console.error('TimesFM Brain execution error:', err);
     const message = String(err?.message || 'Forecast unavailable');
-    const status = message.includes('Forecast unavailable') ? 409
+    const insufficientHistory = isInsufficientTimesFmHistory(err);
+    const status = insufficientHistory || message.includes('Forecast unavailable') ? 409
       : message.includes('TimesFM') ? 503
       : 500;
+
+    // Missing tenant history is a normal readiness state, not an inference outage.
+    if (insufficientHistory) {
+      console.info('[TimesFM Brain] Forecast not generated: tenant has no eligible Google Ads history.');
+    } else {
+      console.error('TimesFM Brain execution error:', err);
+    }
+
     return res.status(status).json({
       success: false,
+      ...(insufficientHistory ? { code: 'INSUFFICIENT_HISTORY' } : {}),
       error: status === 503
         ? 'TimesFM inference is currently unavailable. No substitute forecast was generated.'
-        : message
+        : insufficientHistory
+          ? 'No forecast is available yet. Import verified Google Ads history covering at least eight complete weeks, then try again.'
+          : message
     });
   }
 });
