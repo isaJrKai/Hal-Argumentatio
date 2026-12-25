@@ -27,9 +27,9 @@ describe('single package-manager release contract', () => {
   });
   it('pins the patched transitive dependencies reported by the security audit', () => {
     const lock = readFileSync(path.join(root, 'bun.lock'), 'utf8');
-    expect(packageJson.overrides['cross-spawn']).toBe('7.1.1');
+    expect(packageJson.overrides['cross-spawn']).toBe('7.1.2');
     expect(packageJson.overrides.ws).toBe('8.23.1');
-    expect(lock).toContain('cross-spawn@7.1.1');
+    expect(lock).toContain('cross-spawn@7.1.2');
     expect(lock).toContain('ws@8.23.1');
     expect(lock).not.toContain('cross-spawn@7.0.6');
     expect(lock).not.toContain('ws@8.22.1');
