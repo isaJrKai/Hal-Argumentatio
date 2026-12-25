@@ -35,4 +35,14 @@ describe('single package-manager release contract', () => {
     expect(lock).not.toContain('ws@8.22.1');
   });
 
+  it('pins patched Vite and Hono releases from the December 2026 advisories', () => {
+    const lock = readFileSync(path.join(root, 'bun.lock'), 'utf8');
+    expect(packageJson.devDependencies.vite).toBe('^6.4.6');
+    expect(packageJson.overrides.hono).toBe('4.13.26');
+    expect(lock).toContain('vite@6.4.6');
+    expect(lock).toContain('hono@4.13.26');
+    expect(lock).not.toContain('vite@6.4.5');
+    expect(lock).not.toContain('hono@4.13.16');
+  });
+
 });
