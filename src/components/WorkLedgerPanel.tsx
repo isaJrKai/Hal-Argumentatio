@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, RefreshCw, Search, Clock3, UserRound, Bot, AlertCircle } from 'lucide-react';
 
@@ -38,7 +39,7 @@ export default function WorkLedgerPanel({ token }: WorkLedgerPanelProps) {
     setRefreshing(true);
     setError(null);
     try {
-      const response = await fetch('/api/work-ledger?limit=100', {
+      const response = await apiFetch('/api/work-ledger?limit=100', {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!response.ok) {

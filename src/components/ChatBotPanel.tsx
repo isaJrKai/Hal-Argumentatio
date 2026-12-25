@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Bot, ChevronLeft, ChevronRight, Copy, FolderPlus, Globe, MessageSquare, Plus, Send, Sparkles, Trash2 } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
@@ -9,7 +10,7 @@ interface ChatMessage {
 }
 interface ChatProject { id: string; name: string; description?: string | null; archivedAt?: string | null; }
 interface ChatConversation { id: string; projectId?: string | null; title: string; archivedAt?: string | null; updatedAt: string; }
-interface Props { token: string | null; }
+interface Props { token: string | null; assistantRequest?: { id: string; prompt: string; title?: string; contextual?: boolean } | null; onAssistantRequestConsumed?: () => void; mode?: 'page' | 'overlay'; }
 
 const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\x60[^\x60]+\x60)/g).map((part, index) => {
   if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
@@ -18,7 +19,7 @@ const renderMessageText = (text: string) => text.split(/(\*\*[^*]+\*\*|\*[^*]+\*
   return part;
 });
 
-export const ChatBotPanel: React.FC<Props> = ({ token }) => {
+export const ChatBotPanel: React.FC<Props> = ({ token, assistantRequest, onAssistantRequestConsumed, mode = 'page' }) => {
   const { regionalProfile, activeNiche } = useBusinessContext();
   const { showToast } = useToast();
   const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
@@ -29,8 +30,9 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
   const [grounding, setGrounding] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
+  const [sidebarOpen, setSidebarOpen] = useState(() => mode === 'page' && typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 768px)');
@@ -46,7 +48,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
   activeConversationIdRef.current = activeConversationId;
 
   const api = useCallback(async (url: string, init: RequestInit = {}) => {
-    const response = await fetch(url, { ...init, headers: { Authorization: `Bearer ${authToken}`, ...(init.headers || {}) } });
+    const response = await apiFetch(url, { ...init, headers: { Authorization: `Bearer ${authToken}`, ...(init.headers || {}) } });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       throw new Error(body.error || `Request failed (${response.status})`);
@@ -66,10 +68,19 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
   }, [api]);
 
   useEffect(() => {
-    if (!authToken) return;
+    let current = true;
+    setWorkspaceReady(false);
+    if (!authToken) return () => { current = false; };
     refreshWorkspace().then(rows => {
-      if (rows.length) setActiveConversationId(current => current || rows.find(c => !c.archivedAt)?.id || rows[0].id);
-    }).catch(error => showToast({ title: 'Chat workspace unavailable', message: error.message, type: 'error' }));
+      if (!current) return;
+      if (rows.length) setActiveConversationId(value => value || rows.find(c => !c.archivedAt)?.id || rows[0].id);
+      setWorkspaceReady(true);
+    }).catch(error => {
+      if (!current) return;
+      setWorkspaceReady(true);
+      showToast({ title: 'Chat workspace unavailable', message: error.message, type: 'error' });
+    });
+    return () => { current = false; };
   }, [authToken, refreshWorkspace, showToast]);
 
   const loadConversation = useCallback(async (id: string) => {
@@ -151,15 +162,19 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
     } catch (error: any) { showToast({ title: 'Delete failed', message: error.message, type: 'error' }); }
   };
 
-  const sendMessage = async (value?: string) => {
+  const sendMessage = async (value?: string, options: { newConversation?: boolean; title?: string } = {}) => {
     const message = (value || inputText).trim();
     if (!message || loading) return;
-    let conversationId = activeConversationId;
-    if (!conversationId) {
+    let conversationId = options.newConversation ? null : activeConversationId;
+    if (options.newConversation || !conversationId) {
       try {
-        const created = await api('/api/intelligence/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: activeProjectId, title: 'New chat' }) });
+        const title = (options.title || 'New chat').trim().slice(0, 80) || 'New chat';
+        const created = await api('/api/intelligence/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId: options.newConversation ? null : activeProjectId, title }) });
         conversationId = created.id;
+        if (options.newConversation) setActiveProjectId(null);
         setActiveConversationId(conversationId);
+        activeConversationIdRef.current = conversationId;
+        setMessages([]);
         await refreshWorkspace();
       } catch (error: any) { showToast({ title: 'Could not start chat', message: error.message, type: 'error' }); return; }
     }
@@ -168,7 +183,7 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
     const tempId = 'pending-' + Date.now();
     setMessages(prev => [...prev, { id: tempId, role: 'user', text: message, createdAt: new Date().toISOString() }]);
     try {
-      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, activeAi: 'dual', conversationId }) });
+      await api('/api/intelligence/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, enableGrounding: grounding, ...(localStorage.getItem('hal_active_ai') && localStorage.getItem('hal_active_ai') !== 'auto' ? { activeAi: localStorage.getItem('hal_active_ai') } : {}), conversationId }) });
       const rows = await api(`/api/intelligence/chat/history?conversationId=${encodeURIComponent(conversationId)}`);
       // A slow response from a chat the user has since left must not replace
       // the currently visible conversation's messages.
@@ -181,6 +196,23 @@ export const ChatBotPanel: React.FC<Props> = ({ token }) => {
       showToast({ title: 'HAL could not respond', message: error.message, type: 'error' });
     } finally { setLoading(false); }
   };
+
+  const sendMessageRef = useRef(sendMessage);
+  sendMessageRef.current = sendMessage;
+  const assistantConsumedCallbackRef = useRef(onAssistantRequestConsumed);
+  assistantConsumedCallbackRef.current = onAssistantRequestConsumed;
+  const consumedAssistantRequestRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!assistantRequest?.id || !assistantRequest.prompt.trim() || !authToken || !workspaceReady || loading) return;
+    if (consumedAssistantRequestRef.current === assistantRequest.id) return;
+    consumedAssistantRequestRef.current = assistantRequest.id;
+    void sendMessageRef.current(assistantRequest.prompt, {
+      newConversation: assistantRequest.contextual !== false,
+      title: assistantRequest.title || 'Workspace review',
+    });
+    assistantConsumedCallbackRef.current?.();
+  }, [assistantRequest?.id, assistantRequest?.prompt, authToken, workspaceReady, loading]);
 
   const copyMessage = async (message: ChatMessage) => {
     await navigator.clipboard.writeText(message.text);

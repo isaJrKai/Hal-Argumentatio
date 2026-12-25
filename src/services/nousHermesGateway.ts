@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 /**
  * Client for the official Nous Research Hermes Agent API server.
  * HAL remains the authorization boundary; the stable memory key is tenant-scoped
@@ -17,7 +18,7 @@ export async function callNousHermes(args: {
     throw new Error('A verified tenant ID and conversation ID are required for Hermes memory isolation.');
   }
 
-  const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+  const response = await apiFetch(`${baseUrl}/v1/chat/completions`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,

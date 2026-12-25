@@ -38,7 +38,9 @@ import { analyzeCampaignPerformance } from '../../lib/campaignAnomaly';
 import { classifyHermesToolResult } from '../../lib/hermesExecution';
 import { claimHermesWorkTask, heartbeatHermesWorkTask, failExpiredHermesWorkTask } from '../../lib/hermesTaskClaim';
 import { validateDomainAndDns } from '../../lib/networkVerification';
-import { searchTerritoryBusinesses } from '../../services/territorySearch';
+import { executeRegisteredTool } from '../../tools/executionService';
+import { presentTerritorySearch } from '../../tools/territorySearch';
+import type { TerritorySearchToolOutput } from '../../tools/territorySearch';
 import { getConnectorCredentials } from '../../db/connectorCredentials';
 import { buildLeadRelationshipContext } from '../ai/leadRelationshipContext';
 import { ingestTerritoryCandidates } from '../../services/territoryIngestion';
@@ -234,7 +236,7 @@ export const HAL_MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'hal_search_territory',
-    description: 'Searches a city or territory for a specified trade or business type using the same live discovery, geocoding, and optional Google Places review enrichment used by the map. Returns source-aware candidates and coordinates where confidently matched. Does not automatically create CRM records or contact businesses.',
+    description: 'Searches Google Places Text Search for public listings, provider-returned coordinates, ratings and review counts. Missing fields remain null. Results are UNVERIFIED_STAGING until a human reviews them; the tool never imports leads or contacts businesses.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1147,7 +1149,37 @@ export async function executeMcpTool(
       }
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
-      return searchTerritoryBusinesses({ city, niche, limit });
+      const actorType = actor.actorType === 'human' ? 'human'
+        : actor.actorType === 'agent' ? 'agent'
+        : 'workflow';
+      const run = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit },
+        identity: {
+          workspaceId: contractorId,
+          actor: {
+            type: actorType,
+            id: actor.actorId,
+            permissions: actorType === 'human' ? [] : ['tool.territory_search.run'],
+          },
+          correlationId: `mcp:${crypto.randomUUID()}`,
+          idempotencyKey: `mcp:${crypto.randomUUID()}`,
+        },
+      });
+      if (run.status !== 'ok') {
+        return {
+          success: false,
+          status: run.status,
+          provider: 'provider' in run ? run.provider : 'HAL tool runtime',
+          error: 'reason' in run ? run.reason : 'Territory search did not complete.',
+        };
+      }
+      return {
+        success: true,
+        ...presentTerritorySearch(run.output as TerritorySearchToolOutput),
+        toolRunId: run.runId,
+        evidence: run.evidence,
+      };
     }
     case 'hal_discover_and_import_territory': {
       const city = typeof rawParams?.city === 'string' ? rawParams.city.trim() : '';
@@ -1157,17 +1189,35 @@ export async function executeMcpTool(
       }
       const requested = Number(rawParams?.limit);
       const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
-      const tenantCredentials = await getConnectorCredentials(contractorId);
-      const discovery = await searchTerritoryBusinesses({
-        city,
-        niche,
-        limit,
-        tenantCredentials: {
-          gemini: tenantCredentials.gemini,
-          googleMaps: tenantCredentials.googleMaps
-        }
+      const actorType = actor.actorType === 'human' ? 'human'
+        : actor.actorType === 'agent' ? 'agent'
+        : 'workflow';
+      const discoveryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit },
+        identity: {
+          workspaceId: contractorId,
+          actor: {
+            type: actorType,
+            id: actor.actorId,
+            permissions: actorType === 'human' ? [] : ['tool.territory_search.run'],
+          },
+          correlationId: `mcp-import:${crypto.randomUUID()}`,
+          idempotencyKey: `mcp-import:${crypto.randomUUID()}`,
+        },
       });
-      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discovery.results, {
+      if (discoveryRun.status !== 'ok') {
+        return {
+          success: false,
+          status: discoveryRun.status,
+          provider: 'provider' in discoveryRun ? discoveryRun.provider : 'HAL tool runtime',
+          error: 'Territory discovery was not completed; no leads were imported.',
+          reason: 'reason' in discoveryRun ? discoveryRun.reason : undefined,
+        };
+      }
+      const discoveryOutput = discoveryRun.output as TerritorySearchToolOutput;
+      const discovery = presentTerritorySearch(discoveryOutput);
+      const imported = await ingestTerritoryCandidates(pgDb, contractorId, discoveryOutput.results, {
         sourceModule: 'hal_ai_territory_discovery',
         actorType: actor.actorType,
         actorId: actor.actorId
@@ -1180,6 +1230,7 @@ export async function executeMcpTool(
         ...imported,
         verificationRequired: imported.count > 0,
         outreachExecuted: false,
+        evidence: discoveryRun.evidence,
         message: imported.count > 0
           ? `Imported ${imported.count} unique ${niche} prospects in ${city} and queued ${imported.queuedTasks} human review tasks. Verify each lead before outreach.`
           : imported.message || `No new ${niche} prospects were imported for ${city}.`

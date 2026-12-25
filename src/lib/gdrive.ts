@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 import {
   isGoogleWorkspaceConfigured,
   initGoogleWorkspaceAuth,
@@ -45,7 +46,7 @@ export const listDriveFiles = async (
     q
   )}&fields=files(id,name,mimeType,size,modifiedTime,webViewLink,iconLink,thumbnailLink,parents)&orderBy=folder,name&pageSize=100`;
 
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -70,7 +71,7 @@ export const createDriveFolder = async (
     parents: parentId !== 'root' ? [parentId] : undefined,
   };
 
-  const res = await fetch('https://www.googleapis.com/drive/v3/files', {
+  const res = await apiFetch('https://www.googleapis.com/drive/v3/files', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -104,7 +105,7 @@ export const uploadDriveFile = async (
   );
   formData.append('file', file);
 
-  const res = await fetch(
+  const res = await apiFetch(
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,webViewLink',
     {
       method: 'POST',
@@ -124,7 +125,7 @@ export const uploadDriveFile = async (
 };
 
 export const deleteDriveFile = async (token: string, fileId: string): Promise<boolean> => {
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+  const res = await apiFetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${token}`,

@@ -18,7 +18,10 @@ describe('CRM stage writes are concurrency-safe', () => {
     expect(routeStart).toBeGreaterThanOrEqual(0);
     expect(routeEnd).toBeGreaterThan(routeStart);
     expect(leadUpdateRoute).toContain('eq(leads.status, oldStatus)');
-    expect(leadUpdateRoute).toContain('eq(leads.updatedAt, currentLead.updatedAt)');
+    expect(leadUpdateRoute).toContain(".for('update')");
+    expect(leadUpdateRoute).toContain('lockedLead.status !== oldStatus');
+    expect(leadUpdateRoute).toContain('lockedLead.businessName !== currentLead.businessName');
+    expect(leadUpdateRoute).toContain('eq(leads.status, oldStatus)');
     expect(leadUpdateRoute).toContain("transactionResult.kind === 'conflict'");
     expect(leadUpdateRoute).toContain("res.status(409)");
     expect(leadUpdateRoute).toContain('recordLeadStageTransition(tx');

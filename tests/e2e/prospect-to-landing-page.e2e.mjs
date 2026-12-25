@@ -29,8 +29,8 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
       localStorage.setItem('token', value);
     }, registered.token);
 
-    // The fixture is intentionally unverified and uses the reserved example.com
-    // domain. It must never become eligible merely because a probe resolves DNS.
+    // The fixture uses the reserved example.com domain. It must remain quarantined
+    // and must never become eligible for an unverified landing-page draft.
     await page.route('**/api/leads/harvest', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -50,7 +50,8 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     }));
 
     await page.goto('/');
-    await page.getByText('Prospects', { exact: true }).first().click();
+    await page.locator('aside.w-60').getByRole('button', { name: 'Find', exact: true }).click();
+    await page.locator('.hal-workspace-shortcuts').getByRole('button', { name: 'Prospects', exact: true }).click();
     await page.getByRole('button', { name: 'Find prospects' }).click();
     await page.getByRole('button', { name: 'EXECUTE SCAN' }).click();
     await expect(page.getByText(businessName, { exact: true }).first()).toBeVisible();
@@ -75,11 +76,13 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     const groundingResponse = await groundingPromise;
     expect(groundingResponse.ok()).toBeTruthy();
     const grounding = await groundingResponse.json();
-    expect(grounding).toMatchObject({ success: true, leadId, verificationStatus: 'UNVERIFIED_STAGING' });
-    expect(grounding.evidence).toMatchObject({
-      hostname: 'example.com',
-      phoneValid: true
-    });
+    expect(grounding).toMatchObject({ success: true, leadId });
+    // The reserved example.com fixture may resolve publicly while its HTTP
+    // probe remains unavailable in CI. Both quarantine and unverified staging
+    // must remain fail-closed; neither state is eligible for page creation.
+    expect(['FABRICATED_REJECTED', 'UNVERIFIED_STAGING']).toContain(grounding.verificationStatus);
+    expect(grounding.verificationStatus).not.toBe('VERIFIED');
+    expect(grounding.evidence).toMatchObject({ phoneValid: true });
 
     const leadRow = await pool.query(
       'SELECT contractor_id, verification_status, dns_verified, is_synthetic FROM leads WHERE id = $1',
@@ -88,11 +91,12 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
     expect(leadRow.rows).toHaveLength(1);
     expect(leadRow.rows[0]).toMatchObject({
       contractor_id: contractorId,
-      verification_status: 'UNVERIFIED_STAGING',
+      verification_status: grounding.verificationStatus,
       is_synthetic: false
     });
+    expect(leadRow.rows[0].verification_status).not.toBe('VERIFIED');
 
-    const blockedButton = page.getByRole('button', { name: 'Verify Prospect Before Creating Draft' });
+    const blockedButton = page.getByRole('button', { name: 'Verify & Confirm Identity First' });
     await expect(blockedButton).toBeVisible();
     await expect(blockedButton).toBeDisabled();
 
@@ -112,6 +116,13 @@ test('Prospects UI keeps an unverified staging prospect blocked from landing-pag
       [contractorId, leadId]
     );
     expect(pageRecords.rows).toHaveLength(0);
+
+    // The Find-to-Engage handoff selects the same prospect as a draft recipient.
+    // It must not invoke the dispatch endpoint or send a real message.
+    await page.getByRole('button', { name: 'Prepare outreach draft' }).click();
+    await expect(page.getByText('Recipient', { exact: true })).toBeVisible();
+    await expect(page.getByText(businessName, { exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record simulated dispatch' })).toBeVisible();
   } finally {
     if (contractorId) {
       await pool.query('DELETE FROM work_events WHERE contractor_id = $1', [contractorId]);

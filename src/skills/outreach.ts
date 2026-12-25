@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const outreachSkill: Skill = {
@@ -90,36 +91,12 @@ Format your response in clean Markdown.`;
         systemPrompt,
         0.3
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during Outreach generation. Falling back to native script generator.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      // Elegant fallback script matching HAL style
-      reportText = `### CAMPAIGN ANGLE & HOOK
-We approach **${ownerName || 'Owner'}** with an "Evidence-Based Revenue Audit." Instead of proposing a general redesign, we demonstrate the specific mathematical volume of local homeowners they are currently losing directly due to load-speed friction in **${city}**.
-
-### OUTBOUND TEMPLATE / SCRIPT (Channel: ${channel})
-**Subject**: Winnipeg homeowners clicking away from ${businessName}? 
-
-Hi ${ownerName || 'Owner'},
-
-I was reviewing the digital visibility for home services in **${city}** and noticed **${businessName}** ranking well, but your website load speed on mobile devices is lagging by almost 4.5 seconds. 
-
-For emergency plumbing and local services, a delay like that causes about 30% of visitors to click back and call a competitor instead. 
-
-I’ve compiled a quick 2-minute video showing where this leak is happening and the 3 quick fixes to secure those leads. Would it be helpful if I sent that over?
-
-Best,
-
-Territory Director
-HAL Intelligence Operating Systems
-
-### OBJECTION HANDLING MATRIX
-1. **"We have too much work already / fully booked"**
-   * *Counter*: "That is a great problem to have. This isn't about getting more volume, it’s about margin efficiency. By stopping these leaks, you can afford to selectively pick the highest-paying sewer backups and waterproofing jobs and drop the low-margin diagnostic calls."
-2. **"I already have a web developer who manages this"**
-   * *Counter*: "Completely understand, most premium shops do. Feel free to pass this report directly to them—it contains the exact speed and caching metrics they need to speed up your page load times. If they have any questions on the code optimizations, I'm happy to jump on a quick call with them."`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

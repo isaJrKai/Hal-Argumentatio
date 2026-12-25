@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Send, 
@@ -75,7 +76,7 @@ export default function OutreachQueue({ leads, token, onRefresh }: OutreachQueue
     setIsDraftingGlobal(true);
     try {
       const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch('/api/hermes/execute', {
+      const res = await apiFetch('/api/hermes/execute', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -126,7 +127,7 @@ export default function OutreachQueue({ leads, token, onRefresh }: OutreachQueue
     setDraftingLeadId(lead.id);
     try {
       const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch('/api/hermes/execute', {
+      const res = await apiFetch('/api/hermes/execute', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -227,7 +228,7 @@ export default function OutreachQueue({ leads, token, onRefresh }: OutreachQueue
     setBatchErrorMessage(null);
 
     try {
-      const res = await fetch('/api/dispatch/campaign-batch', {
+      const res = await apiFetch('/api/dispatch/campaign-batch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

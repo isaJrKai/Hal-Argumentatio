@@ -53,6 +53,14 @@ describe('HAL product language and truthful controls', () => {
     expect(intelligence).not.toContain('ultra-low latency (<400ms)');
   });
 
+  it('renders the Advanced settings disclosure as a clear, accessible control', () => {
+    expect(settings).toContain('aria-controls="postgres-connection-diagnostics"');
+    expect(settings).toContain('min-h-12');
+    expect(settings).toContain('focus-visible:ring-2');
+    expect(settings).toContain('group-open:rotate-180');
+    expect(settings).toContain('PostgreSQL connection diagnostics');
+  });
+
   it('uses plain language in workspace settings', () => {
     expect(settings).not.toContain("cognitive intelligence and campaign tracking engines");
     expect(settings).toContain('Sync leads & learning data');
@@ -70,6 +78,19 @@ describe('HAL product language and truthful controls', () => {
     expect(guide).not.toContain('zero synthetic hallucinations');
     expect(guide).toContain('Not independently verified');
     expect(guide).toContain('This is a sample dialog only. No outreach was scheduled.');
+  });
+
+  it('documents the current operating and visual standards without implying feature completion', () => {
+    expect(guide).toContain('Typography scale');
+    expect(guide).toContain('Inline icons');
+    expect(guide).toContain('14px');
+    expect(guide).toContain('16px on all viewports');
+    expect(guide).toContain('48px minimum');
+    expect(guide).toContain('one primary assistant conversation');
+    expect(guide).toContain('CANONICAL REFERENCE');
+    expect(guide).not.toContain('Master Spec Completion');
+    expect(guide).not.toContain('INTERACTIVE ALIGNMENT ENGINE');
+    expect(guide).not.toContain('PREVIEW COMPLETE — NOT A SECURITY AUDIT');
   });
 
   it('removes inflated assistant and dashboard labels', () => {

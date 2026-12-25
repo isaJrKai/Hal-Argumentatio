@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 import { db as pgDb } from '../db/index';
 import { 
   googleAdsDailyPerformance, 
@@ -220,7 +221,7 @@ export async function fetchTerritoryWeatherTrigger(
     let res: Response;
     try {
       const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current_weather=true&hourly=precipitation&timezone=auto`;
-      res = await fetch(weatherUrl, { signal: controller.signal });
+      res = await apiFetch(weatherUrl, { signal: controller.signal });
     } finally {
       clearTimeout(timeoutId);
     }

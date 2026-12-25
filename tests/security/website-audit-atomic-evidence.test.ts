@@ -20,11 +20,11 @@ describe('website audit evidence persistence', () => {
   });
 
   it('does not fabricate performance, SEO or revenue metrics', () => {
-    expect(auditRoute).toContain('mobileSpeedScore: null');
-    expect(auditRoute).toContain('desktopSpeedScore: null');
-    expect(auditRoute).toContain('seoHealthScore: null');
+    expect(auditRoute).toContain('mobileSpeedScore: technicalAudit?.pageSpeed.mobile?.performanceScore ?? null');
+    expect(auditRoute).toContain('desktopSpeedScore: technicalAudit?.pageSpeed.desktop?.performanceScore ?? null');
+    expect(auditRoute).toContain('seoHealthScore: technicalAudit?.pageSpeed.mobile?.seoScore ?? technicalAudit?.technicalSeoScore ?? null');
     expect(auditRoute).toContain('estimatedLostLeadsMonthly: null');
     expect(auditRoute).toContain('estimatedLostRevenueMonthlyUsd: null');
-    expect(auditRoute).toContain("pageSpeedStatus: 'not_configured'");
+    expect(auditRoute).toContain("pageSpeedStatus: technicalAudit?.pageSpeed.status ?? 'unavailable'");
   });
 });

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { Skill } from './types';
 
 export const geoSkill: Skill = {
@@ -24,7 +25,7 @@ export const geoSkill: Skill = {
     try {
       // 1. Geocode the city via Open-Meteo's open service
       const geocodeUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
-      const geoRes = await fetch(geocodeUrl);
+      const geoRes = await apiFetch(geocodeUrl);
       if (!geoRes.ok) {
         throw new Error(`Geocoding request failed: ${geoRes.statusText}`);
       }
@@ -39,7 +40,7 @@ export const geoSkill: Skill = {
 
       // 2. Query actual weather data using Open-Meteo
       const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=precipitation,rain,snowfall&timezone=auto`;
-      const weatherRes = await fetch(weatherUrl);
+      const weatherRes = await apiFetch(weatherUrl);
       if (!weatherRes.ok) {
         throw new Error(`Weather forecasting query failed: ${weatherRes.statusText}`);
       }

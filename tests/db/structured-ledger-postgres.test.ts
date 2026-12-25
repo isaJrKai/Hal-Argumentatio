@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
   appendStructuredLedgerEntry,
+  ensureStructuredLedgerGenesis,
   appendStructuredLedgerEntryInTransaction,
   getStructuredLedgerEntries,
   verifyStructuredLedgerIntegrity,
@@ -67,14 +68,18 @@ suite('PostgreSQL global structured ledger', () => {
     }
   }, 20000);
 
-  it('serializes concurrent writes from independent pools into one global chain', async () => {
-    await appendStructuredLedgerEntry({
+  it('seeds one durable genesis record and serializes concurrent independent writers', async () => {
+    expect(await ensureStructuredLedgerGenesis(writerA)).toBe(true);
+    expect(await ensureStructuredLedgerGenesis(writerB)).toBe(false);
+
+    const genesis = await getStructuredLedgerEntries(undefined, 10, writerB);
+    expect(genesis).toHaveLength(1);
+    expect(genesis[0]).toMatchObject({
+      id: 'led_system_genesis_v1',
       contractorId: 'system_genesis',
       eventType: 'genesis_block',
-      entityType: 'system',
-      entityId: 'genesis',
-      actor: 'test',
-    }, writerA);
+      sequenceNumber: 1,
+    });
 
     const writes = Array.from({ length: 24 }, (_, index) =>
       appendStructuredLedgerEntry({
@@ -134,7 +139,18 @@ suite('PostgreSQL global structured ledger', () => {
   }, 20000);
 
   it('reconciles an already-imported legacy prefix idempotently', async () => {
-    const source = (await getStructuredLedgerEntries(undefined, 100, writerA)).reverse();
+    // PostgreSQL JSONB normalizes nested object key order when read back.
+    // A legacy export retains its original insertion order because the old
+    // payload hash is over JSON.stringify, so reconstruct the known genesis
+    // source shape rather than treating a DB read as a raw JSON export.
+    const source = (await getStructuredLedgerEntries(undefined, 100, writerA)).reverse().map((entry) =>
+      entry.eventType === 'genesis_block'
+        ? {
+            ...entry,
+            metadata: { version: '1.0.0', phase: 'Foundation', algorithm: 'SHA-256' },
+          }
+        : entry
+    );
     const reconciliation = await importLegacyStructuredLedgerEntries(source, writerB);
     expect(reconciliation.imported).toBe(0);
     expect(reconciliation.alreadyPresent).toBe(source.length);
@@ -142,7 +158,14 @@ suite('PostgreSQL global structured ledger', () => {
   });
 
   it('refuses a valid but divergent legacy history without changing PostgreSQL rows', async () => {
-    const source = (await getStructuredLedgerEntries(undefined, 100, writerA)).reverse();
+    const source = (await getStructuredLedgerEntries(undefined, 100, writerA)).reverse().map((entry) =>
+      entry.eventType === 'genesis_block'
+        ? {
+            ...entry,
+            metadata: { version: '1.0.0', phase: 'Foundation', algorithm: 'SHA-256' },
+          }
+        : entry
+    );
     const divergent = structuredClone(source);
     divergent[0] = { ...divergent[0], id: `${divergent[0].id}_different_source` };
 

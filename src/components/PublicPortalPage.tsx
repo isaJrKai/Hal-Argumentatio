@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   CheckCircle2, 
@@ -32,7 +33,7 @@ export default function PublicPortalPage({ token, onNavigateToLogin }: PublicPor
       setError(null);
       setProject(null);
       try {
-        const res = await fetch(`/api/portal/project/${encodeURIComponent(token)}`, { signal: controller.signal });
+        const res = await apiFetch(`/api/portal/project/${encodeURIComponent(token)}`, { signal: controller.signal });
         if (res.status === 404) {
           setError('This client portal link is invalid or the project is unavailable.');
           return;

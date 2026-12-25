@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 /**
  * Anthropic Messages adapter for HAL's authenticated, tenant-scoped AI gateway.
  * Tool execution is delegated only to the server-supplied HAL MCP runtime.
@@ -26,7 +27,7 @@ export async function callAnthropicWithTools(args: {
   for (let round = 0; round < 4; round += 1) {
     let response: Response;
     try {
-      response = await fetch('https://api.anthropic.com/v1/messages', {
+      response = await apiFetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'x-api-key': args.apiKey,

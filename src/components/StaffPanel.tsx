@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { UserPlus, RefreshCw, Users, Loader2 } from 'lucide-react';
 
@@ -22,7 +23,7 @@ export default function StaffPanel({ token }: StaffPanelProps) {
   const loadStaff = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const response = await fetch('/api/staff', { headers: { Authorization: `Bearer ${token}` } });
+      const response = await apiFetch('/api/staff', { headers: { Authorization: `Bearer ${token}` } });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || 'Unable to load staff directory.');
       setStaff(Array.isArray(body.staff) ? body.staff : []);
@@ -36,7 +37,7 @@ export default function StaffPanel({ token }: StaffPanelProps) {
     event.preventDefault();
     setSaving(true); setError(null);
     try {
-      const response = await fetch('/api/staff', {
+      const response = await apiFetch('/api/staff', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name, role, email: email || null, phone: phone || null })
       });
@@ -51,7 +52,7 @@ export default function StaffPanel({ token }: StaffPanelProps) {
     setError(null);
     const next = { ...member, ...patch };
     try {
-      const response = await fetch(`/api/staff/${encodeURIComponent(member.id)}`, {
+      const response = await apiFetch(`/api/staff/${encodeURIComponent(member.id)}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name: next.name, role: next.role, email: next.email, phone: next.phone, status: next.status, availability: next.availability })
       });

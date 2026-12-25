@@ -1,9 +1,11 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Lead, LeadEvent } from '../types';
 import { motion } from 'motion/react';
 import LeadMap, { OsmTradeCandidate } from './LeadMap';
 import WhiteLabelReportModal from './WhiteLabelReportModal';
 import { useBusinessContext } from '../context/BusinessContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 import { getCityCoordinates, CITIES_CONFIG } from '../config/cities';
 import { 
   Plus, 
@@ -40,15 +42,17 @@ import {
   FileCheck2
 } from 'lucide-react';
 import ContractModal from './ContractModal';
+import LeadWebsiteAuditPanel from './LeadWebsiteAuditPanel';
 
 interface LeadsPanelProps {
   leads: Lead[];
   token: string;
   onRefresh: () => void;
   onCreateLandingPage?: (lead: Lead) => void;
+  onPrepareOutreach?: (lead: Lead) => void;
 }
 
-export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage }: LeadsPanelProps) {
+export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPage, onPrepareOutreach }: LeadsPanelProps) {
   const { activeCity, activeNiche, activeIndustry, supportedNiches, supportedCities, addCustomCity } = useBusinessContext();
 
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -99,17 +103,16 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setHarvestedLeads([]);
     setSelectedIndices(new Set());
     try {
-      const res = await fetch('/api/leads/harvest', {
+      const res = await apiFetch('/api/leads/harvest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ 
-          city: targetCity, 
+        body: JSON.stringify({
+          city: targetCity,
           niche: harvestNiche,
-          limit: harvestLimit,
-          activeAi: localStorage.getItem('hal_active_ai') || 'gemini'
+          limit: harvestLimit
         })
       });
       const data = await res.json();
@@ -134,7 +137,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   };
 
   const handleImportOsmPlace = useCallback(async (candidate: OsmTradeCandidate) => {
-    const res = await fetch('/api/leads/ingest', {
+    const res = await apiFetch('/api/leads/ingest', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -179,7 +182,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setIngesting(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/ingest', {
+      const res = await apiFetch('/api/leads/ingest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -206,7 +209,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setReplacing(true);
     setIngestFeedback(null);
     try {
-      const res = await fetch('/api/leads/purge-and-replace', {
+      const res = await apiFetch('/api/leads/purge-and-replace', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -234,12 +237,21 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const [probingGroundingId, setProbingGroundingId] = useState<string | null>(null);
   const [verifyingAllGrounding, setVerifyingAllGrounding] = useState(false);
   const [groundingFeedback, setGroundingFeedback] = useState<string | null>(null);
+  const [identitySourceUrl, setIdentitySourceUrl] = useState('');
+  const [identityReviewNotes, setIdentityReviewNotes] = useState('');
+  const [confirmingIdentityId, setConfirmingIdentityId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIdentitySourceUrl('');
+    setIdentityReviewNotes('');
+    setGroundingFeedback(null);
+  }, [selectedLead?.id]);
 
   const handleProbeGrounding = async (leadId: string) => {
     setProbingGroundingId(leadId);
     setGroundingFeedback(null);
     try {
-      const res = await fetch(`/api/leads/${leadId}/verify-grounding`, {
+      const res = await apiFetch(`/api/leads/${leadId}/verify-grounding`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -252,7 +264,9 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           setSelectedLead({
             ...selectedLead,
             verificationStatus: data.verificationStatus,
-            dnsVerified: data.dnsVerified
+            dnsVerified: data.dnsVerified,
+            businessIdentityConfirmed: data.businessIdentityConfirmed === true,
+            groundingEvidence: data.evidence
           });
         }
         onRefresh();
@@ -266,11 +280,53 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     }
   };
 
+  const handleConfirmIdentity = async () => {
+    if (!selectedLead) return;
+    setConfirmingIdentityId(selectedLead.id);
+    setGroundingFeedback(null);
+    try {
+      const res = await apiFetch(`/api/leads/${selectedLead.id}/confirm-identity`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          confirmed: true,
+          sourceUrl: identitySourceUrl.trim(),
+          notes: identityReviewNotes.trim()
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSelectedLead({
+          ...selectedLead,
+          verificationStatus: 'VERIFIED',
+          businessIdentityConfirmed: true,
+          groundingEvidence: {
+            ...(selectedLead.groundingEvidence || {}),
+            businessIdentityConfirmed: true,
+            identityConfirmation: data.identityConfirmation
+          }
+        });
+        setGroundingFeedback('Human identity confirmation recorded. Outreach and lead-grounded publishing can now pass the identity gate.');
+        setIdentityReviewNotes('');
+        onRefresh();
+      } else {
+        setGroundingFeedback(data.error || 'Business identity confirmation was not recorded.');
+      }
+    } catch (err: any) {
+      setGroundingFeedback(err?.message || 'Could not record business identity confirmation.');
+    } finally {
+      setConfirmingIdentityId(null);
+    }
+  };
+
   const handleVerifyAllGrounding = async () => {
     setVerifyingAllGrounding(true);
     setGroundingFeedback(null);
     try {
-      const res = await fetch('/api/leads/verify-all', {
+      const res = await apiFetch('/api/leads/verify-all', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -385,7 +441,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     const effectiveToken = token || (typeof window !== 'undefined' ? (localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token')) : '');
     if (!effectiveToken) return;
 
-    fetch('/api/system/audit-logs', {
+    apiFetch('/api/system/audit-logs', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -400,7 +456,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
   const fetchLeadEvents = async (leadId: string) => {
     try {
-      const res = await fetch(`/api/leads/${leadId}/events`, {
+      const res = await apiFetch(`/api/leads/${leadId}/events`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
@@ -415,7 +471,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
   const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/leads', {
+      const res = await apiFetch('/api/leads', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -448,7 +504,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !newEventNotes.trim()) return;
 
     try {
-      const res = await fetch(`/api/leads/${selectedLead.id}/events`, {
+      const res = await apiFetch(`/api/leads/${selectedLead.id}/events`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -474,7 +530,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     if (!selectedLead || !revenueAmount) return;
     setRevenueError(null);
     try {
-      const res = await fetch('/api/revenues', {
+      const res = await apiFetch('/api/revenues', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -511,7 +567,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
     setStageChangeSaving(true);
     setStageChangeError(null);
     try {
-      const res = await fetch(`/api/leads/${lead.id}`, {
+      const res = await apiFetch(`/api/leads/${lead.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -688,7 +744,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
     setImportingLeads(true);
     try {
-      const res = await fetch('/api/leads/bulk', {
+      const res = await apiFetch('/api/leads/bulk', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -771,7 +827,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           l.createdAt
         ]);
       } else if (exportDataType === 'events') {
-        const res = await fetch('/api/leads-events/all', {
+        const res = await apiFetch('/api/leads-events/all', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch events log');
@@ -789,7 +845,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
           e.createdAt
         ]);
       } else if (exportDataType === 'revenue') {
-        const res = await fetch('/api/revenues', {
+        const res = await apiFetch('/api/revenues', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!res.ok) throw new Error('Failed to fetch revenues');
@@ -846,6 +902,22 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
 
 
 
+  const selectedIdentityConfirmed = selectedLead?.businessIdentityConfirmed === true;
+  const selectedNetworkEvidence = selectedLead?.groundingEvidence?.network || selectedLead?.groundingEvidence;
+  const networkVerifiedAt = Date.parse(String(selectedNetworkEvidence?.verifiedAt || ''));
+  const networkEvidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+    Date.now() - networkVerifiedAt >= -5 * 60_000 &&
+    Date.now() - networkVerifiedAt <= 30 * 24 * 60 * 60_000;
+  const canConfirmSelectedIdentity = Boolean(
+    selectedLead &&
+    !selectedLead.isSynthetic &&
+    selectedLead.dnsVerified === true &&
+    selectedNetworkEvidence?.dnsResolved === true &&
+    selectedNetworkEvidence?.httpReachable === true &&
+    selectedNetworkEvidence?.phoneValid === true &&
+    networkEvidenceCurrent
+  );
+
   return (
     <div className="flex flex-col gap-6 animate-fadeIn">
       
@@ -860,11 +932,11 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-mono shrink-0">
-            <div className="px-3.5 py-1.5 border border-border-dim rounded bg-bg-raised text-center min-w-[100px]">
+            <div className="min-w-[88px] text-left">
               <span className="block text-[10px] text-text-secondary uppercase">Total Records</span>
               <span className="text-sm font-semibold text-text-primary mt-0.5 block">{leads.length}</span>
             </div>
-            <div className="px-3.5 py-1.5 border border-border-dim rounded bg-bg-raised text-center min-w-[100px]">
+            <div className="min-w-[88px] text-left">
               <span className="block text-[10px] text-text-secondary uppercase">Converted</span>
               <span className="text-sm font-semibold text-positive mt-0.5 block">{leads.filter(l => l.status === 'converted' || l.status === 'closed_won').length}</span>
             </div>
@@ -876,7 +948,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
       {/* List Panel */}
       <div className="xl:col-span-2 space-y-4">
         {/* Phase 2 Intelligent Lead Harvester */}
-        <div className="bg-card-dark border border-border-dark rounded-sm p-4 space-y-4">
+        <div className="space-y-3 py-3 border-b border-border-dark/60">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <Cpu className="w-4 h-4 text-brand animate-pulse" />
@@ -886,7 +958,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
             </div>
             <button
               onClick={() => setShowHarvester(!showHarvester)}
-              className="text-[10px] font-mono text-brand border border-brand/20 px-2 py-0.5 rounded-sm hover:bg-brand-glow transition-all"
+              className="text-xs font-semibold text-brand hover:text-text-primary underline-offset-4 hover:underline transition-colors"
             >
               {showHarvester ? 'Close' : 'Find prospects'}
             </button>
@@ -923,6 +995,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                     />
                   ) : (
                     <select
+                      aria-label="Target city"
                       value={harvestCity}
                       onChange={(e) => setHarvestCity(e.target.value)}
                       className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -937,6 +1010,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 <div>
                   <label className="block text-[9px] font-mono text-text-dim uppercase tracking-wider mb-1 font-bold">Trade Niche</label>
                   <select
+                    aria-label="Trade niche"
                     value={harvestNiche}
                     onChange={(e) => setHarvestNiche(e.target.value)}
                     className="w-full bg-card-inner border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -953,6 +1027,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                   <div className="flex items-center gap-2 mb-1">
                     <label className="text-[9px] font-mono text-text-dim uppercase tracking-wider font-bold">Limit:</label>
                     <select
+                      aria-label="Prospect scan limit"
                       value={harvestLimit}
                       onChange={(e) => setHarvestLimit(Number(e.target.value))}
                       className="bg-card-inner border border-border-dark text-[10px] font-mono text-text-primary px-1.5 py-0.5 rounded-sm"
@@ -972,7 +1047,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                     className="w-full bg-brand text-black hover:bg-brand-dim disabled:opacity-40 py-2 rounded-sm font-mono text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Compass className="w-3.5 h-3.5 stroke-[2.5]" />
-                    {harvesting ? 'Scanning Web & Maps...' : 'EXECUTE SCAN'}
+                    {harvesting ? 'Searching Google Places...' : 'EXECUTE SCAN'}
                   </button>
                 </div>
               </div>
@@ -1001,8 +1076,8 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 <div className="bg-card-inner border border-border-dark/60 p-4 rounded-sm flex items-center gap-3">
                   <div className="w-4 h-4 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0"></div>
                   <div className="space-y-0.5">
-                    <p className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">HAL crawling maps, local web pages, and public profiles...</p>
-                    <p className="text-[10px] font-mono text-text-dim">Analyzing SSL endpoints, technical speed scores, and conducting customer sentiment vector audits...</p>
+                    <p className="text-xs font-mono font-bold text-text-primary uppercase tracking-wider">Searching Google Places for public business listings...</p>
+                    <p className="text-[10px] font-mono text-text-dim">Listings remain unverified until reviewed. Missing information is never guessed.</p>
                   </div>
                 </div>
               )}
@@ -1048,7 +1123,14 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                             <input
                               type="checkbox"
                               checked={isSelected}
-                              onChange={() => {}}
+                              onClick={(event) => event.stopPropagation()}
+                              onChange={(event) => {
+                                event.stopPropagation();
+                                const next = new Set(selectedIndices);
+                                if (event.target.checked) next.add(index);
+                                else next.delete(index);
+                                setSelectedIndices(next);
+                              }}
                               className="accent-brand rounded cursor-pointer w-4 h-4"
                             />
                           </div>
@@ -1119,7 +1201,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
         </div>
 
         {/* Spreadsheet Integration & Export Center */}
-        <div className="bg-card-dark border border-border-dark rounded-sm p-4 space-y-4">
+        <div className="space-y-4 py-3 border-b border-border-dark/60">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <Download className="w-4 h-4 text-brand animate-pulse" />
@@ -1133,7 +1215,7 @@ export default function LeadsPanel({ leads, token, onRefresh, onCreateLandingPag
                 setImportMessage(null);
                 setParsedLeads([]);
               }}
-              className="text-[10px] font-mono text-brand border border-brand/20 px-2 py-0.5 rounded-sm hover:bg-brand-glow transition-all"
+              className="text-xs font-semibold text-brand hover:text-text-primary underline-offset-4 hover:underline transition-colors"
             >
               {showImportExport ? 'Close' : 'OPEN SPREADSHEET CONSOLE [+]'}
             </button>
@@ -1311,6 +1393,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Dataset to Export
                       </label>
                       <select
+                        aria-label="Dataset to export"
                         value={exportDataType}
                         onChange={(e: any) => setExportDataType(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1326,6 +1409,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                         Date Filter Range
                       </label>
                       <select
+                        aria-label="Export date range"
                         value={exportDateFilter}
                         onChange={(e: any) => setExportDateFilter(e.target.value)}
                         className="w-full bg-card-dark border border-border-dark rounded-sm p-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
@@ -1382,32 +1466,34 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
           </button>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center bg-card-dark p-4 border border-border-dark rounded-sm">
-          <div className="relative flex-1 w-full">
+        <div className="flex flex-col gap-3 py-3 border-y border-border-dark/60 min-w-0">
+          <div className="relative w-full min-w-0">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-text-dim" />
             <input
               type="text"
               placeholder="Search by name, owner, or niche..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-card-inner border border-border-dark rounded-sm pl-9 pr-4 py-2 text-xs text-text-primary focus:outline-none focus:border-brand font-sans placeholder-text-dim"
+              className="w-full min-w-0 bg-card-inner border border-border-dark rounded-sm pl-9 pr-4 py-2 text-xs text-text-primary focus:outline-none focus:border-brand font-sans placeholder-text-dim"
             />
           </div>
 
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="leads-filter-actions grid grid-cols-2 sm:grid-cols-4 gap-2 w-full min-w-0">
             <select
+              aria-label="Filter prospects by city"
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
-              className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 truncate bg-card-inner border border-border-dark rounded-sm px-2 py-2 text-[11px] text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL CITIES</option>
               {cities.map(c => <option key={c} value={c}>{c.toUpperCase()}</option>)}
             </select>
 
             <select
+              aria-label="Filter prospects by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-card-inner border border-border-dark rounded-sm px-3 py-2 text-xs text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
+              className="w-full min-w-0 truncate bg-card-inner border border-border-dark rounded-sm px-2 py-2 text-[11px] text-text-secondary focus:outline-none focus:border-brand font-mono font-bold"
             >
               <option value="all">ALL STATUSES</option>
               <option value="new">UNTOUCHED</option>
@@ -1417,24 +1503,29 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             </select>
 
             <button
+              type="button"
               onClick={() => setShowCreateModal(true)}
-              className="bg-brand text-black hover:bg-brand-dim px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors"
+              aria-label="Add lead"
+              title="Add a lead"
+              className="w-full min-w-0 justify-center bg-brand text-black hover:bg-brand-dim px-2 py-2 rounded-sm font-mono text-[11px] flex items-center gap-1 font-bold uppercase tracking-normal transition-colors whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" /> Add Lead
+              <Plus className="w-3 h-3 stroke-[2.5]" /> Add
             </button>
 
             <button
+              type="button"
               onClick={handleVerifyAllGrounding}
               disabled={verifyingAllGrounding}
-              className="bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-3 py-2 rounded-sm font-mono text-xs flex items-center gap-1.5 font-bold shrink-0 uppercase tracking-wider transition-colors disabled:opacity-50"
-              title="Run DNS & Network Grounding Probe on all leads"
+              aria-label="Verify all leads"
+              className="w-full min-w-0 justify-center bg-card-inner hover:bg-card-dark text-emerald-400 border border-emerald-500/30 px-2 py-2 rounded-sm font-mono text-[11px] flex items-center gap-1 font-bold uppercase tracking-normal transition-colors disabled:opacity-50 whitespace-nowrap"
+              title="Run DNS and network verification for all leads"
             >
               {verifyingAllGrounding ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />
               ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                <ShieldCheck className="w-3 h-3 text-emerald-400" />
               )}
-              {verifyingAllGrounding ? 'PROBING...' : 'VERIFY ALL'}
+              {verifyingAllGrounding ? 'Checking…' : 'Verify'}
             </button>
           </div>
         </div>
@@ -1455,7 +1546,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
         )}
 
         {viewMode === 'map' ? (
-          <div className="bg-card-dark border border-border-dark p-4.5 rounded-sm">
+          <div className="py-2">
             <LeadMap 
               leads={mappedLeadsForMap} 
               center={mapCenter} 
@@ -1469,11 +1560,11 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
             />
           </div>
         ) : filteredLeads.length === 0 ? (
-          <div className="bg-card-dark border border-border-dark rounded-sm py-12 text-center text-text-dim font-mono text-xs uppercase tracking-wider">
+          <div className="py-10 text-left text-text-secondary text-sm">
             No prospects found matching selected filter criteria.
           </div>
         ) : (
-          <div className="bg-card-dark border border-border-dark rounded-sm overflow-hidden">
+          <div className="border-y border-border-dark/60 overflow-hidden">
             <div className="divide-y divide-border-dark/60">
               {filteredLeads.map((l) => {
                 const isActive = selectedLead?.id === l.id;
@@ -1549,7 +1640,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
       </div>
 
       {/* Details / Activity Panel */}
-      <div ref={detailsRef} className="bg-card-dark border border-border-dark rounded-sm p-5 flex flex-col justify-between h-fit min-h-[500px]">
+      <div ref={detailsRef} className={`flex flex-col justify-between h-fit ${selectedLead ? 'min-h-[500px] border-t xl:border-t-0 xl:border-l border-border-dark/60 pt-4 xl:pt-0 xl:pl-5' : 'py-3'}`}>
         {selectedLead ? (() => {
           const isSelectedSynthetic = Boolean(
             selectedLead.isSynthetic || 
@@ -1628,19 +1719,56 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 </div>
               </div>
 
+              <button
+                type="button"
+                onClick={() => openHalAssistantWithContext({
+                  title: 'Prospect review',
+                  source: 'prospects',
+                  prompt: [
+                    'Review this prospect record and recommend the next sensible research or qualification step.',
+                    'Use only the supplied record. Clearly distinguish verified facts from unverified staging data and estimates.',
+                    'Analysis and recommendations only: do not contact the prospect, create a landing page, change the CRM record or create a task unless I explicitly ask later.',
+                    `Business: ${selectedLead.businessName}`,
+                    `City: ${selectedLead.city}`,
+                    `Trade: ${selectedLead.serviceType}`,
+                    `CRM status: ${selectedLead.status}`,
+                    `Verification: ${selectedLead.verificationStatus || 'not recorded'}`,
+                    `DNS verified: ${selectedLead.dnsVerified ? 'yes' : 'no'}`,
+                    `Website: ${selectedLead.websiteUrl || 'not recorded'}`,
+                    `Notes: ${redactAssistantContactDetails(selectedLead.notes || 'none recorded').slice(0, 2000)}`,
+                  ].join('\n'),
+                })}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
+                title="Review this prospect with HAL. No outreach or CRM changes will be made."
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Ask HAL about this prospect
+              </button>
+
+              {onPrepareOutreach && (
+                <button
+                  type="button"
+                  onClick={() => onPrepareOutreach(selectedLead)}
+                  className="w-full px-3 py-2 rounded-sm border border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 text-xs font-mono font-bold uppercase tracking-wider"
+                  title="Open this prospect in Engage with a draft addressed to them. Nothing is sent."
+                >
+                  <Send className="inline-block w-3.5 h-3.5 mr-2" />
+                  Prepare outreach draft
+                </button>
+              )}
+
               {onCreateLandingPage && (
                 <button
                   type="button"
-                  disabled={selectedLead.verificationStatus !== 'VERIFIED' || !selectedLead.dnsVerified || isSelectedSynthetic}
+                  disabled={selectedLead.verificationStatus !== 'VERIFIED' || !selectedLead.dnsVerified || !selectedIdentityConfirmed || isSelectedSynthetic}
                   onClick={() => onCreateLandingPage(selectedLead)}
-                  title={selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && !isSelectedSynthetic
-                    ? 'Create a private landing-page draft from this verified prospect'
-                    : 'Run the live grounding probe and verify this prospect before creating a lead-grounded page'}
+                  title={selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && selectedIdentityConfirmed && !isSelectedSynthetic
+                    ? 'Create a private landing-page draft from this human-confirmed prospect'
+                    : 'Run live grounding and explicitly confirm the business identity before creating a lead-grounded page'}
                   className="w-full px-3 py-2 rounded-sm border border-brand/40 bg-brand/10 text-brand hover:bg-brand/15 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider"
                 >
-                  {selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && !isSelectedSynthetic
+                  {selectedLead.verificationStatus === 'VERIFIED' && selectedLead.dnsVerified && selectedIdentityConfirmed && !isSelectedSynthetic
                     ? 'Create Landing Page Draft'
-                    : 'Verify Prospect Before Creating Draft'}
+                    : 'Verify & Confirm Identity First'}
                 </button>
               )}
 
@@ -1704,68 +1832,100 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 </div>
               </div>
 
+              {/* Human identity confirmation: technical reachability is not proof of ownership. */}
+              <div className="border-t border-border-dark/60 pt-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim font-bold">
+                    Business Identity
+                  </span>
+                  {selectedIdentityConfirmed ? (
+                    <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-sm font-bold text-[9px] uppercase border border-emerald-500/30">
+                      HUMAN CONFIRMED
+                    </span>
+                  ) : (
+                    <span className="text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-sm font-bold text-[9px] uppercase border border-amber-500/30">
+                      NOT CONFIRMED
+                    </span>
+                  )}
+                </div>
+
+                {selectedIdentityConfirmed ? (
+                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-2 font-mono text-[11px]">
+                    <p className="text-emerald-300">An authorized workspace user recorded a human identity review.</p>
+                    {selectedLead.groundingEvidence?.identityConfirmation?.sourceUrl && (
+                      <a
+                        href={selectedLead.groundingEvidence.identityConfirmation.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-brand hover:underline break-all"
+                      >
+                        Review source
+                      </a>
+                    )}
+                    {selectedLead.groundingEvidence?.identityConfirmation?.confirmedAt && (
+                      <p className="text-text-tertiary">
+                        Confirmed {new Date(selectedLead.groundingEvidence.identityConfirmation.confirmedAt).toLocaleString()}
+                      </p>
+                    )}
+                    {selectedLead.groundingEvidence?.identityConfirmation?.notes && (
+                      <p className="text-text-secondary leading-relaxed">
+                        {selectedLead.groundingEvidence.identityConfirmation.notes}
+                      </p>
+                    )}
+                    <p className="text-text-tertiary">
+                      This confirmation is bound to the current business name, owner, location, website and contact details.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-3">
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      DNS, website reachability and phone-format checks do not prove that these details belong to this business.
+                      Review a public source and record your confirmation before outreach or lead-grounded publishing.
+                    </p>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-secondary">Public source URL</span>
+                      <input
+                        type="url"
+                        value={identitySourceUrl}
+                        onChange={(event) => setIdentitySourceUrl(event.target.value)}
+                        placeholder="https://business.example/about"
+                        maxLength={2048}
+                        className="w-full bg-bg-base border border-border-dark rounded-sm px-3 py-2 text-xs text-text-primary outline-none focus:border-brand"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-text-secondary">What did you verify?</span>
+                      <textarea
+                        value={identityReviewNotes}
+                        onChange={(event) => setIdentityReviewNotes(event.target.value)}
+                        placeholder="Describe how the source matches the business name and contact details."
+                        maxLength={1000}
+                        rows={3}
+                        className="w-full resize-y bg-bg-base border border-border-dark rounded-sm px-3 py-2 text-xs text-text-primary outline-none focus:border-brand"
+                      />
+                    </label>
+                    {!canConfirmSelectedIdentity && (
+                      <p className="text-[11px] text-amber-300">
+                        Run a successful live network probe first. DNS, HTTP and phone checks must all pass.
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleConfirmIdentity}
+                      disabled={!canConfirmSelectedIdentity || confirmingIdentityId === selectedLead.id ||
+                        !/^https?:\/\//i.test(identitySourceUrl.trim()) || identityReviewNotes.trim().length < 10}
+                      className="w-full px-3 py-2 rounded-sm border border-brand/40 bg-brand/10 text-brand hover:bg-brand/15 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-mono font-bold uppercase tracking-wider"
+                    >
+                      {confirmingIdentityId === selectedLead.id ? 'Recording confirmation…' : 'Confirm business identity'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
             {/* Phase 2: Sourced Intelligence Audit Metrics */}
             {selectedLead.websiteUrl && (
               <div className="border-t border-border-dark/60 pt-4 space-y-4">
-                <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim block font-bold mb-2">Website & SEO Audit</span>
-                  <div className="bg-card-inner p-3 rounded-sm border border-border-dark/60 space-y-2.5 font-mono text-[11px]">
-                    <div className="flex justify-between items-center">
-                      <span className="text-text-secondary">Website URL:</span>
-                      <a href={selectedLead.websiteUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline flex items-center gap-1 font-bold">
-                        <Globe className="w-3 h-3" /> Visit Site
-                      </a>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-text-secondary">SSL Certificate:</span>
-                      <span className="flex items-center gap-1">
-                        {selectedLead.sslStatus == null ? (
-                          <span className="text-text-tertiary bg-bg-subtle px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px]">NOT MEASURED</span>
-                        ) : selectedLead.sslStatus === 'secured' ? (
-                          <span className="text-green-400 bg-green-500/10 px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3" /> SECURED
-                          </span>
-                        ) : (
-                          <span className="text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[9px] flex items-center gap-1">
-                            <AlertCircle className="w-3 h-3" /> UNSECURED
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-text-secondary">Technical SEO:</span>
-                        <span className={`font-bold ${selectedLead.seoScore == null ? 'text-text-tertiary' : selectedLead.seoScore >= 75 ? 'text-green-400' : selectedLead.seoScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-                          {selectedLead.seoScore == null ? 'Not measured' : `${selectedLead.seoScore}/100`}
-                        </span>
-                      </div>
-                      {selectedLead.seoScore != null && (
-                        <div className="w-full bg-card-dark h-1.5 rounded-full overflow-hidden border border-border-dark/40">
-                          <div
-                            className={`h-full rounded-full ${selectedLead.seoScore >= 75 ? 'bg-green-400' : selectedLead.seoScore >= 50 ? 'bg-yellow-400' : 'bg-red-400'}`}
-                            style={{ width: `${Math.max(0, Math.min(100, selectedLead.seoScore))}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-text-secondary">Page Performance:</span>
-                        <span className={`font-bold ${selectedLead.performanceScore == null ? 'text-text-tertiary' : selectedLead.performanceScore >= 75 ? 'text-green-400' : selectedLead.performanceScore >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>
-                          {selectedLead.performanceScore == null ? 'Not measured' : `${selectedLead.performanceScore}/100`}
-                        </span>
-                      </div>
-                      {selectedLead.performanceScore != null && (
-                        <div className="w-full bg-card-dark h-1.5 rounded-full overflow-hidden border border-border-dark/40">
-                          <div
-                            className={`h-full rounded-full ${selectedLead.performanceScore >= 75 ? 'bg-green-400' : selectedLead.performanceScore >= 50 ? 'bg-yellow-400' : 'bg-red-400'}`}
-                            style={{ width: `${Math.max(0, Math.min(100, selectedLead.performanceScore))}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                <LeadWebsiteAuditPanel lead={selectedLead} token={token} onRefresh={onRefresh} />
 
                 <div>
                   <span className="text-[10px] font-mono uppercase tracking-widest text-text-dim block font-bold mb-2">Reputation Intelligence</span>
@@ -1907,6 +2067,7 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
                 />
                 <div className="flex justify-between items-center">
                   <select
+                    aria-label="Activity type"
                     value={newEventType}
                     onChange={(e) => setNewEventType(e.target.value)}
                     className="bg-card-inner border border-border-dark rounded-sm px-2 py-1 text-[10px] font-mono text-text-secondary font-bold focus:outline-none focus:border-brand"
@@ -1928,9 +2089,9 @@ Next-Gen Waterproofing	Calgary	Waterproofing	Jane Smith	jane@nextgen.ca	403-555-
           </div>
         );
       })() : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center py-16 text-text-dim space-y-3">
-            <MessageSquare className="w-8 h-8 text-border-dark" />
-            <p className="font-mono text-[10px] uppercase tracking-wider max-w-[240px] leading-relaxed">Select a prospect from the left column to view operational metrics and audit logs.</p>
+          <div className="flex-1 flex flex-col items-start justify-center text-left py-12 text-text-secondary space-y-3">
+            <MessageSquare className="w-6 h-6 text-border-dark" />
+            <p className="font-sans text-sm max-w-[280px] leading-relaxed">Select a prospect to view operational details and activity.</p>
           </div>
         )}
       </div>

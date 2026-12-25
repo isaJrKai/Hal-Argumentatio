@@ -63,7 +63,7 @@ const IntelligencePanel = lazy(() => import('./components/IntelligencePanel'));
 const HalOpsPanel = lazy(() => import('./components/HalOpsPanel'));
 const SettingsPanel = lazy(() => import('./components/SettingsPanel'));
 const MissionsPanel = lazy(() => import('./components/MissionsPanel'));
-const SkillsPanel = lazy(() => import('./components/SkillsPanel'));
+const ToolsPanel = lazy(() => import('./components/ToolsPanel'));
 const CommandPalette = lazy(() => import('./components/CommandPalette'));
 const GuidedTour = lazy(() => import('./components/GuidedTour'));
 const HalOperatingManualPanel = lazy(() => import('./components/HalOperatingManualPanel'));
@@ -77,6 +77,7 @@ const PublicAuditPage = lazy(() => import('./components/PublicAuditPage'));
 const DeliveryHub = lazy(() => import('./components/DeliveryHub'));
 const PublicPortalPage = lazy(() => import('./components/PublicPortalPage'));
 const FinancialsPanel = lazy(() => import('./components/FinancialsPanel'));
+const NotificationsPanel = lazy(() => import('./components/NotificationsPanel'));
 const RevenueIntelligenceView = lazy(() => import('./components/RevenueIntelligenceView'));
 const HalLoopOperationsView = lazy(() => import('./components/HalLoopOperationsView'));
 const HermesLabPanel = lazy(() => import('./components/HermesLabPanel'));
@@ -100,6 +101,9 @@ const ChatBotPanel = lazy(() => import('./components/ChatBotPanel').then(module 
 const UnifiedCommunicationsHub = lazy(() => import('./components/UnifiedCommunicationsHub').then(module => ({ default: module.UnifiedCommunicationsHub })));
 
 import { useBusinessContext } from './context/BusinessContext';
+import { apiFetch } from './lib/apiClient';
+import { getInitialWorkspaceTab, getNavigationGroups, getPrimaryNavigationGroups, getWorkspaceTabFromUrl, syncWorkspaceTabToUrl } from './app/navigation';
+import { MobileBottomNavigation, WorkspaceHeader } from './components/ui/WorkspaceChrome';
 
 import { 
   Lead, 
@@ -175,7 +179,7 @@ export default function App() {
     const controller = new AbortController();
     let isCurrent = true;
 
-    fetch('/api/auth/me', {
+    apiFetch('/api/auth/me', {
       headers: { 'Authorization': `Bearer ${token}` },
       signal: controller.signal
     })
@@ -267,7 +271,56 @@ export default function App() {
   }, []);
 
   // Active Panel Tab
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(getInitialWorkspaceTab);
+  const [assistantRequest, setAssistantRequest] = useState<{ id: string; prompt: string; title?: string; contextual?: boolean } | null>(null);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+
+  useEffect(() => {
+    const handleContextualAssistant = (event: Event) => {
+      const detail = (event as CustomEvent<{ prompt?: unknown; title?: unknown; source?: unknown; contextual?: unknown }>).detail;
+      const prompt = typeof detail?.prompt === 'string' ? detail.prompt.trim() : '';
+      if (!prompt) return;
+      const title = typeof detail.title === 'string' ? detail.title.trim().slice(0, 80) : 'Workspace review';
+      setAssistantRequest({
+        id: crypto.randomUUID(),
+        prompt: prompt.slice(0, 12000),
+        title,
+        contextual: detail.contextual !== false,
+      });
+      setIsAssistantOpen(true);
+    };
+    window.addEventListener('hal:open-assistant', handleContextualAssistant);
+    return () => window.removeEventListener('hal:open-assistant', handleContextualAssistant);
+  }, []);
+
+  useEffect(() => {
+    const handleAssistantShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'j') return;
+      event.preventDefault();
+      setIsAssistantOpen(true);
+    };
+    window.addEventListener('keydown', handleAssistantShortcut);
+    return () => window.removeEventListener('keydown', handleAssistantShortcut);
+  }, []);
+  const navigationHistoryModeRef = useRef<'replace' | 'push' | 'pop'>('replace');
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+    const mode = navigationHistoryModeRef.current;
+    navigationHistoryModeRef.current = 'push';
+    if (mode !== 'pop') syncWorkspaceTabToUrl(activeTab, mode);
+  }, [activeTab]);
+  useEffect(() => {
+    const handleBrowserNavigation = () => {
+      const nextTab = getWorkspaceTabFromUrl();
+      if (nextTab && nextTab !== activeTabRef.current) {
+        navigationHistoryModeRef.current = 'pop';
+        setActiveTab(nextTab);
+      }
+    };
+    window.addEventListener('popstate', handleBrowserNavigation);
+    return () => window.removeEventListener('popstate', handleBrowserNavigation);
+  }, []);
   const [isGuidedTourOpen, setIsGuidedTourOpen] = useState(false);
   const [showGuidedTourWelcome, setShowGuidedTourWelcome] = useState(false);
 
@@ -294,6 +347,7 @@ export default function App() {
   // Business Data Store
   const [leads, setLeads] = useState<Lead[]>([]);
   const [landingLeadContext, setLandingLeadContext] = useState<any | null>(null);
+  const [engageLeadId, setEngageLeadId] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [revenues, setRevenues] = useState<Revenue[]>([]);
   const [forecasts, setForecasts] = useState<Forecast[]>([]);
@@ -303,11 +357,11 @@ export default function App() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
   // UI States
-  const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
   const [toastAlert, setToastAlert] = useState<{ id: string; title: string; message: string; type: string } | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSidebarHovered, setIsSidebarHovered] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const mobileDrawerRef = useRef<HTMLElement | null>(null);
 
@@ -454,74 +508,18 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
   }, [theme]);
 
-  // Global fetch interceptor to attach auth tokens, handle transient network hiccups, and catch expired sessions
   useEffect(() => {
-    const originalFetch = window.fetch;
-    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      let modifiedInit = init ? { ...init } : {};
-      const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-
-      // Auto-inject or repair Authorization header for /api requests if not an auth endpoint
-      if (!reviewMode && urlStr && urlStr.startsWith('/api') && !urlStr.startsWith('/api/auth/')) {
-        const storedToken = token || readLocalStorage('halbiz_auth_token') || readLocalStorage('token');
-        if (storedToken) {
-          const headers = new Headers(modifiedInit.headers || {});
-          const existingAuth = headers.get('Authorization');
-          const isInvalidAuth = !existingAuth ||
-            existingAuth === 'Bearer' ||
-            existingAuth === 'Bearer ' ||
-            existingAuth === 'Bearer null' ||
-            existingAuth === 'Bearer undefined' ||
-            existingAuth.trim() === 'Bearer';
-
-          if (isInvalidAuth) {
-            headers.set('Authorization', `Bearer ${storedToken}`);
-            modifiedInit.headers = headers;
-          }
-        }
-      }
-
-      // Execute request with resilient retry for ephemeral dev-server boot / network stalls
-      let response: Response;
-      try {
-        response = await originalFetch(input, modifiedInit);
-      } catch (networkErr: any) {
-        const method = (modifiedInit.method || 'GET').toUpperCase();
-        if (method === 'GET' && urlStr && urlStr.startsWith('/api')) {
-          // Dev server / Vite middleware warm-up retry: wait 350ms and retry once
-          await new Promise((resolve) => setTimeout(resolve, 350));
-          try {
-            response = await originalFetch(input, modifiedInit);
-          } catch (retryErr) {
-            // One final backoff attempt
-            await new Promise((resolve) => setTimeout(resolve, 700));
-            response = await originalFetch(input, modifiedInit);
-          }
-        } else {
-          throw networkErr;
-        }
-      }
-
-      // Gracefully handle genuinely expired authentication tokens across /api calls
-      if (!reviewMode && response.status === 401 && urlStr && urlStr.startsWith('/api') && !urlStr.startsWith('/api/auth/')) {
-        const hasStoredSession = token || readLocalStorage('halbiz_auth_token') || readLocalStorage('token');
-        if (hasStoredSession) {
-          console.warn('Session token expired or invalid; resetting authentication state.');
-          removeLocalStorage('halbiz_auth_token');
-          removeLocalStorage('token');
-          removeLocalStorage('halbiz_auth_contractor');
-          setToken(null);
-          setContractor(null);
-          window.dispatchEvent(new Event('halbiz_auth_expired'));
-        }
-      }
-
-      return response;
+    const handleSessionExpired = () => {
+      if (reviewMode) return;
+      removeLocalStorage('halbiz_auth_token');
+      removeLocalStorage('token');
+      removeLocalStorage('halbiz_auth_contractor');
+      setToken(null);
+      setContractor(null);
     };
-    return () => {
-      window.fetch = originalFetch;
-    };
-  }, [token, reviewMode]);
+    window.addEventListener('halbiz_auth_expired', handleSessionExpired);
+    return () => window.removeEventListener('halbiz_auth_expired', handleSessionExpired);
+  }, [reviewMode]);
 
   // Auto-fetch data on token load
   useEffect(() => {
@@ -716,18 +714,36 @@ export default function App() {
     ];
 
     try {
+      const syncStartedAt = performance.now();
+      const endpointTimings: Array<{ label: string; durationMs: number; status: 'fulfilled' | 'failed' }> = [];
       const headers = { 'Authorization': `Bearer ${token}` };
       const results = await Promise.allSettled(endpoints.map(async endpoint => {
-        const response = await fetch(endpoint.url, { headers, signal: controller.signal });
-        const payload = await readApiResponse<unknown>(response, endpoint.label);
-        if (!Array.isArray(payload)) {
-          throw new Error(`${endpoint.label}: expected an array response but received ${payload === null ? 'null' : typeof payload}.`);
+        const endpointStartedAt = performance.now();
+        let status: 'fulfilled' | 'failed' = 'failed';
+        try {
+          const response = await apiFetch(endpoint.url, { headers, signal: controller.signal });
+          const payload = await readApiResponse<unknown>(response, endpoint.label);
+          if (!Array.isArray(payload)) {
+            throw new Error(`${endpoint.label}: expected an array response but received ${payload === null ? 'null' : typeof payload}.`);
+          }
+          status = 'fulfilled';
+          return { payload, degraded: response.headers.get('X-HAL-Degraded') === 'true' };
+        } finally {
+          endpointTimings.push({
+            label: endpoint.label,
+            durationMs: Math.round(performance.now() - endpointStartedAt),
+            status
+          });
         }
-        return { payload, degraded: response.headers.get('X-HAL-Degraded') === 'true' };
       }));
 
       // Ignore results belonging to a session that has since changed or logged out.
       if (generation !== dataSyncGenerationRef.current || controller.signal.aborted) return;
+
+      console.info('[HAL performance] dashboard_sync', JSON.stringify({
+        totalMs: Math.round(performance.now() - syncStartedAt),
+        endpoints: endpointTimings.sort((left, right) => left.label.localeCompare(right.label))
+      }));
 
       const failedEndpoints: string[] = [];
       const degradedEndpoints: string[] = [];
@@ -849,7 +865,7 @@ export default function App() {
     const connect = async () => {
       currentController = new AbortController();
       try {
-        const response = await fetch('/api/events', {
+        const response = await apiFetch('/api/events', {
           headers: {
             'Accept': 'text/event-stream',
             'Authorization': `Bearer ${sessionToken}`
@@ -861,7 +877,7 @@ export default function App() {
 
         // Recover notifications created while this app was closed or disconnected.
         try {
-          const historyResponse = await fetch('/api/notifications', {
+          const historyResponse = await apiFetch('/api/notifications', {
             headers: { Authorization: `Bearer ${sessionToken}` },
             signal: currentController.signal
           });
@@ -933,7 +949,7 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', {
+      await apiFetch('/api/auth/logout', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -951,7 +967,7 @@ export default function App() {
 
   const markNotificationRead = async (notificationId: string) => {
     try {
-      const response = await fetch(`/api/notifications/${encodeURIComponent(notificationId)}`, {
+      const response = await apiFetch(`/api/notifications/${encodeURIComponent(notificationId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` },
         body: JSON.stringify({ read: true })
@@ -965,7 +981,7 @@ export default function App() {
 
   const markAllNotificationsRead = async () => {
     try {
-      const response = await fetch('/api/notifications/read-all', {
+      const response = await apiFetch('/api/notifications/read-all', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token || ''}` }
       });
@@ -973,8 +989,6 @@ export default function App() {
       setNotifications(previous => previous.map(item => ({ ...item, read: true })));
     } catch (error) {
       console.warn('Mark-all-read request failed:', error);
-    } finally {
-      setShowNotificationDropdown(false);
     }
   };
 
@@ -1023,73 +1037,16 @@ export default function App() {
     );
   }
 
-  // Structured navigation hierarchy for left panel (tools not represented in the top ribbon)
-  const navigationGroups = [
-    {
-      group: 'CORE WORKSPACES',
-      items: [
-        { id: 'overview', label: 'Overview', icon: Activity },
-        { id: 'leads', label: 'Prospects', icon: Compass },
-        { id: 'map', label: 'Maps & Lead Intelligence', icon: Map },
-        { id: 'board', label: 'Sales Pipeline', icon: Users },
-        { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-        { id: 'chat', label: 'HAL Chat', icon: Bot },
-      ]
-    },
-    {
-      group: 'OPERATING INTELLIGENCE',
-      items: [
-        { id: 'chat', label: 'HAL Copilot', icon: Bot },
-        { id: 'loop-engine', label: 'Operating Loop', icon: RefreshCw },
-        { id: 'hermes-lab', label: 'Hermes Studio', icon: Sparkles },
-        { id: 'neural', label: 'Decision Engine', icon: Network },
-      ]
-    },
-    {
-      group: 'CLIENT & FIELD OPERATIONS',
-      items: [
-        { id: 'staff', label: 'Staff Management', icon: Users },
-        { id: 'delivery', label: 'Client Work Orders', icon: Briefcase },
-        { id: 'contracts', label: 'Contracts & Agreements', icon: FileCheck2 },
-        { id: 'whitelabel-reports', label: 'Client Reports', icon: Building2 },
-        { id: 'form-builder', label: 'Lead Capture Forms', icon: FileCheck },
-        { id: 'debrief', label: 'Deal Logger', icon: Check },
-      ]
-    },
-    {
-      group: 'MARKETING & DESIGN STUDIO',
-      items: [
-        { id: 'communications', label: 'Outreach Hub', icon: Send },
-        { id: 'document-studio', label: 'Document Studio', icon: FileText },
-        { id: 'email-designer', label: 'Email Designer', icon: Mail },
-        { id: 'landing-studio', label: 'Landing Pages', icon: Globe },
-        { id: 'calculators', label: 'ROI Calculators', icon: Calculator },
-      ]
-    },
-    {
-      group: 'COMPANY KNOWLEDGE & TASKS',
-      items: [
-        { id: 'drive', label: 'Company Vault', icon: FileText },
-        { id: 'skills', label: 'AI Business Skills', icon: Sparkles },
-        { id: 'scheduler', label: 'Task Schedule', icon: Play },
-      ]
-    },
-    {
-      group: 'SETTINGS & INTEGRATIONS',
-      items: [
-        { id: 'connectors', label: 'Connected Apps', icon: Share2 },
-        { id: 'credentials', label: 'Settings & Keys', icon: Settings },
-        { id: 'about', label: 'Operating Manual', icon: BookOpen },
-        { id: 'health', label: 'System Status', icon: Activity }
-      ]
-    }
-  ];
-
-  if (contractor?.role === 'admin') {
-    navigationGroups.push({ group: 'PLATFORM ADMINISTRATION', items: [{ id: 'admin', label: 'Admin Console', icon: Shield }] });
-  }
+  const navigationGroups = getNavigationGroups(contractor?.role === 'admin');
+  const primaryNavigationGroups = getPrimaryNavigationGroups(contractor?.role === 'admin');
 
   const unreadNotificationsCount = notifications.filter(notification => !notification.read).length;
+  const dueFollowUpsCount = leads.filter(lead => {
+    if (lead.status !== 'contacted') return false;
+    const updatedAt = new Date(lead.updatedAt).getTime();
+    return Number.isFinite(updatedAt) && Date.now() - updatedAt >= 2 * 24 * 60 * 60 * 1000;
+  }).length;
+  const notificationsAttentionCount = unreadNotificationsCount + dueFollowUpsCount;
   const contractorFirstName = contractor?.name ? contractor.name.split(' ')[0] : 'Operator';
 
   const isDark = theme === 'dark';
@@ -1101,7 +1058,7 @@ export default function App() {
 
   return (
     <InspectorProvider>
-      <div className={`h-[100dvh] min-h-[100vh] flex flex-col font-sans overflow-hidden select-none selection:bg-accent/30 selection:text-white transition-colors duration-200 ${theme === 'light' ? 'light-theme' : 'dark-theme'} ${baseBg}`}>
+      <div className={`h-[100dvh] min-h-[100vh] flex flex-col font-sans overflow-hidden selection:bg-accent/30 selection:text-white transition-colors duration-200 ${theme === 'light' ? 'light-theme' : 'dark-theme'} ${baseBg}`}>
         <Suspense fallback={null}>
           <GuidedTour
             isOpen={isGuidedTourOpen}
@@ -1131,28 +1088,39 @@ export default function App() {
         </div>
       )}
 
-      {/* GLOBAL SSE TOAST ALERT SLIDE-IN */}
+      {/* Durable notifications are stored in the Business workspace; this is only the arrival preview. */}
       <AnimatePresence>
         {toastAlert && (
-          <motion.div
-            initial={{ opacity: 0, x: 100 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 100 }}
-            className="fixed top-12 right-6 z-50 max-w-sm border border-border-default shadow-lg rounded-lg p-4 flex gap-3 bg-bg-raised text-text-primary"
+          <motion.aside
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            className="fixed top-3 right-3 sm:top-5 sm:right-5 z-[75] w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border border-border-default border-l-[3px] border-l-accent bg-bg-raised/95 p-4 text-text-primary shadow-2xl backdrop-blur-xl"
           >
-            <div className="w-6 h-6 rounded bg-accent-dim border border-accent/20 flex items-center justify-center text-accent shrink-0">
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-            </div>
-            <div className="flex-1 space-y-1">
-              <div className="flex justify-between items-start">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-text-primary">{toastAlert.title}</span>
-                <button onClick={() => setToastAlert(null)} className="text-text-secondary hover:text-text-primary transition-colors">
-                  <X className="w-3 h-3" />
+            <div className="flex items-start gap-3">
+              <div className="h-9 w-9 shrink-0 rounded-lg bg-accent-dim flex items-center justify-center text-accent">
+                <Bell className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-sm font-semibold">{toastAlert.title || 'Business notification'}</h2>
+                  <button type="button" onClick={() => setToastAlert(null)} aria-label="Dismiss notification preview" className="h-7 w-7 rounded-lg flex items-center justify-center text-text-tertiary hover:bg-bg-subtle hover:text-text-primary">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-text-secondary">{toastAlert.message}</p>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('notifications'); setToastAlert(null); }}
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
+                >
+                  View in Notifications <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <p className={`text-[11px] leading-relaxed font-sans ${isDark ? 'text-text-secondary' : 'text-[#5a5a5a]'}`}>{toastAlert.message}</p>
             </div>
-          </motion.div>
+          </motion.aside>
         )}
       </AnimatePresence>
 
@@ -1195,7 +1163,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-label="Main navigation"
-            className={`fixed inset-y-0 left-0 w-72 max-w-[85vw] z-50 flex flex-col justify-start select-none border-r md:hidden shadow-2xl h-full overflow-hidden hal-mobile-nav-drawer ${sidebarBg}`}
+            className={`fixed inset-y-0 left-0 w-72 max-w-[85vw] z-50 flex flex-col justify-start border-r md:hidden shadow-2xl h-full overflow-hidden hal-mobile-nav-drawer ${sidebarBg}`}
           >
               <div className="flex flex-col flex-1 min-h-0 overflow-hidden hal-mobile-nav-content">
                 {/* Mobile Header Bar with Close Button */}
@@ -1212,11 +1180,9 @@ export default function App() {
 
                 {/* Scrollable category list with accessible 44px+ touch targets */}
                 <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-                  {navigationGroups.map((group) => (
+                  {primaryNavigationGroups.map((group) => (
                     <div key={group.group} className="space-y-1">
-                      <div className="px-3.5 pt-2 pb-1 text-[8.5px] font-mono font-bold tracking-widest text-text-tertiary uppercase opacity-85">
-                        {group.group}
-                      </div>
+                      {group.items.length > 1 && <div className="hal-nav-group-label px-3.5 pt-2 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
                       {group.items.map((item) => {
                         const active = activeTab === item.id;
                         return (
@@ -1226,18 +1192,20 @@ export default function App() {
                               setActiveTab(item.id);
                               setIsMobileMenuOpen(false);
                             }}
-                            className={`min-h-[44px] px-3.5 py-2.5 w-full flex items-center text-left rounded-lg transition-all border my-1 cursor-pointer ${
-                              active 
-                                ? 'text-text-primary bg-bg-subtle border-border-dim font-semibold shadow-xs'
-                                : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/60 active:bg-bg-subtle'
+                            type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
+                            className={`hal-nav-item min-h-[44px] px-3.5 py-2.5 w-full flex items-center text-left rounded-lg transition-all border my-1 cursor-pointer ${
+                              active ? 'text-text-primary bg-transparent border-transparent font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50 active:bg-bg-subtle'
                             }`}
                           >
-                            <item.icon className={`w-4 h-4 shrink-0 transition-colors mr-3 ${
-                              active ? 'text-accent' : 'text-text-secondary'
-                            }`} />
-                            <span className="text-xs font-sans font-medium truncate">
-                              {item.label}
-                            </span>
+                            <span className={`mr-3 inline-flex h-5 w-5 shrink-0 items-center justify-center ${active ? 'text-accent' : 'text-text-tertiary'}`}>
+                            <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
+                          </span>
+                            <span className="hal-nav-item-label text-sm font-sans font-medium truncate flex-1">{item.label}</span>
+                            {item.id === 'notifications' && notificationsAttentionCount > 0 && (
+                              <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                                {notificationsAttentionCount > 99 ? '99+' : notificationsAttentionCount}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -1252,8 +1220,7 @@ export default function App() {
                   <img src="/hal-mark.svg" alt="" className="w-5 h-5 rounded-md" />
                   <span className="font-semibold text-text-secondary text-xs">HALBiz</span>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-accent-dim text-accent font-bold">v2.0</span>
-              </div>
+                </div>
               <button type="button" onClick={() => { setIsMobileMenuOpen(false); startGuidedTour(); }} className="flex items-center gap-2 w-full h-9 px-2 rounded-md text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer shrink-0 hal-mobile-nav-action">
                 <BookOpen className="w-3.5 h-3.5" /> Take a guided tour
               </button>
@@ -1278,13 +1245,8 @@ export default function App() {
         onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
         contractorName={contractor?.name}
         companyLogo={companyLogo}
-        unreadNotificationsCount={unreadNotificationsCount}
-        notifications={notifications}
-        markAllNotificationsRead={markAllNotificationsRead}
-        onMarkNotificationRead={markNotificationRead}
-        showNotifications={showNotificationDropdown}
-        onToggleNotifications={() => setShowNotificationDropdown(prev => !prev)}
-        onCloseNotifications={() => setShowNotificationDropdown(false)}
+        unreadNotificationsCount={notificationsAttentionCount}
+        onOpenAssistant={() => setIsAssistantOpen(true)}
         onToggleTheme={toggleTheme}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         isMobileMenuOpen={isMobileMenuOpen}
@@ -1299,34 +1261,40 @@ export default function App() {
       <div className="flex-1 flex flex-row overflow-hidden w-full h-full min-w-0">
         
         {/* FIXED HIGH-DENSITY SIDEBAR NAV */}
-        <aside className={`w-64 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full select-none transition-colors ${sidebarBg}`}>
+        <aside
+          id="hal-primary-sidebar"
+          aria-label="Primary navigation"
+          aria-hidden={isSidebarCollapsed}
+          style={isSidebarCollapsed ? { display: 'none' } : undefined}
+          className={`w-60 shrink-0 border-r flex flex-col justify-between hidden md:flex h-full transition-colors ${sidebarBg}`}
+        >
           
           <div className="flex flex-col flex-1 overflow-hidden">
             {/* Scrollable category list */}
             <div className="flex-1 overflow-y-auto py-3 px-3 space-y-4">
-              {navigationGroups.map((group) => (
+              {primaryNavigationGroups.map((group) => (
                 <div key={group.group} className="space-y-0.5">
-                  <div className="px-2.5 pb-1 text-[8px] font-mono font-bold tracking-widest text-text-tertiary uppercase opacity-85">
-                    {group.group}
-                  </div>
+                  {group.items.length > 1 && <div className="hal-nav-group-label px-2.5 pb-1 text-xs font-semibold tracking-wide text-text-secondary">{group.group}</div>}
                   {group.items.map((item) => {
                     const active = activeTab === item.id;
                     return (
                       <button
                         key={item.id}
                         onClick={() => setActiveTab(item.id)}
-                        className={`flex items-center h-8 px-2.5 w-full text-left rounded-md transition-all border ${
-                          active 
-                            ? 'text-text-primary bg-bg-subtle border-border-dim/80 font-semibold shadow-xs'
-                            : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/50'
+                        type="button" aria-label={item.label} title={item.label} aria-current={active ? 'page' : undefined}
+                        className={`hal-nav-item flex items-center h-10 px-2.5 w-full text-left rounded-md transition-all border ${
+                          active ? 'text-text-primary bg-bg-subtle/60 border-transparent font-semibold' : 'text-text-secondary hover:text-text-primary border-transparent hover:bg-bg-subtle/40'
                         }`}
                       >
-                        <item.icon className={`w-3.5 h-3.5 shrink-0 transition-colors mr-2.5 ${
-                          active ? 'text-accent' : 'text-text-secondary'
-                        }`} />
-                        <span className="text-[11.5px] font-sans font-medium text-inherit truncate">
-                          {item.label}
+                        <span className={`mr-2.5 inline-flex h-5 w-5 shrink-0 items-center justify-center ${active ? 'text-accent' : 'text-text-tertiary group-hover:text-text-primary'}`}>
+                          <item.icon aria-hidden="true" className="hal-nav-item-icon h-5 w-5" />
                         </span>
+                        <span className="hal-nav-item-label text-sm font-sans font-medium text-inherit truncate">{item.label}</span>
+                        {item.id === 'notifications' && notificationsAttentionCount > 0 && (
+                          <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-negative text-white text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                            {notificationsAttentionCount > 99 ? '99+' : notificationsAttentionCount}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1342,13 +1310,13 @@ export default function App() {
                 <img src="/hal-mark.svg" alt="" className="w-5 h-5 rounded-md" />
                 <span className="font-semibold text-text-secondary text-[11px]">HALBiz</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-accent-dim text-accent font-bold">v2.0</span>
+              
             </div>
             <button
               type="button"
               onClick={startGuidedTour}
               className="flex items-center gap-2 w-full h-8 px-2.5 rounded-md text-[11px] font-medium text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer"
-              aria-label="Replay HAL guided tour"
+              aria-label="Take a guided tour"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Take a guided tour</span>
@@ -1358,10 +1326,10 @@ export default function App() {
               <button
                 id="sidebar-download-app-btn"
                 onClick={handleInstallClick}
-                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-black shadow-xs cursor-pointer"
+                className="flex items-center justify-center gap-1.5 w-full h-8 px-2.5 rounded text-[10px] font-mono font-bold transition-all bg-accent hover:bg-accent/85 text-accent-contrast shadow-xs cursor-pointer"
                 title="Download HAL Desktop App (Disappears after download)"
               >
-                <Download className="w-3.5 h-3.5 text-black" />
+                <Download className="w-3.5 h-3.5 text-accent-contrast" />
                 <span>DOWNLOAD APP</span>
               </button>
             )}
@@ -1373,9 +1341,16 @@ export default function App() {
           
           {/* THE HAL INTELLIGENCE SIGNATURE BAR (1px, scan) */}
           <div className="hal-intelligence-bar shrink-0" />
+          <WorkspaceHeader
+            activeTab={activeTab}
+            groups={navigationGroups}
+            onNavigate={setActiveTab}
+            sidebarCollapsed={isSidebarCollapsed}
+            onToggleSidebar={() => setIsSidebarCollapsed(current => !current)}
+          />
 
           {/* WORKSPACE AREA */}
-          <main className="flex-1 overflow-y-auto flex flex-col relative transition-colors bg-bg-base min-w-0">
+          <main className="hal-workspace-main flex-1 overflow-y-auto flex flex-col relative transition-colors bg-bg-base min-w-0">
             <div className="p-2 sm:p-4 md:p-5 w-full flex-1 min-w-0">
 
               <AnimatePresence mode="wait">
@@ -1423,7 +1398,7 @@ export default function App() {
                   )}
 
                   {activeTab === 'skills' && (
-                    <SkillsPanel 
+                    <ToolsPanel 
                       token={token}
                     />
                   )}
@@ -1436,6 +1411,10 @@ export default function App() {
                       onCreateLandingPage={(lead) => {
                         setLandingLeadContext(lead);
                         setActiveTab('landing-studio');
+                      }}
+                      onPrepareOutreach={(lead) => {
+                        setEngageLeadId(lead.id);
+                        setActiveTab('communications');
                       }}
                     />
                   )}
@@ -1464,8 +1443,17 @@ export default function App() {
                   )}
 
                   {activeTab === 'financials' && (
-                    <FinancialsPanel 
-                      token={token}
+                    <FinancialsPanel token={token} />
+                  )}
+
+                  {activeTab === 'notifications' && (
+                    <NotificationsPanel
+                      notifications={notifications}
+                      leads={leads}
+                      onMarkRead={markNotificationRead}
+                      onMarkAllRead={markAllNotificationsRead}
+                      onNavigate={setActiveTab}
+                      onOpenFollowUp={(leadId) => { setEngageLeadId(leadId); setActiveTab('communications'); }}
                     />
                   )}
 
@@ -1506,10 +1494,6 @@ export default function App() {
 
                   {activeTab === 'hermes-lab' && (
                     <HermesLabPanel token={token} />
-                  )}
-
-                  {activeTab === 'chat' && (
-                    <ChatBotPanel token={token} />
                   )}
 
                   {activeTab === 'credentials' && (
@@ -1571,6 +1555,7 @@ export default function App() {
                       leads={leads}
                       token={token}
                       onRefresh={fetchAllData}
+                      initialLeadId={engageLeadId}
                     />
                   )}
 
@@ -1616,7 +1601,7 @@ export default function App() {
       </div>
 
       {/* Quiet status: keep the useful record count; keep implementation details in Settings. */}
-      <footer className="h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-[9.5px] font-mono transition-colors select-none">
+      <footer className="hal-shell-footer h-6 shrink-0 border-t border-border-dim/50 bg-bg-overlay text-text-secondary flex items-center px-4 text-xs font-mono transition-colors">
         <button
           onClick={() => setActiveTab('leads')}
           className="hover:text-accent hover:underline cursor-pointer"
@@ -1625,6 +1610,59 @@ export default function App() {
           {leads.length} prospects
         </button>
       </footer>
+
+      <AnimatePresence>
+        {isAssistantOpen && (
+          <>
+            <motion.button
+              type="button"
+              aria-label="Close HAL assistant"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsAssistantOpen(false)}
+              className="fixed inset-0 z-[68] bg-black/35 sm:bg-black/10"
+            />
+            <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="HAL assistant"
+              initial={{ opacity: 0, x: 28, scale: 0.985 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, scale: 0.985 }}
+              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+              className="fixed inset-0 sm:inset-y-4 sm:top-[4.5rem] sm:bottom-4 sm:right-4 sm:left-auto sm:w-[min(58rem,calc(100vw-2rem))] z-[69] flex flex-col overflow-hidden sm:rounded-2xl border border-border-default bg-bg-base text-text-primary shadow-2xl"
+            >
+              <header className="h-12 shrink-0 flex items-center justify-between gap-3 px-4 border-b border-border-dim bg-bg-raised">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img src="/hal-mark.svg" alt="" className="h-7 w-7 rounded-lg" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold">HAL</div>
+                    <div className="text-[10px] text-text-tertiary truncate">Your business assistant</div>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setIsAssistantOpen(false)} aria-label="Close HAL assistant" className="h-8 w-8 rounded-lg border border-border-dim flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+              <div className="flex-1 min-h-0">
+                <ErrorBoundary>
+                  <Suspense fallback={<div className="h-full flex items-center justify-center text-xs text-text-tertiary">Opening HAL…</div>}>
+                    <ChatBotPanel
+                      token={token}
+                      mode="overlay"
+                      assistantRequest={assistantRequest}
+                      onAssistantRequestConsumed={() => setAssistantRequest(null)}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      <MobileBottomNavigation activeTab={activeTab} onNavigate={setActiveTab} onOpenMore={() => setIsMobileMenuOpen(true)} />
 
       {/* APP INSTALLATION MODAL (ADAPTIVE MOBILE & DESKTOP) */}
       <AnimatePresence>
@@ -1807,7 +1845,7 @@ export default function App() {
 
               {/* Footer notice */}
               <div className="mt-5 pt-3 border-t border-border-dim flex items-center justify-between text-[8px] font-mono text-text-tertiary">
-                <span>HALBiz · v2.0.0</span>
+                <span>HALBiz</span>
                 <span>SECURED & ISOLATED</span>
               </div>
             </motion.div>

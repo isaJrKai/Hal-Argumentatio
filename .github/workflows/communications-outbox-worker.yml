@@ -1,8 +1,8 @@
 name: Communications Outbox Worker
 
 on:
-  schedule:
-    - cron: "*/30 * * * *"
+  # Scheduled delivery is intentionally disabled until the service has an
+  # owner-provisioned worker secret and controlled recipient acceptance.
   workflow_dispatch:
 
 permissions:
@@ -25,8 +25,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${HAL_APP_URL}" || -z "${HAL_COMMUNICATIONS_WORKER_SECRET}" ]]; then
-            echo "::notice::Set repository variable HAL_APP_URL and secret HAL_COMMUNICATIONS_WORKER_SECRET to enable scheduled dispatch."
-            exit 0
+            echo "::error::Worker dispatch is not configured. Set HAL_APP_URL and HAL_COMMUNICATIONS_WORKER_SECRET before invoking this workflow."
+            exit 1
           fi
           case "${HAL_APP_URL}" in
             https://*) ;;

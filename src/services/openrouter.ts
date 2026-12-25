@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 /**
  * OpenRouter Client for Nous Research Hermes 3 & Open-Weight Models
  */
@@ -38,7 +39,7 @@ export async function callOpenRouterHermes(
         requestBody.response_format = { type: "json_object" };
       }
 
-      let response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      let response = await apiFetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${apiKey}`,
@@ -57,7 +58,7 @@ export async function callOpenRouterHermes(
         const retryController = new AbortController();
         const retryTimeout = setTimeout(() => retryController.abort(), 45000);
         
-        response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        response = await apiFetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: {
             "Authorization": `Bearer ${apiKey}`,

@@ -1,6 +1,15 @@
 import { testPostgresConnection, bootstrapPostgresTables } from './src/db/postgres';
 import { migrateExistingLeadPii } from './src/db/leadPiiMigration';
 import express from 'express';
+import { createApp } from './src/app/createApp';
+import { resolveAllowedOrigins } from './src/app/cors';
+import { registerHealthRoutes } from './src/app/routes/healthRoutes';
+import { registerSystemRoutes } from './src/app/routes/systemRoutes';
+import { createDefaultPublicLinkConfig, createPublicLinkMiddleware, registerPublicLinkRoutes } from './src/app/publicLinkAccess';
+import { setAuthenticatedRequestActor } from './src/app/requestContext';
+import { registerApiErrorHandlers } from './src/app/errors';
+import { listenHttpServer } from './src/app/httpServer';
+import { registerGracefulShutdown } from './src/app/shutdown';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -9,8 +18,13 @@ import { execSync } from 'child_process';
 import { sendResendEmail, formatResendFromAddress, EmailProviderConfigurationError, EmailProviderRequestError } from './src/services/communications/resendEmail';
 import { verifySvixWebhookSignature } from './src/lib/resendWebhook';
 import { runCommunicationsOutboxWorker } from './src/services/communications/outboxWorker';
+import { classifyProviderError } from './src/services/communications/providerErrors';
+import { assertCanSend } from './src/services/communications/consentGate';
+import { hashRecipient, legacyPhoneHash } from './src/services/communications/recipientHash';
+import { getContractorQuietHoursDecision } from './src/services/communications/quietHours';
+import { reconcileProcessingRows } from './src/services/communications/reconciler';
 import { verifyMetaWebhookSignature, isMetaPhoneNumberId } from './src/lib/whatsappWebhook';
-import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError, TwilioRequestError } from './src/services/communications/twilioSms';
+import { sendTwilioSms, verifyTwilioRequestSignature, TwilioConfigurationError } from './src/services/communications/twilioSms';
 import { 
   db, 
   encrypt, 
@@ -24,30 +38,33 @@ import {
   Recommendation
 } from './src/db/db';
 import { db as pgDb, createPool as getApplicationPostgresPool } from './src/db/index.ts';
-import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
+import { contractors, auditLogs, leads, leadEvents, revenueRecords, campaigns, winLossRecords, performanceSnapshots, recommendations, forecasts, predictionOutcomes, learningInsights, chatMessages, chatProjects, chatConversations, missions, clientProjects, outreachSequences, apiKeys, connectorCredentials, notifications, schedulerJobs, passwordResetTokens, leadAttribution, conversionOutbox, googleAdsDailyPerformance, revenueExperiments, proposals, proposalSigningLinks, invoices, invoicePayments, revenueRecommendations, revenueRecommendationEvents, revenueSimulations, revenueOutcomes, communicationsOutbox, communicationsDeliveryEvents, communicationsOptOuts, communicationsConsents, twilioPhoneNumberMappings, twilioInboundEvents, whatsappPhoneNumberMappings, whatsappInboundEvents, workerHeartbeats, halLoops, halLoopEvents, hermesLabArtifacts, hermesDiagnosticIncidents, hermesLabMessages, staffMembers, workEvents, workTasks, revokedTokens } from './src/db/schema.ts';
 import { eq, inArray, desc, and, or, like, sql, gte, lte, gt, isNull } from 'drizzle-orm';
 import { 
   generateLearningFromOutcome, 
   generateForecastNarrative,
   callGemini,
-  harvestRealBusinesses,
   askHalBot,
   draftOutreachMessage
 } from './src/lib/gemini';
-import { searchTerritoryBusinesses } from './src/services/territorySearch';
+
 import { ingestTerritoryCandidates } from './src/services/territoryIngestion';
 import { callNemotron } from './src/services/nemotron.ts';
-import { callAnthropicWithTools } from './src/services/anthropic';
-import { callOpenAIWithTools } from './src/services/openai';
+import { callOpenAI } from './src/services/openai.ts';
+import { callAnthropicWithTools } from './src/services/anthropic.ts';
 import { runProviderProbe } from './src/services/aiProviderDiagnostics.ts';
 import { buildIntegrationHealth } from './src/services/integrations/catalogue';
 import { recordLeadStageTransition } from './src/services/crm/leadLifecycle';
 import { createProposalDraft } from './src/services/crm/proposalDraft';
 import { evaluateTwilioReadiness, evaluateWhatsAppReadiness } from './src/services/integrations/communicationsReadiness';
 import { autonomousLearning, getTenantAutonomousLearning } from './src/lib/autonomousLearning';
-import { getConnectorCredentials, importConnectorCredentialIfAbsent, saveConnectorCredential } from './src/db/connectorCredentials';
-import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
-import { getAllSkills, executeSkill, registerCustomSkill, unregisterCustomSkill } from './src/skills/registry';
+import { getConnectorCredentials, saveConnectorCredential } from './src/db/connectorCredentials';
+import { appendStructuredLedgerEntry, appendStructuredLedgerEntryInTransaction, ensureStructuredLedgerGenesis, getStructuredLedgerEntries, importLegacyStructuredLedgerEntries, verifyStructuredLedgerIntegrity } from './src/db/structuredLedger';
+import { registerToolRoutes } from './src/tools/httpRoutes';
+import { executeRegisteredTool } from './src/tools/executionService';
+import { presentTerritorySearch } from './src/tools/territorySearch';
+import type { TerritorySearchToolOutput } from './src/tools/territorySearch';
+import { toolRuns, toolEvidence } from './src/db/toolSchema';
 import { HAL_MCP_TOOLS, executeMcpTool } from './src/services/mcp/dispatcher';
 import { getProviderCapabilityTools } from './src/services/ai/capabilityRegistry';
 import { McpJsonRpcRequest, McpJsonRpcResponse } from './src/services/mcp/types';
@@ -58,12 +75,12 @@ import { generateContractorLandingPage, regenerateLandingSection } from './src/s
 import { generateLandingPageHtml } from './src/components/landing/htmlGenerator';
 import { validateCrmTransition, isKnownCrmStage, canonicalizeStage } from './src/lib/crmStateMachine';
 import { buildFinancialSnapshotCore } from './src/lib/financialSnapshot';
+import { buildCampaignPerformanceRows, buildCampaignAttributionSummary } from './src/lib/revenueCampaignMetrics';
 import { getRevenueAmountUsd } from './src/lib/revenueAmounts';
 import { buildPasswordResetResponse } from './src/lib/passwordResetResponse';
 import { verifyFirebaseGoogleIdToken } from './src/lib/firebaseGoogleIdentity';
 import { getClientIp } from './src/lib/clientIp';
 import { pruneBoundedMap } from './src/lib/boundedMap';
-import { isInsufficientTimesFmHistory } from './src/lib/timesfmError';
 import { recordWorkEvent, getRecentWorkEvents, getEntityWorkEvents } from './src/lib/workLedger';
 import { canHumanUpdateWorkTask, canTransitionWorkTask, listWorkTasks, getWorkTask, requiresWorkTaskApproval, ensureLeadReviewTask } from './src/lib/workTasks';
 import { validateStaffInput, getEffectiveStaffAvailability } from './src/lib/staff';
@@ -101,7 +118,9 @@ import {
   verifyPhase5Pillars
 } from './src/lib/phase5-enterprise';
 import { executeBrainSynchronizedForecast } from './src/lib/brainForecastBridge';
+import { isInsufficientTimesFmHistory } from './src/lib/timesfmError';
 import { getTimesFmBatchEvaluationWindow, evaluateTimesFmBatchActual } from './src/lib/forecastEvaluation';
+import { registerOrchestrationRoutes } from './src/orchestration/http/routes';
 import {
   verifyLeadGrounding,
   enforceFailClosedOutreachGate,
@@ -109,6 +128,7 @@ import {
   validateDomainAndDns,
   FailClosedOutreachError
 } from './src/lib/networkVerification';
+import { auditPublicWebsite } from './src/services/websiteAudit';
 import {
   evaluateCampaignCircuitBreaker,
   normalizeDeliveryWebhookStatus,
@@ -116,8 +136,9 @@ import {
 } from './src/lib/circuitBreaker';
 
 
+
 type StructuredLedgerInput = Parameters<typeof db.recordLedgerEntry>[0];
-const postgresStructuredLedgerEnabled = () => process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
+const postgresStructuredLedgerEnabled = () => process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production' || process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';
 
 async function recordStructuredLedgerEntry(input: StructuredLedgerInput) {
   return postgresStructuredLedgerEnabled()
@@ -149,269 +170,32 @@ async function checkStructuredLedgerIntegrity(contractorId?: string) {
 import dotenv from 'dotenv';
 dotenv.config();
 
-const app = express();
-const PORT = 3000;
+const corsAllowedOrigins = resolveAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '');
+if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
+  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to exact HTTPS origins.');
+}
+const app = createApp({ allowedOrigins: corsAllowedOrigins });
+const PORT = Number(process.env.PORT || 3000);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be a valid TCP port.');
+}
 let applicationDatabaseState: 'starting' | 'ready' | 'failed' = 'starting';
 
-app.use(express.json({
-  verify: (req, _res, buffer) => {
-    (req as any).rawBody = Buffer.from(buffer);
-  }
-}));
-app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-
-
-// Allow browser origins explicitly; same-origin requests do not require CORS.
-const configuredCorsOrigins = (process.env.CORS_ALLOWED_ORIGINS || process.env.APP_URL || '')
-  .split(',')
-  .map(value => value.trim())
-  .filter(Boolean);
-const corsAllowedOrigins = new Set(
-  configuredCorsOrigins
-    .map(value => {
-      try {
-        const parsed = new URL(value);
-        if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') {
-          console.warn(`[CORS] Ignoring non-HTTPS browser origin: ${parsed.origin}`);
-          return '';
-        }
-        return parsed.origin;
-      } catch {
-        console.warn('[CORS] Ignoring invalid CORS_ALLOWED_ORIGINS entry.');
-        return '';
-      }
-    })
-    .filter(Boolean)
-);
-if (process.env.NODE_ENV === 'production' && corsAllowedOrigins.size === 0) {
-  console.warn('[CORS] No browser origins configured. Set CORS_ALLOWED_ORIGINS to a comma-separated list of exact HTTPS origins.');
-}
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  res.header('Vary', 'Origin');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Active-AI, Cache-Control, X-HAL-MCP-Secret');
-  res.header('Access-Control-Max-Age', '86400');
-
-  if (origin && corsAllowedOrigins.has(origin)) {
-    res.header('Access-Control-Allow-Origin', origin);
-  } else if (origin && req.method === 'OPTIONS') {
-    return res.sendStatus(403);
-  }
-
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
 
 // ─── PUBLIC LINK CONFIGURATION & COMMUNITY SANDBOX SHIELD ─────────
-interface PublicLinkConfig {
-  mode: 'safe_sandbox' | 'disabled' | 'open';
-  rateLimitPerMinute: number;
-  aiLimitPerTenMin: number;
-}
+const publicLinkConfig = createDefaultPublicLinkConfig();
+app.use(createPublicLinkMiddleware(publicLinkConfig));
 
-const publicLinkConfig: PublicLinkConfig = {
-  mode: 'safe_sandbox', // Operational by default; administrator can switch mode via admin controls
-  rateLimitPerMinute: 60,
-  aiLimitPerTenMin: 5
-};
-
-const publicIpRateMap = new Map<string, { count: number; resetAt: number; aiCount: number; aiResetAt: number }>();
-let lastPublicRateMapPruneAt = 0;
-function prunePublicRateMap(now: number) {
-  if (now - lastPublicRateMapPruneAt < 60_000 && publicIpRateMap.size < 10_000) return;
-  lastPublicRateMapPruneAt = now;
-  pruneBoundedMap(publicIpRateMap, now, record => Math.max(record.resetAt, record.aiResetAt), 10_000);
-}
-
-app.use((req, res, next) => {
-  const host = (req.headers['x-forwarded-host'] || req.headers.host || '') as string;
-  const referer = (req.headers['referer'] || req.headers['referrer'] || '') as string;
-
-  // Critical: Authentication routes, health checks, and server-sent events must always remain accessible
-  if (req.path.startsWith('/api/auth') || req.path === '/api/health' || req.path === '/api/events') {
-    return next();
-  }
-
-  const explicitSharedHost = process.env.PUBLIC_DEMO_HOST || 'ais-pre-yhe6kkyk2vea7llaamk5bi';
-  const isSharedPreview = host.includes(explicitSharedHost);
-  const isRedditReferral = referer.toLowerCase().includes('reddit.com') || referer.toLowerCase().includes('redd.it');
-  const isPublicVisitor = isSharedPreview || isRedditReferral;
-
-  if (isPublicVisitor) {
-    (req as any).isPublicVisitor = true;
-    res.setHeader('X-HAL-Sandbox', 'community-preview');
-
-    // 1. If operator has manually toggled full killswitch to 'disabled'
-    if (publicLinkConfig.mode === 'disabled') {
-      if (req.path.startsWith('/api')) {
-        return res.status(403).json({
-          error: 'Link Deactivated',
-          message: 'This shared public link has been temporarily deactivated by the system owner.'
-        });
-      }
-      return res.status(403).send(`
-        <!DOCTYPE html>
-        <html lang="en">
-          <head>
-            <meta charset="UTF-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Link Deactivated - HALBiz</title>
-            <style>
-              body { background-color: #0b0f17; color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
-              .card { max-width: 480px; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 32px; text-align: center; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5); }
-              .badge { display: inline-block; padding: 4px 12px; background: rgba(239, 68, 68, 0.1); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 9999px; font-size: 11px; font-family: monospace; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; }
-              h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px 0; color: #ffffff; }
-              p { font-size: 14px; color: #9ca3af; line-height: 1.6; margin: 0; }
-              .footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid #1f2937; font-size: 11px; color: #6b7280; font-family: monospace; }
-            </style>
-          </head>
-          <body>
-            <div class="card">
-              <div class="badge">Access Restricted</div>
-              <h1>Link Deactivated</h1>
-              <p>This shared public link has been temporarily paused by the administrator.</p>
-              <div class="footer">HALBiz Security Isolation • Error 403 Forbidden</div>
-            </div>
-          </body>
-        </html>
-      `);
-    }
-
-    // 2. In Safe Sandbox Mode: Rate limit to avoid DoS & Gemini Quota Exhaustion
-    if (publicLinkConfig.mode === 'safe_sandbox') {
-      const clientIp = getClientIp(req);
-      prunePublicRateMap(Date.now());
-      const now = Date.now();
-      let record = publicIpRateMap.get(clientIp);
-
-      if (!record || now > record.resetAt) {
-        record = { count: 1, resetAt: now + 60000, aiCount: 0, aiResetAt: now + 600000 };
-        publicIpRateMap.set(clientIp, record);
-      } else {
-        record.count++;
-        if (record.count > publicLinkConfig.rateLimitPerMinute) {
-          return res.status(429).json({
-            error: 'Rate Limit Reached',
-            message: 'Community sandbox rate limit reached (60 req/min). Please pause for 30 seconds.'
-          });
-        }
-      }
-
-      // Specialized check for heavy AI routes (prevent Gemini 10k request burnout)
-      const isAiEndpoint = req.path.includes('/ai/') || req.path.includes('/consensus') || req.path.includes('/hermes-lab') || req.path.includes('/generate');
-      if (isAiEndpoint && req.method === 'POST') {
-        if (now > record.aiResetAt) {
-          record.aiCount = 1;
-          record.aiResetAt = now + 600000;
-        } else {
-          record.aiCount++;
-          if (record.aiCount > publicLinkConfig.aiLimitPerTenMin) {
-            return res.status(429).json({
-              error: 'AI Quota Shield Active',
-              message: 'Community AI generation limit reached for this session (5 calls per 10 minutes). Core dashboards and audit tools remain fully interactive.'
-            });
-          }
-        }
-      }
-
-      // Block destructive actions by public visitors
-      if (req.method === 'DELETE' && (req.path.includes('/contractors') || req.path.includes('/purge') || req.path.includes('/reset'))) {
-        return res.status(403).json({
-          error: 'Restricted in Sandbox Mode',
-          message: 'Destructive deletion operations are restricted for public testers to maintain ledger integrity.'
-        });
-      }
-    }
-  }
-
-  next();
+registerHealthRoutes(app, {
+  getDatabaseState: () => applicationDatabaseState,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
-// Liveness: confirms the HTTP process is responding.
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', uptimeSeconds: Math.floor(process.uptime()), timestamp: new Date().toISOString() });
-});
-
-// Readiness: confirms the same PostgreSQL pool used by application queries is usable
-// and the core cross-module tables exist. A live process is not necessarily ready.
-app.get('/api/ready', async (_req, res) => {
-  if (applicationDatabaseState !== 'ready') {
-    return res.status(503).json({
-      ready: false,
-      status: applicationDatabaseState,
-      error: applicationDatabaseState === 'failed'
-        ? 'Application database initialization failed.'
-        : 'Application database initialization is still in progress.'
-    });
-  }
-  let client: any;
-  try {
-    const pool = getApplicationPostgresPool();
-    client = await pool.connect();
-    const result = await client.query(`
-      SELECT
-        to_regclass('public.contractors') IS NOT NULL AS contractors,
-        to_regclass('public.leads') IS NOT NULL AS leads,
-        to_regclass('public.chat_projects') IS NOT NULL AS chat_projects,
-        to_regclass('public.chat_conversations') IS NOT NULL AS chat_conversations,
-        to_regclass('public.chat_messages') IS NOT NULL AS chat_messages,
-        to_regclass('public.lead_events') IS NOT NULL AS lead_events,
-        to_regclass('public.revenue_outcomes') IS NOT NULL AS revenue_outcomes,
-        to_regclass('public.client_projects') IS NOT NULL AS client_projects,
-        to_regclass('public.proposals') IS NOT NULL AS proposals,
-        to_regclass('public.proposal_signing_links') IS NOT NULL AS proposal_signing_links,
-        to_regclass('public.invoices') IS NOT NULL AS invoices,
-        to_regclass('public.invoice_payments') IS NOT NULL AS invoice_payments,
-        to_regclass('public.revenue_records') IS NOT NULL AS revenue_records,
-        to_regclass('public.campaigns') IS NOT NULL AS campaigns,
-        to_regclass('public.work_tasks') IS NOT NULL AS work_tasks,
-        to_regclass('public.work_events') IS NOT NULL AS work_events,
-        to_regclass('public.hermes_lab_artifacts') IS NOT NULL AS hermes_lab_artifacts,
-        to_regclass('public.communications_outbox') IS NOT NULL AS communications_outbox,
-        to_regclass('public.communications_delivery_events') IS NOT NULL AS communications_delivery_events,
-        to_regclass('public.forecasts') IS NOT NULL AS forecasts,
-        to_regclass('public.prediction_outcomes') IS NOT NULL AS prediction_outcomes,
-        to_regclass('public.learning_insights') IS NOT NULL AS learning_insights,
-        to_regclass('public.outreach_sequences') IS NOT NULL AS outreach_sequences,
-        to_regclass('public.revoked_tokens') IS NOT NULL AS revoked_tokens,
-        to_regclass('public.password_reset_tokens') IS NOT NULL AS password_reset_tokens,
-        to_regclass('public.hal_loops') IS NOT NULL AS hal_loops
-    `);
-    const checks = result.rows[0] || {};
-    const missingTables = Object.entries(checks).filter(([, exists]) => exists !== true).map(([name]) => name);
-    if (missingTables.length) {
-      return res.status(503).json({ status: 'not_ready', database: 'connected', missingTables, timestamp: new Date().toISOString() });
-    }
-    return res.json({ status: 'ready', database: 'connected', checkedTables: Object.keys(checks), timestamp: new Date().toISOString() });
-  } catch (error: any) {
-    console.error('[HAL readiness] Database check failed:', error?.message || error);
-    return res.status(503).json({ status: 'not_ready', database: 'unavailable', error: 'The application database is not ready.', timestamp: new Date().toISOString() });
-  } finally {
-    client?.release();
-  }
-});
-
-// Public Link & Community Sandbox Status & Controls
-app.get('/api/public-link/status', (req, res) => {
-  res.json({
-    mode: publicLinkConfig.mode,
-    rateLimitPerMinute: publicLinkConfig.rateLimitPerMinute,
-    aiLimitPerTenMin: publicLinkConfig.aiLimitPerTenMin,
-    sharedUrl: process.env.APP_URL?.trim() || null,
-    isSafeDemoActive: publicLinkConfig.mode === 'safe_sandbox'
-  });
-});
-
-app.post('/api/public-link/mode', express.json(), authenticate, requireRole('admin'), (req, res) => {
-  const { mode } = req.body;
-  if (mode === 'safe_sandbox' || mode === 'disabled' || mode === 'open') {
-    publicLinkConfig.mode = mode;
-    return res.json({ success: true, mode: publicLinkConfig.mode });
-  }
-  return res.status(400).json({ error: 'Invalid mode. Use safe_sandbox, disabled, or open' });
+registerPublicLinkRoutes(app, publicLinkConfig, {
+  authenticate,
+  requireRole,
+  appUrl: process.env.APP_URL,
 });
 
 // Explicit non-intercepting Service Worker cleanup handler
@@ -657,6 +441,7 @@ async function authenticate(req: express.Request, res: express.Response, next: e
     (req as any).contractorId = contractor.id;
     (req as any).contractorEmail = contractor.email;
     (req as any).contractorRole = contractor.role === 'admin' ? 'admin' : 'user';
+    setAuthenticatedRequestActor({ workspaceId: contractor.id, actorId: contractor.id });
     next();
   } catch (err) {
     console.error('[HAL auth] Unable to verify persisted account:', err);
@@ -1434,14 +1219,12 @@ app.post('/api/auth/google', async (req, res) => {
   }
 
   if (!contractor) {
-    // Reconcile a legacy local-only account using its existing ID and role. New
-    // Google registrations are always ordinary users; administrator privilege
-    // must be granted explicitly in the persisted database.
-    const local = db.getContractorByEmail(cleanEmail);
-    const accountId = local?.id || crypto.randomUUID();
-    const displayName = identity.displayName || local?.name || cleanEmail.split('@')[0];
-    const role: 'admin' | 'user' = local?.role === 'admin' ? 'admin' : 'user';
-    const passwordHash = local?.passwordHash || hashPassword(crypto.randomBytes(48).toString('hex'));
+    // PostgreSQL is authoritative. New Google registrations receive ordinary
+    // user privileges; administrator access must be granted explicitly in DB.
+    const accountId = crypto.randomUUID();
+    const displayName = identity.displayName || cleanEmail.split('@')[0];
+    const role: 'admin' | 'user' = 'user';
+    const passwordHash = hashPassword(crypto.randomBytes(48).toString('hex'));
 
     try {
       await pgDb.insert(contractors).values({
@@ -2235,8 +2018,13 @@ app.post('/api/landing-pages/save', authenticate, async (req, res) => {
         eq(leads.contractorId, contractorId)
       ));
       if (!sourceLead) return res.status(404).json({ success: false, error: 'Source prospect not found.' });
-      if (sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' || !sourceLead.dnsVerified) {
-        return res.status(409).json({ success: false, error: 'A lead-grounded page requires a non-synthetic prospect with current verified DNS evidence.' });
+      if (sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' ||
+          !sourceLead.dnsVerified || !hasHumanConfirmedLeadIdentity(sourceLead)) {
+        return res.status(409).json({
+          success: false,
+          code: 'SOURCE_LEAD_NOT_IDENTITY_CONFIRMED',
+          error: 'A lead-grounded page requires current network checks and explicit human confirmation that the business identity is correct.'
+        });
       }
       sourceLeadEvidence = {
         leadId: sourceLead.id,
@@ -2351,8 +2139,13 @@ app.post('/api/landing-pages/:id/publish', authenticate, async (req, res) => {
         eq(leads.id, sourceLeadId),
         eq(leads.contractorId, contractorId)
       ));
-      if (!sourceLead || sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' || !sourceLead.dnsVerified) {
-        return res.status(409).json({ success: false, error: 'The source prospect is no longer verified. Re-verify it before publication.' });
+      if (!sourceLead || sourceLead.isSynthetic || sourceLead.verificationStatus !== 'VERIFIED' ||
+          !sourceLead.dnsVerified || !hasHumanConfirmedLeadIdentity(sourceLead)) {
+        return res.status(409).json({
+          success: false,
+          code: 'SOURCE_LEAD_NOT_IDENTITY_CONFIRMED',
+          error: 'The source prospect is no longer human-identity-confirmed. Re-run grounding and confirm the identity before publication.'
+        });
       }
       const currentEvidence = {
         leadId: sourceLead.id,
@@ -2649,6 +2442,52 @@ app.post('/api/public/landing-leads', async (req, res) => {
 
 // ─── LEADS ENDPOINTS (Secure Isolation) ──────────────────────────────────────
 
+function getLeadIdentityFingerprint(lead: any): string {
+  const phone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || '') : (lead.phone || '');
+  const email = lead.emailEncrypted ? (decrypt(lead.emailEncrypted) || '') : (lead.email || '');
+  const normalizedIdentity = {
+    businessName: String(lead.businessName || '').trim().normalize('NFKC'),
+    ownerName: String(lead.ownerName || '').trim().normalize('NFKC'),
+    city: String(lead.city || '').trim().normalize('NFKC'),
+    niche: String(lead.niche || '').trim().normalize('NFKC'),
+    websiteUrl: String(lead.websiteUrl || '').trim().toLowerCase(),
+    phone: String(phone || '').trim(),
+    email: String(email || '').trim().toLowerCase()
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(normalizedIdentity)).digest('hex');
+}
+
+function hasHumanConfirmedLeadIdentity(lead: any): boolean {
+  const evidence = lead?.groundingEvidence && typeof lead.groundingEvidence === 'object'
+    ? lead.groundingEvidence as Record<string, any>
+    : {};
+  const network = evidence.network && typeof evidence.network === 'object'
+    ? evidence.network as Record<string, any>
+    : evidence;
+  const confirmation = evidence.identityConfirmation && typeof evidence.identityConfirmation === 'object'
+    ? evidence.identityConfirmation as Record<string, any>
+    : {};
+  const actual = getLeadIdentityFingerprint(lead);
+  const expected = typeof confirmation.identityHash === 'string' ? confirmation.identityHash : '';
+  const networkVerifiedAt = Date.parse(String(network.verifiedAt || ''));
+  const networkEvidenceAge = Date.now() - networkVerifiedAt;
+  const networkEvidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+    networkEvidenceAge >= -5 * 60_000 &&
+    networkEvidenceAge <= 30 * 24 * 60 * 60_000;
+  if (
+    evidence.businessIdentityConfirmed !== true ||
+    !/^[a-f0-9]{64}$/i.test(expected) ||
+    lead?.dnsVerified !== true ||
+    network.dnsResolved !== true ||
+    network.httpReachable !== true ||
+    network.phoneValid !== true ||
+    !networkEvidenceCurrent
+  ) return false;
+  const expectedBytes = Buffer.from(expected, 'hex');
+  const actualBytes = Buffer.from(actual, 'hex');
+  return expectedBytes.length === actualBytes.length && crypto.timingSafeEqual(expectedBytes, actualBytes);
+}
+
 app.get('/api/leads', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const role = (req as any).contractorRole;
@@ -2672,12 +2511,15 @@ app.get('/api/leads', authenticate, async (req, res) => {
       // Legacy rows may have been marked VERIFIED by an old default, not a real probe.
       // A current grounding audit event must exist after the latest lead edit.
       const hasCurrentGroundingEvidence = Boolean(lastProbeAt && lastProbeAt >= l.updatedAt);
-      const safeVerificationStatus = l.verificationStatus === 'VERIFIED' && !hasCurrentGroundingEvidence
+      const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(l);
+      const safeVerificationStatus = l.verificationStatus === 'VERIFIED' &&
+        (!hasCurrentGroundingEvidence || !businessIdentityConfirmed)
         ? 'UNVERIFIED_STAGING'
         : l.verificationStatus;
       return {
         ...l,
         sourceType: l.externalSource || l.externalCrmId ? (l.externalSource || l.sourceType || 'unknown') : 'unknown',
+        businessIdentityConfirmed,
         verificationStatus: safeVerificationStatus,
         dnsVerified: hasCurrentGroundingEvidence ? l.dnsVerified : false,
         // These columns historically had schema defaults without source evidence.
@@ -2935,18 +2777,30 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'Lead not found' });
     }
 
+    const existingGroundingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+      ? lead.groundingEvidence as Record<string, any>
+      : {};
+    const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(lead);
     const rawPhone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || lead.phone) : lead.phone;
     const verification = await verifyLeadGrounding({
       businessName: lead.businessName,
       websiteUrl: lead.websiteUrl || undefined,
       phone: rawPhone || undefined,
-      isSynthetic: Boolean(lead.isSynthetic)
+      isSynthetic: Boolean(lead.isSynthetic),
+      businessIdentityConfirmed
     });
+    const mergedGroundingEvidence = {
+      ...existingGroundingEvidence,
+      ...verification.evidence,
+      network: verification.evidence,
+      businessIdentityConfirmed,
+      identityConfirmation: businessIdentityConfirmed ? existingGroundingEvidence.identityConfirmation : null
+    };
 
     const [updatedLead] = await pgDb.update(leads).set({
       verificationStatus: verification.status,
       dnsVerified: verification.evidence.dnsResolved,
-      groundingEvidence: verification.evidence,
+      groundingEvidence: mergedGroundingEvidence,
       updatedAt: new Date()
     }).where(and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))).returning();
 
@@ -2954,7 +2808,12 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       contractorId, eventType: 'lead.grounding_verified', entityType: 'lead', entityId: lead.id,
       actorType: 'system', actorId: 'network_verification', sourceModule: 'lead_verification',
       correlationId: lead.id, summary: `Updated grounding status for ${lead.businessName} to ${verification.status}.`,
-      payload: { verificationStatus: verification.status, dnsResolved: verification.evidence.dnsResolved, phoneValid: verification.evidence.phoneValid }
+      payload: {
+        verificationStatus: verification.status,
+        dnsResolved: verification.evidence.dnsResolved,
+        phoneValid: verification.evidence.phoneValid,
+        businessIdentityConfirmed
+      }
     });
 
     await pgDb.insert(leadEvents).values({
@@ -2970,10 +2829,176 @@ app.post('/api/leads/:id/verify-grounding', authenticate, async (req, res) => {
       leadId: updatedLead.id,
       verificationStatus: verification.status,
       dnsVerified: verification.evidence.dnsResolved,
-      evidence: verification.evidence
+      evidence: mergedGroundingEvidence,
+      businessIdentityConfirmed
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/leads/:id/confirm-identity', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const leadId = req.params.id;
+  const { confirmed, sourceUrl, notes } = req.body || {};
+
+  if (confirmed !== true || typeof sourceUrl !== 'string' || sourceUrl.trim().length > 2048 ||
+      typeof notes !== 'string' || notes.trim().length < 10 || notes.trim().length > 1000) {
+    return res.status(400).json({
+      success: false,
+      error: 'Explicit confirmation, a public source URL, and 10–1000 characters describing the identity check are required.'
+    });
+  }
+
+  let parsedSource: URL;
+  try {
+    parsedSource = new URL(sourceUrl.trim());
+  } catch {
+    return res.status(400).json({ success: false, error: 'Enter a valid absolute public HTTP(S) source URL.' });
+  }
+  const sourceHost = parsedSource.hostname.toLowerCase();
+  const ipv4Literal = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(sourceHost);
+  if (!['http:', 'https:'].includes(parsedSource.protocol) || parsedSource.username || parsedSource.password ||
+      parsedSource.port || !sourceHost || sourceHost === 'localhost' || sourceHost.endsWith('.localhost') ||
+      sourceHost.endsWith('.local') || ipv4Literal || sourceHost.startsWith('[')) {
+    return res.status(400).json({
+      success: false,
+      error: 'The identity source must be a public HTTP(S) URL on a standard port.'
+    });
+  }
+
+  try {
+    const [lead] = await pgDb.select().from(leads).where(and(
+      eq(leads.id, leadId),
+      eq(leads.contractorId, contractorId)
+    )).limit(1);
+    if (!lead) return res.status(404).json({ success: false, error: 'Lead not found.' });
+    if (lead.isSynthetic) {
+      return res.status(409).json({ success: false, code: 'SYNTHETIC_LEAD', error: 'Synthetic leads cannot be identity-confirmed.' });
+    }
+    const existingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+      ? lead.groundingEvidence as Record<string, any>
+      : {};
+    const networkEvidence = existingEvidence.network && typeof existingEvidence.network === 'object'
+      ? existingEvidence.network as Record<string, any>
+      : existingEvidence;
+    const networkVerifiedAt = Date.parse(String(networkEvidence.verifiedAt || ''));
+    const evidenceAge = Date.now() - networkVerifiedAt;
+    const evidenceCurrent = Number.isFinite(networkVerifiedAt) &&
+      evidenceAge >= -5 * 60_000 && evidenceAge <= 30 * 24 * 60 * 60_000;
+
+    const [lastGroundingEvent] = await pgDb.select({ createdAt: leadEvents.createdAt }).from(leadEvents)
+      .where(and(eq(leadEvents.leadId, leadId), eq(leadEvents.eventType, 'GroundingVerified')))
+      .orderBy(desc(leadEvents.createdAt)).limit(1);
+    const groundingEventCurrent = Boolean(lastGroundingEvent && lastGroundingEvent.createdAt >= lead.updatedAt);
+    if (lead.dnsVerified !== true || networkEvidence.dnsResolved !== true ||
+        networkEvidence.httpReachable !== true || networkEvidence.phoneValid !== true ||
+        !evidenceCurrent || !groundingEventCurrent) {
+      return res.status(409).json({
+        success: false,
+        code: 'NETWORK_GROUNDING_REQUIRED',
+        error: 'Run a fresh live grounding probe first. DNS, HTTP reachability, phone-format checks and evidence no older than 30 days are required.'
+      });
+    }
+
+    if (hasHumanConfirmedLeadIdentity(lead)) {
+      const existing = lead.groundingEvidence as Record<string, any>;
+      return res.json({
+        success: true,
+        idempotent: true,
+        leadId: lead.id,
+        verificationStatus: lead.verificationStatus,
+        businessIdentityConfirmed: true,
+        identityConfirmation: existing.identityConfirmation
+      });
+    }
+
+    const now = new Date();
+    const identityHash = getLeadIdentityFingerprint(lead);
+    const identityConfirmation = {
+      method: 'human_review',
+      confirmed: true,
+      sourceUrl: parsedSource.toString(),
+      notes: notes.trim(),
+      confirmedBy: contractorId,
+      confirmedAt: now.toISOString(),
+      identityHash
+    };
+
+    const updatedLead = await pgDb.transaction(async (tx) => {
+      const [updated] = await tx.update(leads).set({
+        verificationStatus: 'VERIFIED',
+        dnsVerified: true,
+        groundingEvidence: {
+          ...existingEvidence,
+          ...networkEvidence,
+          network: networkEvidence,
+          businessIdentityConfirmed: true,
+          identityConfirmation
+        }
+        // Keep updatedAt unchanged: the network probe remains current, and
+        // GET /api/leads uses its event timestamp to validate that probe.
+      }).where(and(
+        eq(leads.id, leadId),
+        eq(leads.contractorId, contractorId),
+        eq(leads.businessName, lead.businessName),
+        eq(leads.city, lead.city),
+        eq(leads.niche, lead.niche),
+        lead.ownerName == null ? isNull(leads.ownerName) : eq(leads.ownerName, lead.ownerName),
+        lead.websiteUrl == null ? isNull(leads.websiteUrl) : eq(leads.websiteUrl, lead.websiteUrl),
+        lead.phone == null ? isNull(leads.phone) : eq(leads.phone, lead.phone),
+        lead.email == null ? isNull(leads.email) : eq(leads.email, lead.email),
+        lead.phoneEncrypted == null ? isNull(leads.phoneEncrypted) : eq(leads.phoneEncrypted, lead.phoneEncrypted),
+        lead.emailEncrypted == null ? isNull(leads.emailEncrypted) : eq(leads.emailEncrypted, lead.emailEncrypted),
+        lead.groundingEvidence == null ? isNull(leads.groundingEvidence) : eq(leads.groundingEvidence, lead.groundingEvidence),
+        // The identity fields/evidence must still match the snapshot read above,
+        // and only one concurrent confirmation may flip this flag to true.
+        sql`COALESCE(${leads.groundingEvidence}->>'businessIdentityConfirmed', 'false') <> 'true'`
+      )).returning();
+
+      if (!updated) throw new Error('Lead changed while identity confirmation was being recorded.');
+
+      await tx.insert(leadEvents).values({
+        id: crypto.randomUUID(),
+        leadId,
+        eventType: 'BusinessIdentityConfirmed',
+        newStage: lead.status,
+        notes: `Human confirmed business identity using ${parsedSource.hostname}; current network and phone checks passed.`
+      });
+
+      await recordWorkEvent(tx, {
+        contractorId,
+        eventType: 'lead.identity_confirmed',
+        entityType: 'lead',
+        entityId: leadId,
+        actorType: 'human',
+        actorId: contractorId,
+        sourceModule: 'lead_verification',
+        correlationId: leadId,
+        summary: `Human-confirmed business identity for ${lead.businessName}.`,
+        payload: { sourceUrl: parsedSource.toString(), confirmedAt: now.toISOString(), identityHash }
+      });
+
+      return updated;
+    });
+
+    return res.json({
+      success: true,
+      leadId: updatedLead.id,
+      verificationStatus: updatedLead.verificationStatus,
+      businessIdentityConfirmed: true,
+      identityConfirmation
+    });
+  } catch (err: any) {
+    if (String(err?.message || '').includes('Lead changed while identity confirmation')) {
+      return res.status(409).json({
+        success: false,
+        code: 'LEAD_CHANGED',
+        error: 'The lead changed during confirmation. Refresh it, run grounding again and retry.'
+      });
+    }
+    console.error('[Lead Identity Confirmation] Failed:', err);
+    return res.status(503).json({ success: false, error: 'Business identity confirmation could not be saved. Please retry.' });
   }
 });
 
@@ -2984,27 +3009,51 @@ app.post('/api/leads/verify-all', authenticate, async (req, res) => {
     const results = [];
 
     for (const lead of allLeads) {
+      const existingGroundingEvidence = lead.groundingEvidence && typeof lead.groundingEvidence === 'object'
+        ? lead.groundingEvidence as Record<string, any>
+        : {};
+      const businessIdentityConfirmed = hasHumanConfirmedLeadIdentity(lead);
       const rawPhone = lead.phoneEncrypted ? (decrypt(lead.phoneEncrypted) || lead.phone) : lead.phone;
       const verification = await verifyLeadGrounding({
         businessName: lead.businessName,
         websiteUrl: lead.websiteUrl || undefined,
         phone: rawPhone || undefined,
-        isSynthetic: Boolean(lead.isSynthetic)
+        isSynthetic: Boolean(lead.isSynthetic),
+        businessIdentityConfirmed
       });
+      const mergedGroundingEvidence = {
+        ...existingGroundingEvidence,
+        ...verification.evidence,
+        network: verification.evidence,
+        businessIdentityConfirmed,
+        identityConfirmation: businessIdentityConfirmed ? existingGroundingEvidence.identityConfirmation : null
+      };
 
-      await pgDb.update(leads).set({
-        verificationStatus: verification.status,
-        dnsVerified: verification.evidence.dnsResolved,
-        groundingEvidence: verification.evidence,
-        updatedAt: new Date()
-      }).where(and(eq(leads.id, lead.id), eq(leads.contractorId, contractorId)));
+      await pgDb.transaction(async (tx) => {
+        const [updatedLead] = await tx.update(leads).set({
+          verificationStatus: verification.status,
+          dnsVerified: verification.evidence.dnsResolved,
+          groundingEvidence: mergedGroundingEvidence,
+          updatedAt: new Date()
+        }).where(and(eq(leads.id, lead.id), eq(leads.contractorId, contractorId))).returning();
+        if (!updatedLead) throw new Error(`Lead ${lead.id} changed during bulk grounding verification.`);
+
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: lead.id,
+          eventType: 'GroundingVerified',
+          newStage: lead.status,
+          notes: `[Fail-Closed Bulk Grounding Probe] Status: ${verification.status}. DNS: ${verification.evidence.dnsResolved ? 'Resolved' : 'Failed'}. Phone: ${verification.evidence.phoneValid ? 'Valid' : 'Failed'}.`
+        });
+      });
 
       results.push({
         id: lead.id,
         businessName: lead.businessName,
         status: verification.status,
         dnsResolved: verification.evidence.dnsResolved,
-        phoneValid: verification.evidence.phoneValid
+        phoneValid: verification.evidence.phoneValid,
+        businessIdentityConfirmed
       });
     }
 
@@ -3830,6 +3879,46 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
     if (updates.websiteUrl !== undefined) safeUpdates.websiteUrl = String(updates.websiteUrl);
     if (updates.gmbListingUrl !== undefined) safeUpdates.gmbListingUrl = String(updates.gmbListingUrl);
 
+    // A change to core business identity fields invalidates network and human proof.
+    const identityFieldsChanged = [
+      'businessName', 'ownerName', 'city', 'niche', 'websiteUrl', 'phone', 'email'
+    ].some((field) => {
+      if (updates[field] === undefined) return false;
+      const previous = field === 'businessName' ? currentLead.businessName
+        : field === 'ownerName' ? currentLead.ownerName
+        : field === 'city' ? currentLead.city
+        : field === 'niche' ? currentLead.niche
+        : field === 'websiteUrl' ? currentLead.websiteUrl
+        : field === 'phone' ? (currentLead.phoneEncrypted ? (decrypt(currentLead.phoneEncrypted) || '') : currentLead.phone || '')
+        : field === 'email' ? (currentLead.emailEncrypted ? (decrypt(currentLead.emailEncrypted) || '') : currentLead.email || '')
+        : '';
+      return String(updates[field] ?? '').trim() !== String(previous ?? '').trim();
+    });
+    if (identityFieldsChanged) {
+      const previousEvidence = currentLead.groundingEvidence && typeof currentLead.groundingEvidence === 'object'
+        ? currentLead.groundingEvidence as Record<string, any>
+        : {};
+      const previousAudit = previousEvidence.websiteAudit && typeof previousEvidence.websiteAudit === 'object'
+        ? previousEvidence.websiteAudit
+        : null;
+      safeUpdates.verificationStatus = 'UNVERIFIED_STAGING';
+      safeUpdates.dnsVerified = false;
+      safeUpdates.groundingEvidence = {
+        ...previousEvidence,
+        businessIdentityConfirmed: false,
+        identityConfirmation: null,
+        network: null,
+        ...(previousAudit ? {
+          websiteAudit: {
+            ...previousAudit,
+            status: 'stale',
+            staleAt: new Date().toISOString(),
+            staleReason: 'A core business identity field changed; rerun network checks and reconfirm the prospect identity.'
+          }
+        } : {})
+      };
+    }
+
     // Cryptographic PII handling remains inside the existing field whitelist.
     if (updates.email !== undefined) {
       safeUpdates.emailEncrypted = updates.email ? encrypt(String(updates.email)) : null;
@@ -3842,15 +3931,22 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
 
     // The lead row and its immutable audit event(s) must commit or roll back together.
     const transactionResult = await pgDb.transaction(async (tx) => {
+      const [lockedLead] = await tx.select().from(leads)
+        .where(and(eq(leads.id, id), eq(leads.contractorId, contractorId)))
+        .for('update')
+        .limit(1);
+      if (!lockedLead || lockedLead.status !== oldStatus ||
+          lockedLead.businessName !== currentLead.businessName ||
+          lockedLead.city !== currentLead.city ||
+          lockedLead.niche !== currentLead.niche ||
+          lockedLead.websiteUrl !== currentLead.websiteUrl) {
+        return { kind: 'conflict' as const };
+      }
       const [updatedLead] = await tx.update(leads).set(safeUpdates)
-        // The stage snapshot was read before the transaction. Compare-and-set
-        // prevents a concurrent operator or HAL action from producing an
-        // event whose previousStage no longer matches the persisted record.
         .where(and(
           eq(leads.id, id),
           eq(leads.contractorId, contractorId),
-          eq(leads.status, oldStatus),
-          eq(leads.updatedAt, currentLead.updatedAt)
+          eq(leads.status, oldStatus)
         ))
         .returning();
 
@@ -3900,7 +3996,12 @@ app.put('/api/leads/:id', authenticate, async (req, res) => {
         summary: statusChanged
           ? `Moved ${updatedLead.businessName} from ${oldStatus} to ${newStatus}.`
           : `Updated lead record for ${updatedLead.businessName}.`,
-        payload: { previousStage: oldStatus, currentStage: newStatus, dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue }
+        payload: {
+          previousStage: oldStatus,
+          currentStage: newStatus,
+          dealValueChanged: suppliedDealValue !== undefined && newDealValue !== oldDealValue,
+          identityVerificationReset: identityFieldsChanged
+        }
       });
 
       return { kind: 'updated' as const, updatedLead, statusChanged };
@@ -4008,75 +4109,397 @@ app.post('/api/leads/:id/events', authenticate, async (req, res) => {
 
 // ─── PHASE 2 HARVEST & REPLACE ROUTES ────────────────────────────────────────
 
-app.post('/api/leads/harvest', authenticate, async (req, res) => {
-  const { city, niche, activeAi, limit } = req.body;
-  if (!city || !niche) {
-    return res.status(400).json({ error: 'city and niche are required parameters' });
+async function runTerritorySearchForRequest(
+  req: express.Request,
+  res: express.Response,
+  city: string,
+  niche: string,
+  limit: number,
+) {
+  const workspaceId = (req as any).contractorId as string | undefined;
+  if (!workspaceId) {
+    res.status(401).json({ success: false, error: 'Authenticated workspace is missing.' });
+    return null;
   }
-
-  try {
-    const harvestLimit = Math.min(Math.max(Number(limit) || 10, 1), 50);
-    const harvested = await harvestRealBusinesses(city, niche, activeAi, harvestLimit);
-    res.json(harvested);
-  } catch (err: any) {
-    console.error('Failed to harvest real business data:', err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-
-// Unified map + AI territory discovery. Results are read-only candidates until
-// explicitly imported through the existing tenant-scoped CRM ingestion flow.
-app.post('/api/maps/territory-search', authenticate, async (req, res) => {
-  const { city, niche, limit, activeAi } = req.body || {};
-  if (typeof city !== 'string' || typeof niche !== 'string' || !city.trim() || !niche.trim()) {
-    return res.status(400).json({ success: false, error: 'city and niche are required.' });
-  }
-  try {
-    const tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
-    const result = await searchTerritoryBusinesses({
-      city: city.trim(),
-      niche: niche.trim(),
-      limit,
-      preferredAI: activeAi,
-      tenantCredentials: {
-        gemini: tenantCredentials.gemini,
-        googleMaps: tenantCredentials.googleMaps
-      }
+  const run = await executeRegisteredTool({
+    toolId: 'territory_search',
+    input: { city, niche, limit },
+    identity: {
+      workspaceId,
+      actor: { type: 'human', id: workspaceId, permissions: [] },
+      correlationId: req.get('X-Correlation-Id')?.trim() || crypto.randomUUID(),
+      idempotencyKey: req.get('Idempotency-Key')?.trim() || crypto.randomUUID(),
+    },
+  });
+  if (run.status !== 'ok') {
+    const status = run.status === 'invalid_input' ? 400
+      : run.status === 'denied' ? 403
+      : run.status === 'budget_exceeded' ? 429
+      : run.status === 'timeout' ? 504
+      : 502;
+    res.status(status).json({
+      success: false,
+      error: 'reason' in run ? run.reason : 'Territory search did not complete.',
+      status: run.status,
+      provider: 'provider' in run ? run.provider : 'HAL tool runtime',
     });
-    return res.json({ success: true, ...result });
-  } catch (error: any) {
-    console.error('[Territory Search] Failed:', error);
-    return res.status(502).json({ success: false, error: error?.message || 'Territory search failed.' });
+    return null;
+  }
+  const presented = presentTerritorySearch(run.output as TerritorySearchToolOutput);
+  return { ...presented, toolRunId: run.runId };
+}
+
+// Prospect discovery uses the same evidence-governed Google Places tool.
+app.post('/api/leads/harvest', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 10;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json(result.results.map((candidate) => ({ ...candidate, toolRunId: result.toolRunId })));
+  } catch (error) {
+    console.error('[Lead Harvest] Governed territory search failed:', error);
+    return res.status(503).json({ error: 'Territory search is temporarily unavailable.' });
   }
 });
 
-// Clean Additive Ingestion Endpoint: Appends discovered leads to pipeline without destructive purging
+// The map displays staged candidates from the same governed search.
+app.post('/api/maps/territory-search', authenticate, async (req, res) => {
+  const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+  const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+  const requested = Number(req.body?.limit);
+  const limit = Number.isFinite(requested) ? Math.min(50, Math.max(1, Math.floor(requested))) : 20;
+  if (!city || !niche || city.length > 160 || niche.length > 120) {
+    return res.status(400).json({ success: false, error: 'A valid city and trade/business type are required.' });
+  }
+  try {
+    const result = await runTerritorySearchForRequest(req, res, city, niche, limit);
+    if (!result) return;
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('[Territory Search] Governed search failed:', error);
+    return res.status(503).json({ success: false, error: 'Territory search is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/leads/ingest', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { leads: newLeads } = req.body || {};
-
+  if (!contractorId) return res.status(401).json({ error: 'Authenticated workspace is missing.' });
   if (!Array.isArray(newLeads) || newLeads.length === 0 || newLeads.length > 100) {
-    return res.status(400).json({ error: 'Provide between 1 and 100 harvested leads per import.' });
+    return res.status(400).json({ error: 'Provide between 1 and 100 candidates per import.' });
   }
 
   try {
-    const result = await ingestTerritoryCandidates(pgDb, contractorId, newLeads, {
-      sourceModule: 'maps_territory_harvest',
-      actorType: 'human',
-      actorId: contractorId
-    });
-    if (result.count > 0) {
-      broadcastNotification(
-        contractorId,
-        'success',
-        'Territory Leads Imported',
-        `Imported ${result.count} unique prospects and created ${result.queuedTasks} human review tasks. Verify each prospect before outreach.`
-      );
+    const existingRows = await pgDb.select({
+      businessName: leads.businessName,
+      city: leads.city,
+      niche: leads.niche,
+    }).from(leads).where(eq(leads.contractorId, contractorId));
+    const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const normalizeWebsiteUrl = (value: unknown): string | null => {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const raw = value.trim();
+        const parsed = new URL(raw.includes('://') ? raw : 'https://' + raw);
+        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password || isIP(parsed.hostname)) return null;
+        return parsed.toString();
+      } catch {
+        return null;
+      }
+    };
+    const seen = new Set(existingRows.map((row) =>
+      [normalize(row.businessName), normalize(row.city), normalize(row.niche)].join('|')
+    ));
+    const verifiedRuns = new Map<string, { output: any; evidenceIds: string[] }>();
+    const accepted: any[] = [];
+    let skippedCount = 0;
+
+    for (const incoming of newLeads) {
+      if (!incoming || typeof incoming !== 'object') {
+        skippedCount++;
+        continue;
+      }
+
+      let item: any;
+      if (incoming.sourceType === 'google_places') {
+        const toolRunId = typeof incoming.toolRunId === 'string' ? incoming.toolRunId : '';
+        const placeId = typeof incoming.placeId === 'string' ? incoming.placeId : '';
+        if (!toolRunId || !placeId) {
+          return res.status(403).json({ error: 'Google Places imports require the original toolRunId and placeId.' });
+        }
+
+        let storedRun = verifiedRuns.get(toolRunId);
+        if (!storedRun) {
+          const [run] = await pgDb.select({
+            outputJson: toolRuns.outputJson,
+            evidenceIds: toolRuns.evidenceIds,
+          }).from(toolRuns).where(and(
+            eq(toolRuns.id, toolRunId),
+            eq(toolRuns.workspaceId, contractorId),
+            eq(toolRuns.toolId, 'territory_search'),
+            eq(toolRuns.status, 'succeeded'),
+          )).limit(1);
+          if (!run) {
+            return res.status(403).json({ error: 'Territory search run was not found in this workspace.' });
+          }
+          const output = typeof run.outputJson === 'string' ? JSON.parse(run.outputJson) : run.outputJson;
+          storedRun = { output, evidenceIds: run.evidenceIds ?? [] };
+          verifiedRuns.set(toolRunId, storedRun);
+        }
+
+        const storedOutput = storedRun.output as { results?: Array<Record<string, unknown>> } | null;
+        const candidate = storedOutput?.results?.find((entry) => {
+          const placeClaim = entry.placeId as { value?: unknown } | undefined;
+          return placeClaim?.value === placeId;
+        });
+        if (!candidate) {
+          return res.status(403).json({ error: 'This Place ID is not part of the stored territory search result.' });
+        }
+
+        const claimValue = (key: string): unknown => {
+          const claim = candidate[key];
+          return claim && typeof claim === 'object' && 'value' in claim
+            ? (claim as { value: unknown }).value
+            : null;
+        };
+        const evidenceClaim = candidate.businessName as { evidenceIds?: unknown } | undefined;
+        const evidenceIds = Array.isArray(evidenceClaim?.evidenceIds)
+          ? evidenceClaim.evidenceIds.filter((value): value is string => typeof value === 'string')
+          : [];
+        if (
+          evidenceIds.length === 0 ||
+          evidenceIds.some((evidenceId) => !storedRun!.evidenceIds.includes(evidenceId))
+        ) {
+          return res.status(403).json({ error: 'The candidate is not backed by the recorded tool-run evidence.' });
+        }
+        const savedEvidence = await pgDb.select({ id: toolEvidence.id }).from(toolEvidence).where(and(
+          eq(toolEvidence.workspaceId, contractorId),
+          inArray(toolEvidence.id, evidenceIds),
+        ));
+        if (savedEvidence.length !== new Set(evidenceIds).size) {
+          return res.status(403).json({ error: 'One or more provider evidence records are missing from this workspace.' });
+        }
+
+        const businessName = claimValue('businessName');
+        const city = claimValue('city');
+        const serviceType = claimValue('serviceType');
+        if (typeof businessName !== 'string' || typeof city !== 'string' || typeof serviceType !== 'string') {
+          return res.status(403).json({ error: 'The stored provider candidate is incomplete.' });
+        }
+        item = {
+          businessName,
+          city,
+          serviceType,
+          address: claimValue('address'),
+          websiteUrl: claimValue('websiteUrl'),
+          phone: claimValue('phone'),
+          latitude: claimValue('latitude'),
+          longitude: claimValue('longitude'),
+          locationSource: claimValue('locationSource'),
+          googleRating: claimValue('googleRating'),
+          reviewCount: claimValue('reviewCount'),
+          googleMapsUrl: claimValue('googleMapsUrl'),
+          placeId,
+          toolRunId,
+          sourceType: 'google_places',
+          verificationStatus: 'UNVERIFIED_STAGING',
+          isSynthetic: false,
+          notes: 'Google Places listing. Human verification is required before outreach.',
+          groundingEvidence: candidate.groundingEvidence && typeof candidate.groundingEvidence === 'object'
+            ? candidate.groundingEvidence
+            : { source: 'Google Places Text Search', evidenceIds },
+        };
+      } else {
+        const sourceType = typeof incoming.sourceType === 'string' ? incoming.sourceType : 'unknown';
+        if (incoming.isSynthetic === true || sourceType === 'synthetic_fallback') {
+          return res.status(403).json({ error: 'Synthetic or fallback-generated leads cannot be imported.' });
+        }
+        const allowedSource = ['openstreetmap_poi', 'manual', 'spreadsheet_import', 'google_ads'].includes(sourceType);
+        item = {
+          ...incoming,
+          sourceType: allowedSource ? sourceType : 'unknown',
+          verificationStatus: 'UNVERIFIED_STAGING',
+          isSynthetic: false,
+          googleRating: null,
+          reviewCount: null,
+          reviewScore: null,
+          latitude: null,
+          longitude: null,
+        };
+      }
+
+      if (
+        typeof item.businessName !== 'string' || !item.businessName.trim() ||
+        typeof item.city !== 'string' || !item.city.trim() ||
+        typeof item.serviceType !== 'string' || !item.serviceType.trim()
+      ) {
+        skippedCount++;
+        continue;
+      }
+      const key = [normalize(item.businessName), normalize(item.city), normalize(item.serviceType)].join('|');
+      if (seen.has(key)) {
+        skippedCount++;
+        continue;
+      }
+      seen.add(key);
+      accepted.push(item);
     }
-    return res.status(200).json(result);
+
+    if (!accepted.length) {
+      return res.json({
+        success: true, count: 0, queuedTasks: 0, skippedCount, leads: [],
+        message: 'No new unique prospects were found; existing leads were left unchanged.',
+      });
+    }
+
+    const now = new Date();
+    const committed = await pgDb.transaction(async tx => {
+      const addedItems: any[] = [];
+      for (const item of accepted) {
+        const id = crypto.randomUUID();
+        const rawEmail = item.sourceType === 'google_places' ? null : (item.email ? String(item.email) : null);
+        const rawPhone = item.phone ? String(item.phone) : null;
+        const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
+        const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
+        const verificationStatus = 'UNVERIFIED_STAGING';
+        const dnsVerified = false;
+        const notes = item.notes || 'Imported discovery candidate. Human verification is required before outreach.';
+        const isPlaces = item.sourceType === 'google_places';
+
+        const [addedLead] = await tx.insert(leads).values({
+          id,
+          contractorId,
+          businessName: item.businessName.trim(),
+          ownerName: null,
+          email: rawEmail ? '[ENCRYPTED]' : null,
+          phone: rawPhone ? '[ENCRYPTED]' : null,
+          emailEncrypted,
+          phoneEncrypted,
+          isSynthetic: false,
+          sourceType: item.sourceType || 'unknown',
+          city: item.city.trim(),
+          niche: item.serviceType.trim(),
+          source: isPlaces ? 'google_places_territory_search' : 'manual_import',
+          status: 'new',
+          urgencyScore: null,
+          predictedLtv: null,
+          notes,
+          websiteUrl: normalizeWebsiteUrl(item.websiteUrl),
+          performanceScore: null,
+          sslStatus: null,
+          reviewCount: isPlaces ? (item.reviewCount ?? null) : null,
+          googleRating: isPlaces ? (item.googleRating ?? null) : null,
+          reviewScore: isPlaces ? (item.googleRating ?? null) : null,
+          seoScore: Number.isFinite(Number((item.groundingEvidence as any)?.websiteTechnicalAudit?.technicalSeoScore))
+            ? Math.max(0, Math.min(100, Math.round(Number((item.groundingEvidence as any).websiteTechnicalAudit.pageSpeed?.mobile?.seoScore ?? (item.groundingEvidence as any).websiteTechnicalAudit.technicalSeoScore))))
+            : null,
+          sentimentScore: null,
+          verificationStatus,
+          dnsVerified,
+          groundingEvidence: {
+            ...(item.groundingEvidence && typeof item.groundingEvidence === 'object' ? item.groundingEvidence : {}),
+            ...(typeof item.address === 'string' && item.address.trim() ? { businessAddress: item.address.trim() } : {}),
+            ...(isPlaces ? {
+              latitude: item.latitude ?? null,
+              longitude: item.longitude ?? null,
+              locationSource: item.locationSource ?? null,
+              googleMapsUrl: item.googleMapsUrl ?? null,
+              placeId: item.placeId,
+              googlePlacesRunId: item.toolRunId,
+            } : {}),
+          },
+          createdAt: now,
+          updatedAt: now,
+        }).returning();
+
+        await tx.insert(leadEvents).values({
+          id: crypto.randomUUID(),
+          leadId: addedLead.id,
+          eventType: 'LeadCreated',
+          newStage: 'new',
+          notes: isPlaces
+            ? 'Imported from a recorded Google Places search. Verification remains a separate step.'
+            : 'Imported candidate. Verification remains a separate step.',
+        });
+
+        const taskId = 'task_' + crypto.randomUUID();
+        const correlationId = taskId;
+        await tx.insert(workTasks).values({
+          id: taskId,
+          contractorId,
+          taskType: 'lead_follow_up',
+          title: `Review and qualify: ${addedLead.businessName}`,
+          description: 'Review this prospect, confirm business details and evidence, then record the next step. Do not contact the prospect until outreach verification checks pass.',
+          status: 'queued',
+          priority: 'normal',
+          assignedWorker: 'human',
+          entityType: 'lead',
+          entityId: addedLead.id,
+          correlationId,
+          input: { source: isPlaces ? 'google_places_territory_search' : 'manual_import', verificationStatus },
+          requiresApproval: false,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await tx.insert(workEvents).values({
+          id: 'evt_' + crypto.randomUUID(),
+          contractorId,
+          eventType: 'task.created',
+          entityType: 'work_task',
+          entityId: taskId,
+          actorType: 'system',
+          actorId: 'territory_harvester',
+          sourceModule: 'lead_ingestion',
+          correlationId,
+          summary: `Created qualification task for ${addedLead.businessName}.`,
+          payload: { taskType: 'lead_follow_up', assignedWorker: 'human', priority: 'normal', status: 'queued', leadId: addedLead.id },
+        });
+        await tx.insert(workEvents).values({
+          id: 'evt_' + crypto.randomUUID(),
+          contractorId,
+          eventType: 'lead.queued_for_review',
+          entityType: 'lead',
+          entityId: addedLead.id,
+          actorType: 'system',
+          actorId: 'territory_harvester',
+          sourceModule: 'lead_ingestion',
+          correlationId,
+          summary: `${addedLead.businessName} was added to the human review queue.`,
+          payload: { taskId, verificationStatus },
+        });
+        addedItems.push(addedLead);
+      }
+
+      await tx.insert(auditLogs).values({
+        id: crypto.randomUUID(),
+        contractorId,
+        action: 'LEADS_INGESTED',
+        details: `Imported ${addedItems.length} unique candidates and created ${addedItems.length} human qualification tasks. Verification remains required before outreach.`,
+      });
+      return { addedItems };
+    });
+
+    broadcastNotification(
+      contractorId,
+      'success',
+      'Territory Leads Imported',
+      `Imported ${committed.addedItems.length} unique prospects and created ${committed.addedItems.length} human review tasks. Verify each prospect before outreach.`,
+    );
+    return res.json({
+      success: true,
+      count: committed.addedItems.length,
+      queuedTasks: committed.addedItems.length,
+      skippedCount,
+      leads: committed.addedItems,
+    });
   } catch (err: any) {
-    console.error('[HAL Lead Ingest] Atomic import failed:', err);
+    console.error('[HAL Lead Ingest] Evidence-verified import failed:', err);
     return res.status(503).json({ error: err.message || 'Lead import could not be committed. No partial import was reported as successful.' });
   }
 });
@@ -4812,93 +5235,20 @@ app.get('/api/learning-insights', authenticate, async (req, res) => {
   }
 });
 
-// ─── SKILL SYSTEM ENDPOINTS ──────────────────────────────────────────────────
+registerToolRoutes(app, authenticate);
 
-app.get('/api/skills', authenticate, (req, res) => {
-  // Strip execution function to avoid serialisation issues
-  const skills = getAllSkills().map(s => ({
-    id: s.id,
-    name: s.name,
-    description: s.description,
-    category: s.category,
-    icon: s.icon,
-    inputs: s.inputs
-  }));
-  res.json(skills);
-});
-
-app.post('/api/skills/:id/execute', authenticate, async (req, res) => {
-  const contractorId = (req as any).contractorId;
-  const { id } = req.params;
-  const { inputs } = req.body;
-
-  try {
-    const result = await executeSkill(id, inputs || {}, contractorId);
-    
-    // Log Audit Action
-    await persistAuditLog({
-      contractorId,
-      action: 'SKILL_EXECUTED',
-      details: `Executed intelligence skill: "${id}"`
-    });
-
-    res.json(result);
-  } catch (err: any) {
-    console.error(`Skill "${id}" execution failed:`, err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
-app.post('/api/skills', authenticate, (req, res) => {
-  const { id, name, description, category, icon, inputs } = req.body;
-  if (!id || !name || !description || !category) {
-    return res.status(400).json({ error: 'id, name, description, and category are required' });
-  }
-
-  registerCustomSkill({
-    id,
-    name,
-    description,
-    category,
-    icon: icon || 'Cpu',
-    inputs: inputs || [],
-    execute: async (inp, contractorId) => {
-      if (!process.env.GEMINI_API_KEY) {
-        throw new Error('Custom skill execution is unavailable: GEMINI_API_KEY is not configured.');
-      }
-      const { GoogleGenAI } = await import('@google/genai');
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const prompt = `You are HAL. Analyze the following inputs for the custom capability "${name}" (${description}):
-Inputs: ${JSON.stringify(inp)}
-
-Generate a precise, evidence-based professional report. Clearly separate verified facts, assumptions, and recommendations.`;
-      const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
-        contents: prompt,
-        config: {
-          systemInstruction: "You are HAL, a professional AI Business Operating Intelligence system. Never fabricate execution, data, or integrations.",
-          temperature: 0.2
-        }
-      });
-      if (!response.text) {
-        throw new Error('Gemini returned an empty response; the custom skill did not produce a report.');
-      }
-      return { report: response.text };
-    }
+// The former Skills API bypassed evidence receipts, workspace budgets and
+// capability policy. All execution now goes through /api/tools/:id/run.
+const retiredSkillsResponse: express.RequestHandler = (_req, res) =>
+  res.status(410).json({
+    error: 'The legacy Skills API has been retired.',
+    replacement: '/api/tools',
+    reason: 'Use the governed tool catalogue and evidence-backed execution API.',
   });
 
-  res.status(201).json({ message: `Skill ${id} successfully registered.` });
-});
-
-app.delete('/api/skills/:id', authenticate, (req, res) => {
-  const { id } = req.params;
-  const success = unregisterCustomSkill(id);
-  if (success) {
-    res.json({ message: `Skill ${id} successfully unregistered.` });
-  } else {
-    res.status(400).json({ error: 'Cannot unregister core built-in skills or skill not found.' });
-  }
-});
+app.all('/api/skills', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id', authenticate, retiredSkillsResponse);
+app.all('/api/skills/:id/execute', authenticate, retiredSkillsResponse);
 
 // Helper for resilient chat contractor ID resolution
 function resolveChatContractorId(req: express.Request): string {
@@ -5088,20 +5438,29 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
   const { message, enableGrounding, activeAi, conversationId } = req.body;
   if (typeof message !== 'string' || !message.trim()) return res.status(400).json({ error: 'A message is required.' });
   if (typeof conversationId !== 'string' || !conversationId) return res.status(400).json({ error: 'A conversation must be selected.' });
+  const chatStartedAt = Date.now();
+  let preparationMs = 0;
+  let providerMs = 0;
+  let persistenceMs = 0;
+  let providerUsed: string | null = null;
+  let modelUsed: string | null = null;
+  let historyMessageCount = 0;
+  let contextCharacterCount = 0;
+  let toolCallCount = 0;
   try {
     const [conversation] = await pgDb.select().from(chatConversations).where(and(eq(chatConversations.id, conversationId), eq(chatConversations.contractorId, contractorId))).limit(1);
     if (!conversation) return res.status(404).json({ error: 'Conversation not found.' });
-    const chatStartedAt = Date.now();
-    let preparationMs = 0;
-    let providerMs = 0;
-    let providerUsed: string | null = null;
-    let modelUsed: string | null = null;
     res.on('finish', () => {
       console.info('[HAL performance] chat_request', JSON.stringify({
         status: res.statusCode,
         totalMs: Date.now() - chatStartedAt,
         preparationMs,
         providerMs,
+        persistenceMs,
+        historyMessages: historyMessageCount,
+        contextCharacters: contextCharacterCount,
+        toolCalls: toolCallCount,
+        groundingEnabled: !!enableGrounding,
         provider: providerUsed,
         model: modelUsed
       }));
@@ -5185,6 +5544,14 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       'If a requested business fact is absent from the loaded context, state that it is not available; do not invent it.'
     ].join('\n');
     formattedHistory.unshift({ role: 'model', parts: [{ text: sharedOperationalContext }] });
+    historyMessageCount = contextRows.length;
+    contextCharacterCount = formattedHistory.reduce(
+      (total, turn) => total + turn.parts.reduce(
+        (partTotal, part) => partTotal + (typeof part.text === 'string' ? part.text.length : 0),
+        0
+      ),
+      0
+    );
     preparationMs = Date.now() - chatStartedAt;
 
     // 2. Add the User's message to the persistent database
@@ -5242,11 +5609,13 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
         }
         return toolResult;
       }
-    }, { gemini: tenantAiCredentials.gemini, anthropic: tenantAiCredentials.anthropic, openai: tenantAiCredentials.openai, hermesTenantId: contractorId, hermesConversationId: conversationId });
+    }, { gemini: tenantAiCredentials.gemini, nvidia: tenantAiCredentials.nvidia, anthropic: tenantAiCredentials.anthropic, openai: tenantAiCredentials.openai, hermesTenantId: contractorId, hermesConversationId: conversationId });
     providerUsed = result.provider || null;
     modelUsed = result.model || null;
 
     providerMs = Date.now() - providerStartedAt;
+    toolCallCount = result.toolCalls?.length || 0;
+    const persistenceStartedAt = Date.now();
 
     // 5. Save HAL's reply to the database
     const replyDate = new Date();
@@ -5282,6 +5651,14 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       await pgDb.update(chatConversations).set({ updatedAt: replyDate }).where(and(eq(chatConversations.id, conversationId), eq(chatConversations.contractorId, contractorId)));
     }
 
+    persistenceMs = Date.now() - persistenceStartedAt;
+    res.setHeader('Server-Timing', [
+      `preparation;dur=${preparationMs}`,
+      `provider;dur=${providerMs}`,
+      `persistence;dur=${persistenceMs}`,
+      `total;dur=${Date.now() - chatStartedAt}`
+    ].join(', '));
+
     res.json({ 
       reply: result.text, 
       sources: result.sources,
@@ -5292,6 +5669,12 @@ app.post('/api/intelligence/chat', authenticate, async (req, res) => {
       modelMessage: modelMsg
     });
   } catch (err: any) {
+    console.error('[HAL performance] chat_failed', JSON.stringify({
+      totalMs: Date.now() - chatStartedAt,
+      preparationMs,
+      providerMs,
+      persistenceMs
+    }));
     res.status(500).json({ error: err.message });
   }
 });
@@ -5375,8 +5758,21 @@ app.post('/api/missions', authenticate, async (req, res) => {
     // Run the multi-step pipeline asynchronously in the background
     (async () => {
       try {
-        // Step 1: Harvest
-        const harvested = await harvestRealBusinesses(city, niche);
+        // Step 1: Harvest through the measured, workspace-governed territory tool.
+        const missionSearchRun = await executeRegisteredTool({
+          toolId: 'territory_search',
+          input: { city, niche, limit: 50 },
+          identity: {
+            workspaceId: contractorId,
+            actor: { type: 'human', id: contractorId, permissions: [] },
+            correlationId: mission.id,
+            idempotencyKey: `mission:${mission.id}:territory-search:v1`,
+          },
+        });
+        if (missionSearchRun.status !== 'ok') {
+          throw new Error('Territory search unavailable: ' + ('reason' in missionSearchRun ? missionSearchRun.reason : missionSearchRun.status));
+        }
+        const harvested = presentTerritorySearch(missionSearchRun.output as TerritorySearchToolOutput).results;
         const createdLeads: any[] = [];
         let queuedTasks = 0;
         
@@ -5389,7 +5785,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         // Save the real harvested leads to Database
         for (const hl of harvested) {
           const leadId = 'lead_' + crypto.randomBytes(8).toString('hex');
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
           const emailEncrypted = rawEmail ? encrypt(rawEmail) : null;
           const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
@@ -5398,31 +5794,31 @@ app.post('/api/missions', authenticate, async (req, res) => {
             id: leadId,
             contractorId,
             businessName: hl.businessName,
-            ownerName: hl.ownerName || 'Unknown Owner',
-            email: rawEmail ? '[ENCRYPTED]' : '',
-            phone: rawPhone ? '[ENCRYPTED]' : '',
+            ownerName: null,
+            email: rawEmail ? '[ENCRYPTED]' : null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'unknown',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city,
             niche: niche,
             source: 'sourced_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes || `Sourced automatically via Territory Conquest in ${city}.`,
-            websiteUrl: hl.websiteUrl,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             seoScore: null,
             performanceScore: null,
             sslStatus: null,
-            googleRating: null,
-            reviewCount: null,
+            googleRating: hl.googleRating ?? null,
+            reviewCount: hl.reviewCount ?? null,
             sentimentScore: null,
-            outreachStrategy: hl.outreachStrategy,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            outreachStrategy: null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: hl.groundingEvidence || null,
           }).returning();
           createdLeads.push(addedLead);
 
@@ -5455,7 +5851,7 @@ app.post('/api/missions', authenticate, async (req, res) => {
         const dnsResolvedCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.dnsResolved)).length;
         const tlsSecuredCount = harvested.filter(lead => Boolean(lead.groundingEvidence?.sslSecured)).length;
         steps[1].status = 'completed';
-        (steps[1] as any).result = 'Grounding evidence: ' + verifiedCount + ' verified, ' + stagingCount + ' unverified, ' + rejectedCount + ' rejected; DNS resolved for ' + dnsResolvedCount + '; TLS confirmed for ' + tlsSecuredCount + '. PageSpeed and SEO were not measured.';
+        (steps[1] as any).result = 'Google Places provider evidence records: ' + missionSearchRun.evidence.length + '; ' + stagingCount + ' candidates remain UNVERIFIED_STAGING. DNS, TLS, PageSpeed, SEO, and review sentiment were not measured.';
         steps[1].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
@@ -5465,7 +5861,8 @@ app.post('/api/missions', authenticate, async (req, res) => {
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
         let draftsCreated = 0;
-        for (const lead of createdLeads.slice(0, 5)) {
+        // Do not draft outreach while every imported listing is still UNVERIFIED_STAGING.
+        if (verifiedCount > 0) for (const lead of createdLeads.slice(0, 5)) {
           const draft = await draftOutreachMessage({
             channel: 'email',
             lead: {
@@ -5494,7 +5891,9 @@ app.post('/api/missions', authenticate, async (req, res) => {
         }
 
         steps[2].status = 'completed';
-        (steps[2] as any).result = draftsCreated + ' draft-only email messages were saved to lead activity. No messages were sent.';
+        (steps[2] as any).result = draftsCreated > 0
+          ? draftsCreated + ' draft-only messages were saved. No messages were sent.'
+          : 'No outreach drafts were created: every discovery result remains UNVERIFIED_STAGING pending human qualification. No messages were sent.';
         steps[2].updatedAt = new Date().toISOString();
         await pgDb.update(missions).set({ steps, updatedAt: new Date() }).where(and(eq(missions.id, mission.id), eq(missions.contractorId, contractorId)));
 
@@ -5585,6 +5984,14 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       : null;
     if (leadId && !linkedLead) return res.status(404).json({ error: 'Lead not found or inaccessible.' });
     const probe = await validateDomainAndDns(formattedUrl, { probeHttp: true, timeoutMs: 5000 });
+    let technicalAudit: Awaited<ReturnType<typeof auditPublicWebsite>> | null = null;
+    if (probe.dnsResolved && probe.httpReachable) {
+      try {
+        technicalAudit = await auditPublicWebsite(formattedUrl);
+      } catch (auditError: any) {
+        console.warn('[HAL Website Technical SEO] Homepage inspection unavailable:', auditError?.message || auditError);
+      }
+    }
     const generatedAt = new Date().toISOString();
     const vulnerabilities: string[] = [];
     const recommendedFixes: string[] = [];
@@ -5602,8 +6009,18 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       recommendedFixes.push('Install or repair a valid TLS certificate and redirect HTTP traffic to HTTPS.');
     }
 
-    if (probe.httpReachable) {
-      recommendedFixes.push('Run a full Lighthouse or Google PageSpeed Insights audit before making performance or SEO claims.');
+    if (technicalAudit) {
+      vulnerabilities.push(...technicalAudit.issues);
+      recommendedFixes.push(...technicalAudit.issues.map(issue => 'Review and fix: ' + issue + '.'));
+      for (const strategy of [technicalAudit.pageSpeed.mobile, technicalAudit.pageSpeed.desktop]) {
+        if (strategy) {
+          vulnerabilities.push(...strategy.opportunities.map(opportunity => `Lighthouse ${strategy.strategy}: ${opportunity}`));
+          recommendedFixes.push(...strategy.opportunities.map(opportunity => `Review Lighthouse recommendation: ${opportunity}.`));
+        }
+      }
+    }
+    if (probe.httpReachable && !technicalAudit) {
+      recommendedFixes.push('Run Lighthouse or Google PageSpeed Insights for measured performance, accessibility and Core Web Vitals.');
     }
 
     const report = {
@@ -5613,10 +6030,14 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       niche: typeof niche === 'string' ? niche.slice(0, 120) : linkedLead?.niche || null,
       sslStatus: probe.sslSecured ? 'secured' : probe.httpReachable ? 'missing' : 'unknown',
       sslExpiryDays: null,
-      mobileSpeedScore: null,
-      desktopSpeedScore: null,
-      seoHealthScore: null,
-      mobileViewportOptimized: null,
+      mobileSpeedScore: technicalAudit?.pageSpeed.mobile?.performanceScore ?? null,
+      desktopSpeedScore: technicalAudit?.pageSpeed.desktop?.performanceScore ?? null,
+      seoHealthScore: technicalAudit?.pageSpeed.mobile?.seoScore ?? technicalAudit?.technicalSeoScore ?? null,
+      seoScoreSource: technicalAudit?.pageSpeed.mobile?.seoScore != null ? 'lighthouse_mobile' : technicalAudit ? 'homepage_checklist' : 'unavailable',
+      pageSpeedAudit: technicalAudit?.pageSpeed ?? null,
+      technicalSeoStatus: technicalAudit ? 'measured_homepage' : probe.httpReachable ? 'unavailable' : 'not_reachable',
+      technicalSeoAudit: technicalAudit,
+      mobileViewportOptimized: technicalAudit?.viewportConfigured ?? null,
       hasGoogleMapsEmbed: null,
       estimatedLostLeadsMonthly: null,
       estimatedLostRevenueMonthlyUsd: null,
@@ -5624,13 +6045,13 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       httpReachable: probe.httpReachable,
       httpStatus: probe.httpStatus ?? null,
       ipAddresses: probe.ipAddresses || [],
-      measurementStatus: probe.httpReachable ? 'partial' : 'unreachable',
-      pageSpeedStatus: 'not_configured',
-      measurementSource: 'HAL public-DNS lookup and pinned, non-redirecting HTTP/TLS HEAD probe',
+      measurementStatus: technicalAudit ? 'partial' : probe.httpReachable ? 'partial' : 'unreachable',
+      pageSpeedStatus: technicalAudit?.pageSpeed.status ?? 'unavailable',
+      measurementSource: 'HAL public-DNS and HTTP/TLS probe, bounded IP-pinned homepage HTML inspection, and Google PageSpeed Insights / Lighthouse when available',
       measurementLimitations: [
-        'No PageSpeed or Lighthouse measurement was run.',
-        'No SEO crawler or Google Business Profile lookup was run.',
-        'No lead-loss, conversion, or revenue estimate was calculated.',
+        'Technical SEO checks cover the homepage HTML and origin-root robots.txt/sitemap.xml only; this is not a full-site crawl.',
+        ...(technicalAudit?.pageSpeed.limitations || ['PageSpeed Insights was unavailable; no performance, accessibility, or Lighthouse scores were generated.']),
+        'Search rankings, traffic, lead-loss, conversion, and revenue impact were not measured or estimated.',
         'TLS certificate expiry was not measured.'
       ],
       identifiedVulnerabilities: vulnerabilities,
@@ -5645,7 +6066,10 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
       dnsResolved: report.dnsResolved,
       httpReachable: report.httpReachable,
       sslStatus: report.sslStatus,
-      pageSpeedStatus: report.pageSpeedStatus
+      pageSpeedStatus: report.pageSpeedStatus,
+      technicalSeoStatus: report.technicalSeoStatus,
+      seoHealthScore: report.seoHealthScore,
+      issueCount: technicalAudit?.issues.length ?? null
     };
     const workEvent = {
       contractorId,
@@ -5661,9 +6085,23 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
     };
 
     if (linkedLead) {
+      const priorEvidence = linkedLead.groundingEvidence && typeof linkedLead.groundingEvidence === 'object'
+        ? linkedLead.groundingEvidence as Record<string, unknown>
+        : {};
+      const priorAuditHistory = Array.isArray(priorEvidence.websiteTechnicalAuditHistory)
+        ? priorEvidence.websiteTechnicalAuditHistory.filter(item => item && typeof item === 'object')
+        : [];
       await pgDb.transaction(async tx => {
         const [updatedLead] = await tx.update(leads).set({
           sslStatus: report.sslStatus,
+          ...(technicalAudit ? {
+            seoScore: technicalAudit.pageSpeed.mobile?.seoScore ?? technicalAudit.technicalSeoScore,
+            groundingEvidence: {
+              ...priorEvidence,
+              websiteTechnicalAudit: technicalAudit,
+              websiteTechnicalAuditHistory: [...priorAuditHistory.slice(-4), technicalAudit]
+            }
+          } : {}),
           updatedAt: new Date()
         }).where(and(
           eq(leads.id, linkedLead.id),
@@ -5671,18 +6109,26 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
           eq(leads.status, linkedLead.status),
           eq(leads.updatedAt, linkedLead.updatedAt)
         )).returning();
-
         if (!updatedLead) {
           throw new Error('The lead changed during the website audit. Refresh the lead and review the audit result before saving it.');
         }
-
         await tx.insert(leadEvents).values({
           id: crypto.randomUUID(),
           leadId: linkedLead.id,
           eventType: 'WebsiteConnectivityAuditCompleted',
           previousStage: linkedLead.status,
           newStage: linkedLead.status,
-          notes: JSON.stringify(auditEvidence)
+          notes: JSON.stringify({
+            targetUrl: formattedUrl,
+            measurementStatus: report.measurementStatus,
+            technicalSeoStatus: report.technicalSeoStatus,
+            seoHealthScore: report.seoHealthScore,
+            issueCount: technicalAudit?.issues.length ?? null,
+            dnsResolved: report.dnsResolved,
+            httpReachable: report.httpReachable,
+            sslStatus: report.sslStatus,
+            pageSpeedStatus: report.pageSpeedStatus
+          })
         });
         await recordWorkEvent(tx, workEvent);
       });
@@ -5693,7 +6139,7 @@ app.post('/api/audit/website', authenticate, async (req, res) => {
     await persistAuditLog({
       contractorId,
       action: 'SITE_CONNECTIVITY_CHECK_EXECUTED',
-      details: 'Ran public DNS and pinned HTTP/TLS connectivity checks for ' + formattedUrl + '. PageSpeed, SEO, and revenue impact were not measured.'
+      details: 'Ran public DNS/HTTP/TLS checks and a bounded homepage technical-SEO inspection for ' + formattedUrl + '. PageSpeed, Core Web Vitals, full-site SEO, and revenue impact were not measured.'
     });
 
     return res.json(report);
@@ -5876,25 +6322,6 @@ app.post('/api/learning/winloss', authenticate, async (req, res) => {
 // ─── AUTONOMOUS OUTREACH SEQUENCE BUILDER ─────────────────────────────────────
 
 async function getTenantOutreachSequences(contractorId: string) {
-  const legacySequences = db.getOutreachSequences(contractorId) || [];
-  for (const legacy of legacySequences) {
-    if (!legacy?.id || !Array.isArray(legacy.steps)) continue;
-    const toDate = (value: any, fallback: Date) => {
-      if (!value) return fallback;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback;
-    };
-    const now = new Date();
-    await pgDb.insert(outreachSequences).values({
-      id: String(legacy.id),
-      contractorId,
-      name: String(legacy.name || 'Imported outreach sequence'),
-      niche: typeof legacy.niche === 'string' ? legacy.niche : 'General',
-      steps: legacy.steps,
-      createdAt: toDate(legacy.createdAt, now),
-      updatedAt: toDate(legacy.createdAt, now)
-    }).onConflictDoNothing();
-  }
   return pgDb.select().from(outreachSequences)
     .where(eq(outreachSequences.contractorId, contractorId))
     .orderBy(desc(outreachSequences.createdAt));
@@ -6266,6 +6693,7 @@ app.post('/api/dispatch/campaign-batch', authenticate, async (req, res) => {
         sourceType: (lead as any).sourceType,
         verificationStatus: (lead as any).verificationStatus,
         dnsVerified: (lead as any).dnsVerified,
+        businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(lead),
         websiteUrl: (lead as any).websiteUrl,
         phone: decryptedPhone || undefined,
         email: decryptedEmail || undefined,
@@ -6588,6 +7016,27 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
   const whatsappDelivered = userLogs.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length;
   const emailDelivered = userLogs.filter(l => l.channel === 'email' && l.status === 'delivered').length;
   const smsDelivered = userLogs.filter(l => l.channel === 'sms' && l.status === 'delivered').length;
+  const [workspaceSmsSettings] = await pgDb.select({ smsEnabled: contractors.smsEnabled })
+    .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+  const twilioStatusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+  const twilioInboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+  const smsAccountSid = cfg.sms.accountSid || '';
+  const smsVirtualNumber = cfg.sms.virtualNumber || '';
+  const smsSenderConfigured = cfg.sms.provider === 'twilio' &&
+    Boolean(smsAccountSid && cfg.sms.authToken && smsVirtualNumber);
+  const [verifiedSmsSender] = smsSenderConfigured
+    ? await pgDb.select({ id: twilioPhoneNumberMappings.id }).from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, smsVirtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, smsAccountSid)
+      )).limit(1)
+    : [];
+  const smsCallbacksConfigured = twilioStatusCallbackUrl.startsWith('https://') &&
+    twilioInboundWebhookUrl.startsWith('https://');
+  const smsLiveDispatchSupported = Boolean(
+    workspaceSmsSettings?.smsEnabled === true &&
+    smsSenderConfigured && verifiedSmsSender && smsCallbacksConfigured
+  );
 
   res.json({
     success: true,
@@ -6620,9 +7069,9 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         status: cfg.email.provider === 'resend' && cfg.email.apiKey && cfg.email.senderEmail ? 'configured_unverified' : 'not_configured'
       },
       sms: {
-        enabled: twilioReadiness.liveDispatchSupported,
-        configured: twilioReadiness.configured,
-        liveDispatchSupported: twilioReadiness.liveDispatchSupported,
+        enabled: smsLiveDispatchSupported,
+        configured: smsSenderConfigured,
+        liveDispatchSupported: smsLiveDispatchSupported,
         provider: cfg.sms.provider,
         virtualNumber: cfg.sms.virtualNumber,
         senderVerified: twilioReadiness.senderVerified,
@@ -6631,7 +7080,12 @@ app.get('/api/outreach/bridges/status', authenticate, async (req, res) => {
         authToken: cfg.sms.authToken ? '••••••••' : undefined,
         deliveredCount: smsDelivered,
         slaResponseSec: null,
-        status: twilioReadiness.status
+        status: smsLiveDispatchSupported ? 'configured_verified' :
+          !smsSenderConfigured ? 'not_configured' :
+          !smsCallbacksConfigured ? 'callback_configuration_required' :
+          !verifiedSmsSender ? 'sender_verification_required' :
+          workspaceSmsSettings?.smsEnabled !== true ? 'disabled_by_workspace' :
+          'callback_configuration_required'
       },
       calendar: {
         enabled: cfg.calendar.enabled,
@@ -6729,26 +7183,96 @@ app.post('/api/internal/communications/outbox/run', async (req, res) => {
   }
   try {
     const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for durable communications.' });
+
     const result = await runCommunicationsOutboxWorker(pool, async (record) => {
       const bridge = await getBridgesForContractor(record.contractor_id);
-      if (record.provider !== 'resend' || record.channel !== 'email' ||
-          !bridge.email.apiKey || !bridge.email.senderEmail) {
-        throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+      const recipient = decrypt(record.recipient_encrypted);
+      const body = decrypt(record.body_encrypted);
+
+      if (record.provider === 'resend' && record.channel === 'email') {
+        if (!bridge.email.apiKey || !bridge.email.senderEmail) {
+          throw new EmailProviderConfigurationError('Tenant Resend sender configuration is unavailable.');
+        }
+        const sent = await sendResendEmail({
+          to: recipient,
+          subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
+          text: body,
+          idempotencyKey: record.idempotency_key
+        }, { apiKey: bridge.email.apiKey, from: bridge.email.senderEmail });
+        return { providerMessageId: sent.providerMessageId };
       }
-      const sent = await sendResendEmail({
-        to: decrypt(record.recipient_encrypted),
-        subject: record.subject_encrypted ? decrypt(record.subject_encrypted) : 'Message from HAL',
-        text: decrypt(record.body_encrypted),
-        idempotencyKey: record.idempotency_key
-      }, { apiKey: bridge.email.apiKey, from: formatResendFromAddress(bridge.email.senderEmail, bridge.email.senderName) });
-      return { providerMessageId: sent.providerMessageId };
+
+      if (record.provider === 'twilio' && record.channel === 'sms') {
+        const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+        const inboundWebhookUrl = process.env.TWILIO_INBOUND_WEBHOOK_URL || '';
+        if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber ||
+            !statusCallbackUrl.startsWith('https://') || !inboundWebhookUrl.startsWith('https://')) {
+          throw new TwilioConfigurationError('Tenant Twilio sender and HTTPS inbound/status callbacks are not configured.');
+        }
+        const [senderMapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+          eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+          eq(twilioPhoneNumberMappings.contractorId, record.contractor_id),
+          eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+        )).limit(1);
+        if (!senderMapping) throw new TwilioConfigurationError('Tenant Twilio sender has not been verified.');
+        const sent = await sendTwilioSms({
+          to: recipient.replace(/[^+\d]/g, ''),
+          from: bridge.sms.virtualNumber,
+          body,
+          statusCallbackUrl
+        }, { accountSid: bridge.sms.accountSid, authToken: bridge.sms.authToken });
+        return { providerMessageId: sent.providerMessageId };
+      }
+
+      throw new Error('No real outbound adapter is registered for this provider and channel.');
     }, {
       batchSize: Number(process.env.HAL_COMMUNICATIONS_WORKER_BATCH_SIZE) || 10,
-      maxAttempts: 5
+      maxAttempts: 5,
+      canSend: async (record) => {
+        try {
+          const recipient = decrypt(record.recipient_encrypted);
+          const recipientHash = record.recipient_hash || hashRecipient(record.channel as 'email' | 'sms' | 'whatsapp', recipient);
+          const legacyHash = record.channel === 'sms' ? legacyPhoneHash(recipient) : null;
+          return await assertCanSend(pool, {
+            contractorId: record.contractor_id,
+            leadId: record.lead_id,
+            channel: record.channel as 'email' | 'sms' | 'whatsapp',
+            recipientHash,
+            legacyRecipientHash: legacyHash
+          });
+        } catch (error) {
+          return {
+            allowed: false,
+            reason: error instanceof Error && error.name === 'RecipientHashConfigurationError'
+              ? 'recipient_hash_configuration_missing'
+              : 'recipient_or_consent_check_unavailable'
+          };
+        }
+      },
+      quietHours: (record, now) =>
+        getContractorQuietHoursDecision(pool, record.contractor_id, record.channel as 'email' | 'sms' | 'whatsapp', now)
     });
-    return res.json({ success: true, ...result });
+
+    const reconciliation = await reconcileProcessingRows(pool);
+    const workerId = String(process.pid);
+    await pool.query(
+      `INSERT INTO worker_heartbeats (worker_name, worker_id, last_seen_at, details)
+       VALUES ('communications', $1, NOW(), $2::jsonb)
+       ON CONFLICT (worker_name) DO UPDATE
+       SET worker_id=EXCLUDED.worker_id, last_seen_at=EXCLUDED.last_seen_at, details=EXCLUDED.details`,
+      [workerId, JSON.stringify({ ...result, reconciliation })]
+    );
+    if (reconciliation.markedManual > 0 || result.unsupportedDue > 0 || result.manualReconciliation > 0) {
+      console.error('[Communications Outbox] Operator attention required.', {
+        unsupportedDue: result.unsupportedDue,
+        manualReconciliation: result.manualReconciliation,
+        staleRowsMarkedManual: reconciliation.markedManual
+      });
+    }
+    return res.json({ success: true, ...result, reconciliation });
   } catch (error: any) {
-    console.error('[Communications Outbox Worker] Batch failed:', error?.message || error);
+    console.error('[Communications Outbox Worker] Batch failed:', error?.name || 'WorkerError');
     return res.status(503).json({ success: false, error: 'Communications outbox batch could not be processed.' });
   }
 });
@@ -6802,28 +7326,50 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         enforceFailClosedOutreachGate({
           id: storedLead.id, businessName: storedLead.businessName, isSynthetic: storedLead.isSynthetic,
           sourceType: storedLead.sourceType || undefined, verificationStatus: storedLead.verificationStatus || undefined,
-          dnsVerified: storedLead.dnsVerified, websiteUrl: storedLead.websiteUrl || undefined,
+          dnsVerified: storedLead.dnsVerified,
+          businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(storedLead),
+          websiteUrl: storedLead.websiteUrl || undefined,
           phone: verifiedPhone, channel: 'sms'
         });
       } catch (gateError: any) {
         if (gateError instanceof FailClosedOutreachError) return res.status(409).json({ success: false, code: 'OUTREACH_GROUNDING_BLOCKED', error: gateError.message });
         throw gateError;
       }
-      const phoneHash = crypto.createHash('sha256').update(normalizedRecipient).digest('hex');
-      const [suppression] = await pgDb.select().from(communicationsOptOuts).where(and(
-        eq(communicationsOptOuts.contractorId, contractorId),
-        eq(communicationsOptOuts.channel, 'sms'),
-        eq(communicationsOptOuts.phoneHash, phoneHash)
-      )).limit(1);
-      if (suppression) return res.status(409).json({ success: false, code: 'SMS_RECIPIENT_OPTED_OUT', error: 'This phone number has opted out of SMS. A new explicit opt-in is required before sending.' });
-      const [consent] = await pgDb.select().from(communicationsConsents).where(and(
-        eq(communicationsConsents.contractorId, contractorId),
-        eq(communicationsConsents.leadId, storedLead.id),
-        eq(communicationsConsents.channel, 'sms'),
-        eq(communicationsConsents.status, 'opted_in'),
-        isNull(communicationsConsents.optedOutAt)
-      )).limit(1);
-      if (!consent) return res.status(409).json({ success: false, code: 'SMS_CONSENT_REQUIRED', error: 'No current recorded SMS opt-in exists for this lead.' });
+      const communicationsPool = getApplicationPostgresPool();
+      if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+      let smsRecipientHash: string;
+      let legacySmsRecipientHash: string;
+      try {
+        smsRecipientHash = hashRecipient('sms', normalizedRecipient);
+        legacySmsRecipientHash = legacyPhoneHash(normalizedRecipient);
+      } catch {
+        return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no SMS was sent.' });
+      }
+      const smsEligibility = await assertCanSend(communicationsPool, {
+        contractorId,
+        leadId: storedLead.id,
+        channel: 'sms',
+        recipientHash: smsRecipientHash,
+        legacyRecipientHash: legacySmsRecipientHash
+      });
+      if (smsEligibility.allowed === false) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_POLICY_BLOCKED',
+          reason: smsEligibility.reason,
+          error: 'SMS was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+        });
+      }
+      const smsQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'sms', new Date());
+      if (!smsQuietHours.allowed) {
+        return res.status(409).json({
+          success: false,
+          code: 'COMMUNICATIONS_QUIET_HOURS',
+          deferredUntil: smsQuietHours.nextOpenAt?.toISOString(),
+          reason: smsQuietHours.reason,
+          error: 'SMS was not sent because the workspace is outside its configured sending window.'
+        });
+      }
 
       const bridge = await getBridgesForContractor(contractorId);
       const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL || '';
@@ -6870,7 +7416,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
       const outboxId = crypto.randomUUID();
       await pgDb.insert(communicationsOutbox).values({
         id: outboxId, contractorId, leadId: storedLead.id, channel: 'sms', provider: 'twilio',
-        recipientEncrypted: encrypt(verifiedPhone), subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
+        recipientEncrypted: encrypt(verifiedPhone), recipientHash: smsRecipientHash, subjectEncrypted: null, bodyEncrypted: encrypt(customizedMessage),
         status: 'processing', idempotencyKey, attempts: 0, lastAttemptAt: new Date(), updatedAt: new Date()
       });
       try {
@@ -6889,15 +7435,26 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
           providerContacted: true, deliveryConfirmed: false, timestamp: submittedAt.toISOString()
         });
       } catch (error: any) {
-        const uncertain = error instanceof TwilioRequestError;
+        const classified = classifyProviderError(error);
+        const nextStatus = classified.failureClass === 'temporary'
+          ? 'retrying'
+          : classified.failureClass === 'uncertain'
+            ? 'requires_manual_reconciliation'
+            : 'failed';
+        const failedAt = new Date();
         await pgDb.update(communicationsOutbox).set({
-          status: uncertain ? 'unknown' : 'failed', attempts: 1, lastAttemptAt: new Date(), updatedAt: new Date(),
-          errorCode: error instanceof TwilioConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : 'PROVIDER_REQUEST_FAILED',
-          errorMessage: String(error?.message || 'Twilio request failed').slice(0, 500)
+          status: nextStatus,
+          attempts: 1,
+          nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+          requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+          lastAttemptAt: failedAt,
+          updatedAt: failedAt,
+          errorCode: classified.code,
+          errorMessage: classified.safeMessage
         }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId), eq(communicationsOutbox.status, 'processing'))).catch(() => undefined);
         return res.status(502).json({
           success: false, code: 'SMS_PROVIDER_REQUEST_FAILED',
-          error: 'Twilio did not confirm submission. Automatic retry is disabled to avoid duplicate texts.'
+          error: 'Twilio did not confirm submission. Check the recorded outbox state before attempting another send.'
         });
       }
     }
@@ -6944,6 +7501,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         sourceType: storedLead.sourceType || undefined,
         verificationStatus: storedLead.verificationStatus || undefined,
         dnsVerified: storedLead.dnsVerified,
+        businessIdentityConfirmed: hasHumanConfirmedLeadIdentity(storedLead),
         websiteUrl: storedLead.websiteUrl || undefined,
         email: verifiedRecipient,
         channel: 'email'
@@ -6957,6 +7515,39 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         });
       }
       throw gateError;
+    }
+
+    const communicationsPool = getApplicationPostgresPool();
+    if (!communicationsPool) return res.status(503).json({ success: false, code: 'COMMUNICATIONS_DATABASE_UNAVAILABLE', error: 'The communications policy database is unavailable.' });
+    let emailRecipientHash: string;
+    try {
+      emailRecipientHash = hashRecipient('email', verifiedRecipient);
+    } catch {
+      return res.status(503).json({ success: false, code: 'RECIPIENT_HASH_CONFIGURATION_REQUIRED', error: 'Secure recipient hashing is not configured; no email was sent.' });
+    }
+    const emailEligibility = await assertCanSend(communicationsPool, {
+      contractorId,
+      leadId: storedLead.id,
+      channel: 'email',
+      recipientHash: emailRecipientHash
+    });
+    if (emailEligibility.allowed === false) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_POLICY_BLOCKED',
+        reason: emailEligibility.reason,
+        error: 'Email was not sent because current channel permission, recipient opt-out or lead consent requirements were not satisfied.'
+      });
+    }
+    const emailQuietHours = await getContractorQuietHoursDecision(communicationsPool, contractorId, 'email', new Date());
+    if (!emailQuietHours.allowed) {
+      return res.status(409).json({
+        success: false,
+        code: 'COMMUNICATIONS_QUIET_HOURS',
+        deferredUntil: emailQuietHours.nextOpenAt?.toISOString(),
+        reason: emailQuietHours.reason,
+        error: 'Email was not sent because the workspace is outside its configured sending window.'
+      });
     }
 
     const emailBridge = await getBridgesForContractor(contractorId);
@@ -7013,6 +7604,7 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         channel: 'email',
         provider: 'resend',
         recipientEncrypted: encrypt(verifiedRecipient),
+        recipientHash: emailRecipientHash,
         subjectEncrypted: customizedSubject ? encrypt(customizedSubject) : null,
         bodyEncrypted: encrypt(customizedMessage),
         status: 'processing',
@@ -7038,18 +7630,22 @@ app.post('/api/outreach/dispatch', authenticate, async (req, res) => {
         from: formatResendFromAddress(emailBridge.email.senderEmail, emailBridge.email.senderName)
       });
     } catch (err: any) {
-      const providerStatus = Number(String(err?.message || '').match(/HTTP (\d{3})/i)?.[1] || 0);
-      const retryableFailure = !(err instanceof EmailProviderConfigurationError) &&
-        (!providerStatus || providerStatus === 408 || providerStatus === 409 || providerStatus === 425 || providerStatus === 429 || providerStatus >= 500);
-      const nextStatus = retryableFailure ? 'retrying' : 'failed';
+      const classified = classifyProviderError(err);
+      const nextStatus = classified.failureClass === 'temporary'
+        ? 'retrying'
+        : classified.failureClass === 'uncertain'
+          ? 'requires_manual_reconciliation'
+          : 'failed';
+      const failedAt = new Date();
       await pgDb.update(communicationsOutbox).set({
         status: nextStatus,
         attempts: 1,
-        nextAttemptAt: retryableFailure ? new Date(Date.now() + 30000) : null,
-        lastAttemptAt: new Date(),
-        updatedAt: new Date(),
-        errorCode: err instanceof EmailProviderConfigurationError ? 'PROVIDER_NOT_CONFIGURED' : err instanceof EmailProviderRequestError ? 'PROVIDER_REQUEST_FAILED' : 'PROVIDER_UNKNOWN_FAILURE',
-        errorMessage: String(err?.message || 'Provider request failed').slice(0, 500)
+        nextAttemptAt: nextStatus === 'retrying' ? new Date(failedAt.getTime() + 30000) : null,
+        requiresReconciliationAt: nextStatus === 'requires_manual_reconciliation' ? failedAt : null,
+        lastAttemptAt: failedAt,
+        updatedAt: failedAt,
+        errorCode: classified.code,
+        errorMessage: classified.safeMessage
       }).where(and(eq(communicationsOutbox.id, outboxId), eq(communicationsOutbox.contractorId, contractorId))).catch(() => undefined);
       if (err instanceof EmailProviderConfigurationError) {
         return res.status(503).json({
@@ -7333,7 +7929,8 @@ app.post('/api/outreach/sms/connect-number', authenticate, requireRole('admin'),
     const [saved] = await pgDb.select().from(twilioPhoneNumberMappings)
       .where(eq(twilioPhoneNumberMappings.phoneNumber, phoneNumber)).limit(1);
     if (!saved || saved.contractorId !== contractorId) return res.status(409).json({ success: false, error: 'Twilio sender ownership changed during registration.' });
-    return res.json({ success: true, phoneNumber, verified: true });
+    await pgDb.update(contractors).set({ smsEnabled: true }).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, phoneNumber, verified: true, smsEnabled: true });
   } catch (error: any) {
     console.error('[Twilio Number Registration] Failed:', error?.message || error);
     return res.status(503).json({ success: false, error: 'Twilio number ownership verification could not be completed.' });
@@ -7394,6 +7991,228 @@ app.post('/api/outreach/sms/consent', authenticate, async (req, res) => {
   } catch (error: any) {
     console.error('[SMS Consent] Could not persist consent:', error?.message || error);
     return res.status(503).json({ success: false, error: 'SMS consent could not be saved.' });
+  }
+});
+
+
+ // Record explicit consent for any supported recipient channel. Consent is never
+ // inferred from lead creation, imports, a provider connection, or an AI draft.
+app.post('/api/outreach/communications/consent', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const leadId = String(req.body?.leadId || '').trim();
+  const channel = String(req.body?.channel || '');
+  const status = req.body?.status;
+  const source = req.body?.source;
+  const evidence = typeof req.body?.evidence === 'string' ? req.body.evidence.trim() : '';
+  if (!leadId || !['email', 'sms', 'whatsapp'].includes(channel) ||
+      !['opted_in', 'opted_out'].includes(status) ||
+      !['written', 'verbal', 'web_form', 'operator_attestation'].includes(source) ||
+      evidence.length < 8 || evidence.length > 2000) {
+    return res.status(400).json({ success: false, error: 'Provide a saved lead, channel, consent status, source and evidence note.' });
+  }
+
+  try {
+    const [lead] = await pgDb.select().from(leads).where(
+      and(eq(leads.id, leadId), eq(leads.contractorId, contractorId))
+    ).limit(1);
+    if (!lead) return res.status(404).json({ success: false, error: 'Lead not found in this workspace.' });
+
+    const now = new Date();
+    const id = 'consent_' + crypto.createHash('sha256').update(`${contractorId}:${leadId}:${channel}`).digest('hex');
+    await pgDb.insert(communicationsConsents).values({
+      id, contractorId, leadId, channel, status, source,
+      evidenceEncrypted: encrypt(evidence),
+      consentedAt: status === 'opted_in' ? now : null,
+      optedOutAt: status === 'opted_out' ? now : null,
+      createdAt: now, updatedAt: now
+    }).onConflictDoUpdate({
+      target: communicationsConsents.id,
+      set: {
+        status, source, evidenceEncrypted: encrypt(evidence),
+        consentedAt: status === 'opted_in' ? now : null,
+        optedOutAt: status === 'opted_out' ? now : null,
+        updatedAt: now
+      }
+    });
+
+    const savedRecipient = channel === 'email'
+      ? (lead.emailEncrypted ? decrypt(lead.emailEncrypted) : (lead.email || ''))
+      : (lead.phoneEncrypted ? decrypt(lead.phoneEncrypted) : (lead.phone || ''));
+    const normalizedValue = channel === 'email'
+      ? savedRecipient.trim().toLowerCase()
+      : savedRecipient.replace(/[^+\\d]/g, '');
+    if (status === 'opted_out' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      const phoneHash = channel === 'email'
+        ? null
+        : crypto.createHash('sha256').update(normalizedValue).digest('hex');
+      await pgDb.insert(communicationsOptOuts).values({
+        id: 'out_' + crypto.createHash('sha256').update(`${contractorId}:${channel}:${recipientHash}`).digest('hex'),
+        contractorId,
+        channel,
+        phoneHash,
+        recipientHash,
+        phoneEncrypted: channel === 'email' ? null : encrypt(normalizedValue),
+        recipientEncrypted: encrypt(normalizedValue),
+        source: 'operator_opt_out',
+        optedOutAt: now,
+        createdAt: now
+      }).onConflictDoNothing();
+    } else if (status === 'opted_in' && normalizedValue) {
+      const recipientHash = hashRecipient(channel as 'email' | 'sms' | 'whatsapp', normalizedValue);
+      await pgDb.delete(communicationsOptOuts).where(and(
+        eq(communicationsOptOuts.contractorId, contractorId),
+        eq(communicationsOptOuts.channel, channel),
+        eq(communicationsOptOuts.recipientHash, recipientHash)
+      ));
+      if (channel === 'sms') {
+        const legacyHash = crypto.createHash('sha256').update(normalizedValue).digest('hex');
+        await pgDb.delete(communicationsOptOuts).where(and(
+          eq(communicationsOptOuts.contractorId, contractorId),
+          eq(communicationsOptOuts.channel, 'sms'),
+          eq(communicationsOptOuts.phoneHash, legacyHash)
+        ));
+      }
+    }
+    return res.json({ success: true, leadId, channel, status, recordedAt: now.toISOString() });
+  } catch (error: any) {
+    console.error('[Communications Consent] Could not persist consent:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications consent could not be saved.' });
+  }
+});
+
+
+app.get('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [settings] = await pgDb.select({
+      timezone: contractors.timezone,
+      quietHoursStart: contractors.quietHoursStart,
+      quietHoursEnd: contractors.quietHoursEnd,
+      allowSundaySends: contractors.allowSundaySends,
+      emailEnabled: contractors.emailEnabled,
+      smsEnabled: contractors.smsEnabled,
+      whatsappEnabled: contractors.whatsappEnabled
+    }).from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!settings) return res.status(404).json({ success: false, error: 'Workspace not found.' });
+    return res.json({ success: true, settings: { ...settings, whatsappEnabled: false, whatsappOutboundSupported: false } });
+  } catch (error: any) {
+    console.error('[Communications Settings] Read failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings are unavailable.' });
+  }
+});
+
+app.post('/api/outreach/communications/settings', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  const input = req.body || {};
+  const update: Record<string, unknown> = {};
+
+  if (input.timezone !== undefined) {
+    if (typeof input.timezone !== 'string' || input.timezone.length > 100) {
+      return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' });
+    }
+    try { new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }).format(new Date()); }
+    catch { return res.status(400).json({ success: false, error: 'Provide a valid IANA timezone.' }); }
+    update.timezone = input.timezone;
+  }
+  for (const [key, column] of [['quietHoursStart', 'quietHoursStart'], ['quietHoursEnd', 'quietHoursEnd']] as const) {
+    if (input[key] !== undefined) {
+      if (typeof input[key] !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input[key])) {
+        return res.status(400).json({ success: false, error: key + ' must use HH:mm format.' });
+      }
+      update[column] = input[key];
+    }
+  }
+  if (input.allowSundaySends !== undefined) {
+    if (typeof input.allowSundaySends !== 'boolean') return res.status(400).json({ success: false, error: 'allowSundaySends must be boolean.' });
+    update.allowSundaySends = input.allowSundaySends;
+  }
+  if (input.emailEnabled !== undefined) {
+    if (typeof input.emailEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'emailEnabled must be boolean.' });
+    update.emailEnabled = input.emailEnabled;
+  }
+  if (input.smsEnabled !== undefined) {
+    if (typeof input.smsEnabled !== 'boolean') return res.status(400).json({ success: false, error: 'smsEnabled must be boolean.' });
+    if (input.smsEnabled) {
+      const bridge = await getBridgesForContractor(contractorId);
+      const callback = process.env.TWILIO_STATUS_CALLBACK_URL || '';
+      if (!bridge.sms.accountSid || !bridge.sms.authToken || !bridge.sms.virtualNumber || !callback.startsWith('https://')) {
+        return res.status(409).json({ success: false, error: 'SMS requires a configured Twilio account, verified sender and HTTPS status callback.' });
+      }
+      const [mapping] = await pgDb.select().from(twilioPhoneNumberMappings).where(and(
+        eq(twilioPhoneNumberMappings.contractorId, contractorId),
+        eq(twilioPhoneNumberMappings.phoneNumber, bridge.sms.virtualNumber),
+        eq(twilioPhoneNumberMappings.accountSid, bridge.sms.accountSid)
+      )).limit(1);
+      if (!mapping) return res.status(409).json({ success: false, error: 'Verify this workspace Twilio sender before enabling SMS.' });
+    }
+    update.smsEnabled = input.smsEnabled;
+  }
+  if (input.whatsappEnabled === true) {
+    return res.status(409).json({ success: false, code: 'WHATSAPP_OUTBOUND_UNAVAILABLE', error: 'WhatsApp outbound is not enabled because a verified outbound adapter is not implemented.' });
+  }
+  if (input.whatsappEnabled === false) update.whatsappEnabled = false;
+  if (Object.keys(update).length === 0) return res.status(400).json({ success: false, error: 'No valid communications settings were supplied.' });
+
+  try {
+    await pgDb.update(contractors).set(update as any).where(eq(contractors.id, contractorId));
+    return res.json({ success: true, updated: Object.keys(update), whatsappOutboundSupported: false });
+  } catch (error: any) {
+    console.error('[Communications Settings] Update failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Communications settings could not be saved.' });
+  }
+});
+
+app.get('/api/admin/automation/health', authenticate, async (req, res) => {
+  const contractorId = (req as any).contractorId;
+  try {
+    const [actor] = await pgDb.select({ role: contractors.role })
+      .from(contractors).where(eq(contractors.id, contractorId)).limit(1);
+    if (!actor || actor.role !== 'admin') {
+      return res.status(403).json({ success: false, error: 'Administrator access is required.' });
+    }
+    const pool = getApplicationPostgresPool();
+    if (!pool) return res.status(503).json({ success: false, error: 'PostgreSQL is required for automation health.' });
+    const stats = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'queued')::int AS queued,
+         COUNT(*) FILTER (WHERE status = 'retrying')::int AS retrying,
+         COUNT(*) FILTER (WHERE status = 'processing')::int AS processing,
+         COUNT(*) FILTER (WHERE status = 'submitted' AND submitted_at >= NOW() - INTERVAL '24 hours')::int AS submitted24h,
+         COUNT(*) FILTER (WHERE status = 'suppressed' AND suppressed_at >= NOW() - INTERVAL '24 hours')::int AS suppressed24h,
+         COUNT(*) FILTER (WHERE status = 'failed' AND updated_at >= NOW() - INTERVAL '24 hours')::int AS failed24h,
+         COUNT(*) FILTER (WHERE status = 'dead_letter')::int AS deadLetter,
+         COUNT(*) FILTER (WHERE status = 'requires_manual_reconciliation')::int AS manualReconciliation,
+         COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at) FILTER (WHERE status IN ('queued','retrying'))))::int, 0) AS oldestQueuedSeconds,
+         COUNT(*) FILTER (
+           WHERE status = 'processing'
+             AND COALESCE(processing_started_at, last_attempt_at, updated_at) < NOW() - INTERVAL '15 minutes'
+         )::int AS stuckProcessing,
+         COUNT(*) FILTER (
+           WHERE status IN ('queued','retrying')
+             AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
+             AND NOT ((provider='resend' AND channel='email') OR (provider='twilio' AND channel='sms'))
+         )::int AS unsupportedDue
+       FROM communications_outbox`
+    );
+    const heartbeats = await pool.query(
+      `SELECT worker_name AS "workerName", worker_id AS "workerId", last_seen_at AS "lastSeenAt",
+              (last_seen_at >= NOW() - INTERVAL '2 minutes') AS healthy
+       FROM worker_heartbeats ORDER BY worker_name`
+    );
+    return res.json({
+      success: true,
+      outbox: stats.rows[0] || {},
+      workers: heartbeats.rows,
+      providers: {
+        resend: { platformConfigured: Boolean(process.env.RESEND_API_KEY && process.env.HAL_SENDER_EMAIL) },
+        twilioSms: { platformConfigured: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) },
+        whatsappOutbound: { configured: false, supported: false }
+      }
+    });
+  } catch (error: any) {
+    console.error('[Automation Health] Query failed:', error?.name || 'DatabaseError');
+    return res.status(503).json({ success: false, error: 'Automation health is temporarily unavailable.' });
   }
 });
 
@@ -8180,35 +8999,6 @@ app.post('/api/invoices/:id/void', authenticate, async (req, res) => {
 app.get('/api/projects', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration: older releases wrote delivery projects to
-    // the local JSON store while the client portal and financials read PostgreSQL.
-    // Copy only this authenticated tenant's legacy records; never overwrite PG rows.
-    const legacyProjects = db.getClientProjects(contractorId);
-    if (legacyProjects.length > 0) {
-      await pgDb.insert(clientProjects).values(legacyProjects.map(project => ({
-        id: project.id,
-        contractorId,
-        leadId: project.leadId || '',
-        clientName: project.clientName || 'Business Owner',
-        businessName: project.businessName,
-        city: project.city,
-        serviceType: project.serviceType,
-        packageTier: project.packageTier,
-        monthlyRetainerUsd: project.monthlyRetainerUsd,
-        startDate: new Date(project.startDate),
-        status: project.status,
-        initialAuditScore: project.initialAuditScore,
-        currentScore: project.currentScore,
-        targetScore: project.targetScore,
-        milestones: project.milestones || [],
-        assets: project.assets || [],
-        notes: project.notes || null,
-        portalAccessToken: project.portalAccessToken,
-        createdAt: new Date(project.createdAt),
-        updatedAt: new Date(project.updatedAt)
-      }))).onConflictDoNothing();
-    }
-
     const projects = await pgDb.select().from(clientProjects)
       .where(eq(clientProjects.contractorId, contractorId))
       .orderBy(desc(clientProjects.createdAt));
@@ -8556,32 +9346,7 @@ app.post('/api/forecasting/google-ads/sync', authenticate, async (req, res) => {
   }
 });
 
-const legacyConnectorCredentialImports = new Map<string, Promise<void>>();
-
-async function importLegacyConnectorCredentialsOnce(contractorId: string): Promise<void> {
-  const inFlight = legacyConnectorCredentialImports.get(contractorId);
-  if (inFlight) return inFlight;
-
-  const migration = (async () => {
-    const legacyCredentials = db.getConnectorCredentials(contractorId) || {};
-    for (const [service, value] of Object.entries(legacyCredentials)) {
-      if (typeof value !== 'string' || !value) continue;
-      await importConnectorCredentialIfAbsent(contractorId, service, value);
-    }
-  })();
-  legacyConnectorCredentialImports.set(contractorId, migration);
-  try {
-    await migration;
-  } catch (error) {
-    legacyConnectorCredentialImports.delete(contractorId);
-    throw error;
-  }
-}
-
 async function getTenantConnectorCredentials(contractorId: string): Promise<Record<string, string>> {
-  // Read the legacy aggregate once per tenant/process for compatibility, then
-  // use the tested PostgreSQL repository as the sole credential read path.
-  await importLegacyConnectorCredentialsOnce(contractorId);
   return getConnectorCredentials(contractorId);
 }
 
@@ -8605,7 +9370,7 @@ app.post('/api/connectors/credentials', authenticate, requireRole('admin'), asyn
   const allowedServices = new Set([
     'twilio', 'googleMaps', 'googleDrive', 'linkedin',
     'salesforce', 'hubspot', 'mailchimp', 'notion', 'googleAds', 'metaAds',
-    'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'openai', 'anthropic', 'metaAdsAccountId'
+    'ga4', 'quickbooks', 'slack', 'resend', 'gemini', 'nvidia', 'openai', 'anthropic', 'metaAdsAccountId'
   ]);
   if (typeof service !== 'string' || !allowedServices.has(service)) {
     return res.status(400).json({ error: 'A supported connector service is required.' });
@@ -9033,55 +9798,44 @@ app.post('/api/system/diagnostics/ai-providers', authenticate, async (req, res) 
   }
   lastAiProviderDiagnosticAt = now;
 
+  const contractorId = String((req as any).contractorId || '');
   let tenantCredentials: Record<string, string> = {};
   try {
-    tenantCredentials = await getTenantConnectorCredentials((req as any).contractorId);
+    tenantCredentials = await getTenantConnectorCredentials(contractorId);
   } catch (error: any) {
     console.warn('[HAL provider diagnostics] Tenant credentials unavailable; probing deployment-level Gemini only.', error?.message || error);
   }
 
   const probePrompt = 'Reply with exactly this text and nothing else: HAL_PROVIDER_HEALTH_OK';
-  const geminiConfigured = Boolean(process.env.GEMINI_API_KEY || tenantCredentials.gemini);
-  const openAiConfigured = Boolean(tenantCredentials.openai && process.env.HAL_OPENAI_MODEL);
+  const geminiKey = tenantCredentials.gemini || process.env.GEMINI_API_KEY || '';
+  const nvidiaKey = tenantCredentials.nvidia || process.env.NVIDIA_API_KEY || '';
+  const anthropicKey = tenantCredentials.anthropic || process.env.ANTHROPIC_API_KEY || '';
+  const openaiKey = tenantCredentials.openai || process.env.OPENAI_API_KEY || '';
   const [gemini, nemotron, anthropic, openai] = await Promise.all([
-    runProviderProbe(geminiConfigured, () =>
-      callGemini(
-        probePrompt,
-        'You are performing a provider connectivity check. Follow the requested exact response.',
-        0,
-        tenantCredentials.gemini
-      )
+    runProviderProbe(Boolean(geminiKey), () =>
+      callGemini(probePrompt, 'You are performing a provider connectivity check. Follow the requested exact response.', 0, geminiKey)
     ),
-    runProviderProbe(Boolean(process.env.NVIDIA_API_KEY), () =>
-      callNemotron([{ role: 'user', content: probePrompt }], 0, false)
+    runProviderProbe(Boolean(nvidiaKey), () =>
+      callNemotron([{ role: 'user', content: probePrompt }], 0, false, nvidiaKey)
     ),
-    runProviderProbe(Boolean(tenantCredentials.anthropic), async () => {
+    runProviderProbe(Boolean(anthropicKey), async () => {
       const result = await callAnthropicWithTools({
-        apiKey: tenantCredentials.anthropic,
+        apiKey: anthropicKey,
         system: 'You are performing a provider connectivity check. Follow the requested exact response.',
         messages: [{ role: 'user', content: probePrompt }]
       });
       return result.text;
     }),
-    runProviderProbe(openAiConfigured, async () => {
-      const result = await callOpenAIWithTools({
-        apiKey: tenantCredentials.openai,
-        model: process.env.HAL_OPENAI_MODEL,
-        messages: [
-          { role: 'system', content: 'You are performing a provider connectivity check. Follow the requested exact response.' },
-          { role: 'user', content: probePrompt }
-        ]
-      });
-      return result.text;
-    })
+    runProviderProbe(Boolean(openaiKey), () => callOpenAI(openaiKey, probePrompt))
   ]);
 
-  const configuredCount = Number(gemini.configured) + Number(nemotron.configured) + Number(anthropic.configured) + Number(openai.configured);
-  const verifiedCount = Number(gemini.status === 'verified') + Number(nemotron.status === 'verified') + Number(anthropic.status === 'verified') + Number(openai.status === 'verified');
+  const providers = { gemini, nemotron, anthropic, openai };
+  const configuredCount = Object.values(providers).filter(provider => provider.configured).length;
+  const verifiedCount = Object.values(providers).filter(provider => provider.status === 'verified').length;
   return res.json({
     testedAt: new Date().toISOString(),
     overall: configuredCount === 0 ? 'not_configured' : verifiedCount === configuredCount ? 'verified' : 'degraded',
-    providers: { gemini, nemotron, anthropic, openai }
+    providers
   });
 });
 
@@ -9099,13 +9853,13 @@ app.get('/api/ai/engine-status', authenticate, async (req, res) => {
   const tenantAnthropicCredentialSaved = Boolean(tenantCredentials.anthropic);
   const tenantOpenAICredentialSaved = Boolean(tenantCredentials.openai);
   const openAiModel = (process.env.HAL_OPENAI_MODEL || '').trim();
-  const openAiReady = tenantOpenAICredentialSaved && Boolean(openAiModel);
+  const openAiReady = Boolean((tenantCredentials.openai || process.env.OPENAI_API_KEY) && openAiModel);
   const geminiKeySet = Boolean(process.env.GEMINI_API_KEY || tenantGeminiCredentialSaved);
-  const anthropicKeySet = tenantAnthropicCredentialSaved;
-  const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || tenantGoogleMapsCredentialSaved);
-  const nvidiaKeySet = !!process.env.NVIDIA_API_KEY;
+  const anthropicKeySet = Boolean(process.env.ANTHROPIC_API_KEY || tenantAnthropicCredentialSaved);
+  const googleMapsKeySet = Boolean(process.env.GOOGLE_MAPS_API_KEY || process.env.GOOGLE_PLACES_API_KEY || process.env.GEOAPIFY_API_KEY || tenantGoogleMapsCredentialSaved);
+  const nvidiaKeySet = Boolean(process.env.NVIDIA_API_KEY || tenantCredentials.nvidia);
   const timesfmConfigured = Boolean(process.env.TIMESFM_SERVICE_URL && (process.env.TIMESFM_API_KEY || '').length >= 32);
-  const requestedPreference = process.env.HAL_ACTIVE_AI;
+  const requestedPreference = req.get('x-active-ai') || process.env.HAL_ACTIVE_AI;
   const activeAiPreference =
     requestedPreference === 'openai' && openAiReady ? 'openai' :
     requestedPreference === 'anthropic' && anthropicKeySet ? 'anthropic' :
@@ -9350,9 +10104,10 @@ app.post(['/api/ai/test-timesfm', '/api/forecast/scenario'], authenticate, async
       : message.includes('TimesFM') ? 503
       : 500;
 
-    // Missing tenant history is a normal readiness state, not an inference outage.
+    // Empty or inadequate tenant-owned Ads history is a normal readiness state,
+    // not a model outage. Never substitute a synthetic forecast.
     if (insufficientHistory) {
-      console.info('[TimesFM Brain] Forecast not generated: tenant has no eligible Google Ads history.');
+      console.info('[TimesFM Brain] Forecast not generated: tenant history is not yet sufficient.');
     } else {
       console.error('TimesFM Brain execution error:', err);
     }
@@ -9814,7 +10569,14 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
       error: 'Sync mode must be preview or commit.'
     });
   }
-  
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production') {
+    return res.status(410).json({
+      success: false,
+      code: 'LEGACY_JSON_IMPORT_DISABLED',
+      error: 'Production legacy JSON import is disabled. Use the audited offline migration procedure with a verified export and reconciliation report.'
+    });
+  }
+
   try {
     // Sync into the same pool used by the application, not a second settings-only pool.
     const pool = getApplicationPostgresPool();
@@ -9982,67 +10744,35 @@ app.post('/api/system/postgres-sync', authenticate, requireRole('admin'), async 
 
 // ─── SYSTEM AUDIT LOGS ENDPOINT ──────────────────────────────────────────────
 
-app.get('/api/system/postgres-status', authenticate, async (req, res) => {
-  try {
-    const pool = getApplicationPostgresPool();
-    const client = await pool.connect();
-    try {
-      const result = await client.query('SELECT version(), current_database(), current_user;');
-      res.json({
-        connected: true,
-        message: 'Connected to the application PostgreSQL database.',
-        version: String(result.rows[0]?.version || 'PostgreSQL').split(' on ')[0],
-        provider: String(result.rows[0]?.version || '').toLowerCase().includes('neon') ? 'Neon PostgreSQL' : 'PostgreSQL'
-      });
-    } finally {
-      client.release();
-    }
-  } catch (err: any) {
-    res.json({ connected: false, message: err.message });
-  }
+registerSystemRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
+  encrypt,
+  decrypt,
 });
 
-// Non-destructive cryptographic self-test. The probe is generated in memory and never persisted.
-app.get('/api/system/diagnostics/crypto', authenticate, (_req, res) => {
-  try {
-    const probe = `hal-crypto-probe:${crypto.randomBytes(32).toString('hex')}`;
-    const ciphertext = encrypt(probe);
-    const verified = Boolean(ciphertext && ciphertext !== probe && decrypt(ciphertext) === probe);
-    if (!verified) {
-      return res.status(503).json({ status: 'failed', algorithm: 'AES-256-GCM', error: 'Encryption round-trip verification failed.' });
-    }
-    return res.json({ status: 'verified', algorithm: 'AES-256-GCM', roundTrip: true });
-  } catch (error: any) {
-    console.error('[HAL crypto diagnostics] Self-test failed:', error?.message || error);
-    return res.status(503).json({ status: 'failed', error: 'Encryption self-test failed.' });
-  }
+registerOrchestrationRoutes(app, {
+  authenticate,
+  getPostgresPool: getApplicationPostgresPool,
 });
 
 app.get('/api/system/audit-logs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const role = (req as any).contractorRole;
   try {
-    // PostgreSQL is authoritative for new audit records; include legacy entries
-    // during migration so older modules do not disappear from the activity view.
     const persisted = role === 'admin'
       ? await pgDb.select().from(auditLogs).orderBy(desc(auditLogs.timestamp)).limit(500)
       : await pgDb.select().from(auditLogs)
           .where(eq(auditLogs.contractorId, contractorId))
           .orderBy(desc(auditLogs.timestamp)).limit(500);
-    const legacy = role === 'admin' ? db.getAuditLogs() : db.getAuditLogs(contractorId);
-    const merged = new Map<string, any>();
-    for (const item of legacy) merged.set(item.id, item);
-    for (const item of persisted) merged.set(item.id, {
+    return res.json(persisted.map(item => ({
       id: item.id,
       contractorId: item.contractorId,
       action: item.action,
       details: item.details,
       createdAt: item.timestamp,
       source: 'postgres'
-    });
-    return res.json([...merged.values()].sort((a, b) =>
-      new Date(b.createdAt || b.timestamp || 0).getTime() - new Date(a.createdAt || a.timestamp || 0).getTime()
-    ).slice(0, 500));
+    })));
   } catch (err: any) {
     console.error('[HAL Audit] Could not load tenant audit history:', err);
     return res.status(503).json({ error: 'Audit history is temporarily unavailable.' });
@@ -10079,29 +10809,6 @@ app.post('/api/system/audit-logs', authenticate, async (req, res) => {
 app.get('/api/scheduler/jobs', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   try {
-    // One-time compatibility migration from the old tenant-local JSON store.
-    // PostgreSQL is authoritative after this read; legacy rows are never
-    // returned directly and cannot overwrite an existing durable record.
-    const legacyJobs = db.getSchedulerJobs(contractorId) || [];
-    const toDate = (value: any, fallback?: Date) => {
-      if (!value) return fallback || null;
-      const parsed = new Date(value);
-      return Number.isFinite(parsed.getTime()) ? parsed : fallback || null;
-    };
-    for (const legacy of legacyJobs) {
-      if (!legacy?.id || !legacy?.job) continue;
-      await pgDb.insert(schedulerJobs).values({
-        id: String(legacy.id),
-        contractorId,
-        job: String(legacy.job),
-        status: String(legacy.status || 'failed'),
-        startedAt: toDate(legacy.startedAt),
-        completedAt: toDate(legacy.completedAt),
-        error: legacy.error ? String(legacy.error) : null,
-        result: typeof legacy.result === 'string' ? legacy.result : legacy.result == null ? null : JSON.stringify(legacy.result),
-        createdAt: toDate(legacy.createdAt, new Date()) as Date
-      }).onConflictDoNothing();
-    }
     const jobs = await pgDb.select().from(schedulerJobs)
       .where(eq(schedulerJobs.contractorId, contractorId))
       .orderBy(desc(schedulerJobs.createdAt)).limit(100);
@@ -10451,7 +11158,7 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
     const perfRecords = await pgDb.select().from(googleAdsDailyPerformance).where(eq(googleAdsDailyPerformance.contractorId, contractorId));
     const contractorLeads = await pgDb.select().from(leads).where(eq(leads.contractorId, contractorId));
     const contractorLeadIds = contractorLeads.map(l => l.id);
-    const contractorAttributions = contractorLeadIds.length > 0 
+    const contractorAttributions = contractorLeadIds.length > 0
       ? await pgDb.select().from(leadAttribution).where(inArray(leadAttribution.leadId, contractorLeadIds))
       : [];
     const contractorEvents = contractorLeadIds.length > 0
@@ -10459,132 +11166,113 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
       : [];
     const contractorRevenues = await pgDb.select().from(revenueRecords).where(eq(revenueRecords.contractorId, contractorId));
 
-    // Calculate funnel metrics
-    let totalSpend = perfRecords.reduce((acc, r) => acc + r.cost, 0);
-    let totalImpressions = perfRecords.reduce((acc, r) => acc + r.impressions, 0);
-    let totalClicks = perfRecords.reduce((acc, r) => acc + r.clicks, 0);
-    
-    let totalLeads = contractorLeads.length;
-    let totalQualified = contractorLeads.filter(l => l.status === 'qualified' || l.status === 'sal' || l.status === 'customer' || l.status === 'closed_won').length;
-    let totalSal = contractorLeads.filter(l => l.status === 'sal' || l.status === 'customer' || l.status === 'closed_won').length;
-    let totalAppointments = contractorEvents.filter(e => e.eventType === 'AppointmentBooked').length;
-    let totalOpportunities = contractorLeads.filter(l => l.predictedLtv && l.predictedLtv > 0).length;
-    let totalCustomers = contractorLeads.filter(l => l.status === 'customer' || l.status === 'closed_won').length;
-    let totalRevenue = contractorRevenues.reduce((acc, r) => acc + r.amountUsd, 0);
-
-    const attributedLeadIds = new Set(contractorAttributions.map(a => a.leadId));
-    const attributedLeads = contractorLeads.filter(lead => attributedLeadIds.has(lead.id));
-    const attributedLeadCount = attributedLeads.length;
-    const attributedQualified = attributedLeads.filter(lead => ['qualified', 'sal', 'customer', 'closed_won'].includes(lead.status)).length;
-    const attributedSal = attributedLeads.filter(lead => ['sal', 'customer', 'closed_won'].includes(lead.status)).length;
-    const attributedCustomers = attributedLeads.filter(lead => ['customer', 'closed_won'].includes(lead.status)).length;
-    const attributedRevenue = contractorRevenues.reduce((sum, revenue) => sum + (attributedLeadIds.has(revenue.leadId) ? Number(revenue.amountUsd || 0) : 0), 0);
-    const cpl = attributedLeadCount > 0 ? totalSpend / attributedLeadCount : null;
-    const costPerQualified = attributedQualified > 0 ? totalSpend / attributedQualified : null;
-    const costPerSal = attributedSal > 0 ? totalSpend / attributedSal : null;
-    const costPerAppointment = null;
-    const cac = attributedCustomers > 0 ? totalSpend / attributedCustomers : null;
-    const roas = totalSpend > 0 && attributedRevenue > 0 ? attributedRevenue / totalSpend : null;
-
-    // Dimensional: By Campaign
-    const campaignMap: Record<string, { spend: number; impressions: number; clicks: number; leads: number; qualified: number; sal: number; customers: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (!campaignMap[p.campaignName]) {
-        campaignMap[p.campaignName] = { spend: 0, impressions: 0, clicks: 0, leads: 0, qualified: 0, sal: 0, customers: 0, revenue: 0 };
-      }
-      campaignMap[p.campaignName].spend += p.cost;
-      campaignMap[p.campaignName].impressions += p.impressions;
-      campaignMap[p.campaignName].clicks += p.clicks;
-    }
-
-    // Map leads to campaign via attribution
-    for (const lead of contractorLeads) {
-      const attr = contractorAttributions.find(a => a.leadId === lead.id);
-      const campName = attr?.utmCampaign || 'Default Campaign';
-      if (!campaignMap[campName]) {
-        campaignMap[campName] = { spend: 0, impressions: 0, clicks: 0, leads: 0, qualified: 0, sal: 0, customers: 0, revenue: 0 };
-      }
-      campaignMap[campName].leads += 1;
-      if (lead.status === 'qualified' || lead.status === 'sal' || lead.status === 'customer') campaignMap[campName].qualified += 1;
-      if (lead.status === 'sal' || lead.status === 'customer') campaignMap[campName].sal += 1;
-      if (lead.status === 'customer' || lead.status === 'closed_won') {
-        campaignMap[campName].customers += 1;
-      }
-    }
-
-    for (const revenue of contractorRevenues) {
-      const attribution = contractorAttributions.find(a => a.leadId === revenue.leadId);
-      const campaignName = attribution?.utmCampaign;
-      if (campaignName && campaignMap[campaignName]) campaignMap[campaignName].revenue += Number(revenue.amountUsd || 0);
-    }
-
-    const byCampaign = Object.entries(campaignMap).map(([name, data]) => ({
-      campaign: name,
-      ...data,
-      cac: null,
-      roas: null
+    const performanceInput = perfRecords.map(record => ({
+      campaignName: record.campaignName,
+      cost: record.cost,
+      impressions: record.impressions,
+      clicks: record.clicks,
+      currencyCode: record.currencyCode
     }));
+    const attributionSummary = buildCampaignAttributionSummary(
+      performanceInput, contractorLeads, contractorAttributions, contractorRevenues
+    );
+    const totalImpressions = perfRecords.reduce((sum, record) => sum + Number(record.impressions || 0), 0);
+    const totalClicks = perfRecords.reduce((sum, record) => sum + Number(record.clicks || 0), 0);
+    const totalLeads = contractorLeads.length;
+    const totalQualified = contractorLeads.filter(lead => ['qualified', 'sal', 'customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalSal = contractorLeads.filter(lead => ['sal', 'customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalCustomers = contractorLeads.filter(lead => ['customer', 'closed_won'].includes(String(lead.status).toLowerCase())).length;
+    const totalRevenue = contractorRevenues.reduce((sum, revenue) => sum + Number(revenue.amountUsd || 0), 0);
+    const totalAppointments = contractorEvents.filter(event =>
+      attributionSummary.attributedLeadIds.has(event.leadId) && event.eventType === 'AppointmentBooked'
+    ).length;
+    const totalOpportunities = contractorLeads.filter(lead =>
+      attributionSummary.attributedLeadIds.has(lead.id) && Number(lead.predictedLtv || 0) > 0
+    ).length;
 
-    // Dimensional: By Search Term
-    const searchTermMap: Record<string, { spend: number; leads: number; sal: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (p.searchTerm) {
-        if (!searchTermMap[p.searchTerm]) searchTermMap[p.searchTerm] = { spend: 0, leads: 0, sal: 0, revenue: 0 };
-        searchTermMap[p.searchTerm].spend += p.cost;
-        searchTermMap[p.searchTerm].leads += Math.round(p.conversions);
-        searchTermMap[p.searchTerm].revenue += p.conversionValue;
-      }
+    const byCampaign = buildCampaignPerformanceRows(
+      performanceInput, contractorLeads, contractorAttributions, contractorRevenues
+    );
+
+    const searchTermMap: Record<string, { spend: number; leads: number; conversionValue: number; currencies: Set<string>; unknownCurrency: boolean }> = {};
+    for (const record of perfRecords) {
+      if (!record.searchTerm) continue;
+      const term = record.searchTerm;
+      if (!searchTermMap[term]) searchTermMap[term] = { spend: 0, leads: 0, conversionValue: 0, currencies: new Set<string>(), unknownCurrency: false };
+      searchTermMap[term].spend += Number(record.cost || 0);
+      searchTermMap[term].leads += Math.round(Number(record.conversions || 0));
+      searchTermMap[term].conversionValue += Number(record.conversionValue || 0);
+      if (record.currencyCode && /^[A-Za-z]{3}$/.test(String(record.currencyCode))) searchTermMap[term].currencies.add(String(record.currencyCode).toUpperCase());
+      else searchTermMap[term].unknownCurrency = true;
     }
-    const bySearchTerm = Object.entries(searchTermMap).map(([term, data]) => ({
-      searchTerm: term,
-      ...data,
-      roas: data.spend > 0 ? data.revenue / data.spend : 0
-    }));
+    const bySearchTerm = Object.entries(searchTermMap).map(([term, data]) => {
+      const currencyCode = !data.unknownCurrency && data.currencies.size === 1 ? Array.from(data.currencies)[0] : null;
+      const spend = currencyCode ? Number(data.spend.toFixed(2)) : null;
+      const conversionValue = currencyCode ? Number(data.conversionValue.toFixed(2)) : null;
+      return {
+        searchTerm: term, spend, currencyCode, leads: data.leads, conversionValue,
+        roas: currencyCode === 'USD' && spend !== null && spend > 0 && conversionValue !== null && conversionValue > 0
+          ? Number((conversionValue / spend).toFixed(4)) : null
+      };
+    });
 
-    // Dimensional: By Geo
-    const geoMap: Record<string, { spend: number; leads: number; customers: number; revenue: number }> = {};
-    for (const p of perfRecords) {
-      if (p.geo) {
-        if (!geoMap[p.geo]) geoMap[p.geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
-        geoMap[p.geo].spend += p.cost;
-      }
+    const geoMap: Record<string, { spend: number; leads: number; customers: number; revenueUsd: number; currencies: Set<string>; unknownCurrency: boolean }> = {};
+    for (const record of perfRecords) {
+      if (!record.geo) continue;
+      if (!geoMap[record.geo]) geoMap[record.geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
+      geoMap[record.geo].spend += Number(record.cost || 0);
+      if (record.currencyCode && /^[A-Za-z]{3}$/.test(String(record.currencyCode))) geoMap[record.geo].currencies.add(String(record.currencyCode).toUpperCase());
+      else geoMap[record.geo].unknownCurrency = true;
     }
     for (const lead of contractorLeads) {
-      const geo = lead.city || 'National / Default';
-      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
+      const geo = lead.city || 'Unspecified';
+      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
       geoMap[geo].leads += 1;
-      if (lead.status === 'customer' || lead.status === 'closed_won') {
-        geoMap[geo].customers += 1;
-      }
+      if (['customer', 'closed_won'].includes(String(lead.status).toLowerCase())) geoMap[geo].customers += 1;
     }
     for (const revenue of contractorRevenues) {
       const revenueLead = contractorLeads.find(lead => lead.id === revenue.leadId);
       if (!revenueLead) continue;
       const geo = revenueLead.city || 'Unspecified';
-      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenue: 0 };
-      geoMap[geo].revenue += Number(revenue.amountUsd || 0);
+      if (!geoMap[geo]) geoMap[geo] = { spend: 0, leads: 0, customers: 0, revenueUsd: 0, currencies: new Set<string>(), unknownCurrency: false };
+      geoMap[geo].revenueUsd += Number(revenue.amountUsd || 0);
+    }
+    const byGeo = Object.entries(geoMap).map(([geo, data]) => {
+      const spendCurrencyCode = !data.unknownCurrency && data.currencies.size === 1 ? Array.from(data.currencies)[0] : null;
+      return {
+        geo,
+        spend: spendCurrencyCode ? Number(data.spend.toFixed(2)) : null,
+        spendCurrencyCode,
+        leads: data.leads,
+        customers: data.customers,
+        revenueUsd: Number(data.revenueUsd.toFixed(2)),
+        cac: null,
+        roas: null
+      };
+    });
+
+    const healthWarnings: string[] = [];
+    if (attributionSummary.leadsWithoutUnambiguousCampaign > 0) {
+      healthWarnings.push(`${attributionSummary.leadsWithoutUnambiguousCampaign} lead(s) lack one unambiguous campaign attribution linked to imported performance data.`);
+    }
+    if (attributionSummary.leadsWithAmbiguousCampaign > 0) {
+      healthWarnings.push(`${attributionSummary.leadsWithAmbiguousCampaign} lead(s) have multiple campaign attributions and are excluded from campaign economics.`);
+    }
+    if (attributionSummary.spendCurrencyCode === 'MIXED') {
+      healthWarnings.push('Ad performance contains multiple currencies. Aggregate spend and cost metrics are unavailable until currencies are reconciled.');
+    } else if (attributionSummary.spendCurrencyCode === 'UNKNOWN') {
+      healthWarnings.push('Some ad performance rows have no valid currency code. Aggregate spend and cost metrics are unavailable.');
+    } else if (attributionSummary.spendCurrencyCode && attributionSummary.spendCurrencyCode !== 'USD') {
+      healthWarnings.push(`Ad spend is recorded in ${attributionSummary.spendCurrencyCode}; USD revenue ROAS is withheld because no verified FX conversion is configured.`);
+    }
+    if (perfRecords.length > 0 && attributionSummary.totalAttributedLeads === 0) {
+      healthWarnings.push('Ad spend exists, but no leads with an unambiguous campaign attribution match the imported performance records.');
     }
 
-    const byGeo = Object.entries(geoMap).map(([geo, data]) => ({
-      geo,
-      ...data,
-      cac: data.customers > 0 ? data.spend / data.customers : 0,
-      roas: data.spend > 0 ? data.revenue / data.spend : 0
-    }));
-
-    // Attribution Health Checks
-    const leadsWithoutAttribution = contractorLeads.filter(l => !contractorAttributions.some(a => a.leadId === l.id)).length;
-    const healthWarnings = [];
-    if (leadsWithoutAttribution > 0) {
-      healthWarnings.push(`${leadsWithoutAttribution} lead(s) detected without first-touch click attribution markers (GCLID/UTM).`);
-    }
-    if (totalSpend > 0 && totalLeads === 0) {
-      healthWarnings.push(`Active ad spend detected ($${totalSpend}) with zero attributable leads recorded.`);
-    }
-
-    res.json({
+    return res.json({
       summary: {
-        totalSpend,
+        totalSpend: attributionSummary.totalSpend,
+        spendCurrencyCode: attributionSummary.spendCurrencyCode,
         totalImpressions,
         totalClicks,
         totalLeads,
@@ -10593,14 +11281,18 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
         totalAppointments,
         totalOpportunities,
         totalCustomers,
-        totalAttributedLeads: attributedLeadCount,
+        totalAttributedLeads: attributionSummary.totalAttributedLeads,
+        totalAttributedQualified: attributionSummary.totalAttributedQualified,
+        totalAttributedSal: attributionSummary.totalAttributedSal,
+        totalAttributedCustomers: attributionSummary.totalAttributedCustomers,
+        totalAttributedRevenueUsd: attributionSummary.totalAttributedRevenueUsd,
         totalRevenue,
-        cpl,
-        costPerQualified,
-        costPerSal,
-        costPerAppointment,
-        cac,
-        roas
+        cpl: attributionSummary.costPerLead,
+        costPerQualified: attributionSummary.costPerQualifiedLead,
+        costPerSal: attributionSummary.costPerSal,
+        costPerAppointment: null,
+        cac: attributionSummary.cac,
+        roas: attributionSummary.roas
       },
       byCampaign,
       bySearchTerm,
@@ -10608,15 +11300,15 @@ app.get('/api/revenue/intelligence', authenticate, async (req, res) => {
       health: {
         status: healthWarnings.length === 0 ? 'healthy' : 'warning',
         warnings: healthWarnings,
-        leadsWithoutAttribution,
-        totalAttributedLeads: contractorLeads.length - leadsWithoutAttribution
+        leadsWithoutAttribution: attributionSummary.leadsWithoutUnambiguousCampaign,
+        leadsWithAmbiguousCampaign: attributionSummary.leadsWithAmbiguousCampaign,
+        totalAttributedLeads: attributionSummary.totalAttributedLeads
       }
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
-
 app.post('/api/ads/ingest', authenticate, async (req, res) => {
   const contractorId = (req as any).contractorId;
   const { items } = req.body;
@@ -11343,6 +12035,15 @@ async function startServer() {
       const pool = getApplicationPostgresPool();
       await bootstrapPostgresTables(pool);
       if (postgresStructuredLedgerEnabled()) {
+        const legacyCounts = db.getLegacyNonLedgerRecordCounts();
+        const unimportedLegacyCollections = Object.entries(legacyCounts)
+          .filter(([, count]) => count > 0);
+        if (unimportedLegacyCollections.length > 0) {
+          const summary = Object.fromEntries(unimportedLegacyCollections);
+          throw new Error(
+            `Legacy JSON contains business records that have not been reconciled into PostgreSQL: ${JSON.stringify(summary)}. Refusing production startup rather than silently discarding legacy state.`
+          );
+        }
         // Legacy JSON is an optional import source, not a runtime dependency.
         // Fresh/replacement instances may have no local file after cutover.
         const legacyLedger = db.hasLegacyStore()
@@ -11356,6 +12057,7 @@ async function startServer() {
           }
           reconciliation = await importLegacyStructuredLedgerEntries(legacyLedger, pool);
         }
+        await ensureStructuredLedgerGenesis(pool);
         const postgresIntegrity = await verifyStructuredLedgerIntegrity(undefined, pool);
         // A valid writer may append after import releases its advisory lock.
         // Verify that the imported prefix remains present, not that the global
@@ -11965,18 +12667,12 @@ async function startServer() {
   app.post('/api/hal/loops/:id/stage1/gather', authenticate, async (req, res) => {
     const contractorId = (req as any).contractorId;
     const { id } = req.params;
-    const { 
-      city = 'Winnipeg', 
-      niche = 'Commercial HVAC', 
-      dataSources = [
-        'local_business_registry',
-        'spatial_quadrant_scanner',
-        'pagespeed_performance_vitals',
-        'ssl_security_layer',
-        'reputation_sentiment_aggregator'
-      ],
-      saveToLeads = true
-    } = req.body || {};
+    const city = typeof req.body?.city === 'string' ? req.body.city.trim() : '';
+    const niche = typeof req.body?.niche === 'string' ? req.body.niche.trim() : '';
+    const saveToLeads = req.body?.saveToLeads === true;
+    if (!city || !niche || city.length > 160 || niche.length > 120) {
+      return res.status(400).json({ success: false, error: 'City and business type are required. No default territory is assumed.' });
+    }
 
     try {
       const [loop] = await pgDb.select().from(halLoops)
@@ -11985,8 +12681,22 @@ async function startServer() {
         return res.status(404).json({ success: false, error: 'Loop not found or unauthorized' });
       }
 
-      // Harvest real local market businesses with SEO, mobile performance, SSL, and sentiment metrics
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Gather only facts returned by the governed Google Places provider.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city, niche, limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: id,
+          idempotencyKey: `loop:${id}:stage1:territory-search`,
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const totalDiscovered = harvested.length;
 
       // Prepare tenant-owned lead rows with PII encrypted before PostgreSQL persistence.
@@ -11996,61 +12706,74 @@ async function startServer() {
         businessName: hl.businessName,
         city: hl.city || city,
         niche: hl.serviceType || niche,
-        ownerName: hl.ownerName || null,
+        ownerName: null,
         phone: hl.phone ? '[ENCRYPTED]' : null,
-        email: hl.email ? '[ENCRYPTED]' : null,
+        email: null,
         phoneEncrypted: hl.phone ? encrypt(hl.phone) : null,
-        emailEncrypted: hl.email ? encrypt(hl.email) : null,
-        isSynthetic: hl.isSynthetic ?? false,
-        sourceType: hl.sourceType || 'live_harvest',
-        verificationStatus: hl.verificationStatus || (hl.dnsVerified ? 'VERIFIED' : 'UNVERIFIED_STAGING'),
-        dnsVerified: hl.dnsVerified ?? false,
-        groundingEvidence: hl.groundingEvidence || null,
+        emailEncrypted: null,
+        isSynthetic: false,
+        sourceType: 'google_places',
+        verificationStatus: 'UNVERIFIED_STAGING',
+        dnsVerified: false,
+        groundingEvidence: {
+          ...(hl.groundingEvidence || {}),
+          latitude: hl.latitude,
+          longitude: hl.longitude,
+          locationSource: hl.locationSource,
+          googleMapsUrl: hl.googleMapsUrl,
+          googlePlacesRunId: territoryRun.runId,
+        },
         status: 'new',
         source: 'loop_stage1_harvest',
-        performanceScore: hl.performanceScore ?? null,
-        sslStatus: hl.sslStatus || null,
-        urgencyScore: Math.round((hl.sentimentScore || 0.8) * 100),
-        predictedLtv: Number((hl as any).predictedLtvUsd ?? 0),
-        seoScore: hl.seoScore ?? null,
+        performanceScore: null,
+        sslStatus: null,
+        urgencyScore: null,
+        predictedLtv: null,
+        seoScore: null,
         googleRating: hl.googleRating ?? null,
         reviewCount: hl.reviewCount ?? null,
         reviewScore: hl.googleRating ?? null,
-        sentimentScore: hl.sentimentScore ?? null,
-        outreachStrategy: hl.outreachStrategy || null,
-        notes: hl.notes || null,
+        sentimentScore: null,
+        outreachStrategy: null,
+        notes: hl.notes || 'Google Places listing; human review is required before outreach.',
         createdAt: new Date(),
         updatedAt: new Date()
       })) : [];
 
-      // Compute summary analytics
-      const avgSeoScore = Math.round(harvested.reduce((s, h) => s + (h.seoScore || 70), 0) / (harvested.length || 1));
-      const avgPerformanceScore = Math.round(harvested.reduce((s, h) => s + (h.performanceScore || 65), 0) / (harvested.length || 1));
-      const avgRating = Number((harvested.reduce((s, h) => s + (h.googleRating || 4.5), 0) / (harvested.length || 1)).toFixed(1));
-      const sslSecuredRatio = Math.round((harvested.filter(h => h.sslStatus === 'secured').length / (harvested.length || 1)) * 100);
-      const positiveSentimentRatio = Math.round((harvested.filter(h => (h.sentimentScore || 0) >= 0.7).length / (harvested.length || 1)) * 100);
+      // Summaries are calculated only from fields actually returned by Google Places.
+      const observedRatings = harvested
+        .map((item) => item.googleRating)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+      const avgRating = observedRatings.length
+        ? Number((observedRatings.reduce((sum, value) => sum + value, 0) / observedRatings.length).toFixed(1))
+        : null;
+      const ratedListingCount = observedRatings.length;
 
-      // Deterministic Stage 1 Validation Gates
+      // Stage 1 gates report observed coverage, never default scores.
       const validationGates = {
         recordVolume: {
           passed: totalDiscovered > 0,
-          title: 'Record Volume Requirement',
-          detail: `${totalDiscovered} territory entities ingested and verified (> 0 required)`
+          title: 'Provider Candidate Volume',
+          detail: `${totalDiscovered} Google Places candidates returned; candidates remain UNVERIFIED_STAGING.`
         },
         cryptographicGuard: {
-          passed: true,
-          title: 'Zero-Plaintext Cryptographic PII Vault',
-          detail: 'All phone and email fields stored via AES-256-GCM authenticated cipher'
+          passed: leadsToPersist.every((lead) => !lead.phone || Boolean(lead.phoneEncrypted)),
+          title: 'Contact Data Encryption',
+          detail: saveToLeads
+            ? 'Any returned phone number is encrypted before storage; Google Places did not return email addresses.'
+            : 'No contacts were persisted because saveToLeads was not explicitly requested.'
         },
         technicalFootprint: {
-          passed: true,
-          title: 'Technical Footprint Completeness',
-          detail: `Technical SEO avg ${avgSeoScore}/100, Performance avg ${avgPerformanceScore}/100, SSL secured ${sslSecuredRatio}%`
+          passed: false,
+          status: 'not_measured',
+          title: 'Technical Footprint',
+          detail: 'SEO, PageSpeed, TLS, and sentiment are not measured by territory_search.'
         },
         integrityHash: {
-          passed: true,
-          title: 'Evidence Payload Integrity Anchor',
-          detail: 'Cryptographic SHA-256 hash registered in immutable structured ledger'
+          passed: false,
+          status: 'not_measured',
+          title: 'Evidence Integrity Anchor',
+          detail: 'The provider evidence is stored with the tool run; this stage does not assert an independent ledger-integrity pass.'
         }
       };
 
@@ -12058,36 +12781,46 @@ async function startServer() {
         recordsCount: totalDiscovered,
         gatheredRecords: totalDiscovered,
         sampleSize: totalDiscovered,
-        evidenceVerified: true,
+        providerEvidenceCaptured: true,
+        toolRunId: territoryRun.runId,
+        evidenceRecordCount: territoryRun.evidence.length,
         territory: city,
         niche,
-        dataSources,
-        completenessScore: 95,
+        dataSources: ['Google Places Text Search'],
+        completenessScore: null,
         harvestSummary: {
           totalDiscovered,
-          avgSeoScore,
-          avgPerformanceScore,
-          avgRating,
-          sslSecuredRatio,
-          positiveSentimentRatio
+          ratedListingCount,
+          averageGoogleRating: avgRating,
+          seoScore: null,
+          performanceScore: null,
+          sslSecuredRatio: null,
+          sentimentRatio: null,
         },
         validationGates,
+        notMeasured: [
+          'SEO score',
+          'PageSpeed performance',
+          'TLS and response headers',
+          'Review text and sentiment',
+          'Numeric relevance confidence',
+        ],
         records: harvested.map(h => ({
           businessName: h.businessName,
-          ownerName: h.ownerName || 'General Manager',
           serviceType: h.serviceType,
           city: h.city,
+          address: h.address,
           websiteUrl: h.websiteUrl,
-          seoScore: h.seoScore,
-          performanceScore: h.performanceScore,
-          sslStatus: h.sslStatus,
+          latitude: h.latitude,
+          longitude: h.longitude,
+          locationSource: h.locationSource,
           googleRating: h.googleRating,
           reviewCount: h.reviewCount,
-          sentimentScore: h.sentimentScore,
-          phoneStatus: 'AES-256-GCM Encrypted',
-          emailStatus: 'AES-256-GCM Encrypted',
-          outreachStrategy: h.outreachStrategy,
-          notes: h.notes
+          sourceType: h.sourceType,
+          verificationStatus: 'UNVERIFIED_STAGING',
+          evidenceIds: h.groundingEvidence?.evidenceIds || [],
+          phoneStatus: h.phone ? (saveToLeads ? 'stored_encrypted' : 'not_persisted') : 'not_returned',
+          emailStatus: 'not_returned',
         })),
         timestamp: new Date().toISOString()
       };
@@ -12119,7 +12852,7 @@ async function startServer() {
           entityId: id,
           actor: 'HAL Stage 1 Harvest Engine',
           details: `Harvested and validated ${totalDiscovered} territory entities in ${city} (${niche}) for Operating Loop.`,
-          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, completenessScore: 95 }
+          metadata: { loopId: id, territory: city, niche, recordsCount: totalDiscovered, provider: 'google_places_text_search', toolRunId: territoryRun.runId, evidenceRecordCount: territoryRun.evidence.length, completenessScore: null }
         };
         await tx.insert(halLoopEvents).values({
           id: crypto.randomUUID(),
@@ -12133,8 +12866,8 @@ async function startServer() {
             territory: city,
             niche,
             recordsCount: totalDiscovered,
-            completenessScore: 95,
-            validationPassed: true
+            completenessScore: null,
+            validationPassed: false
           }
         });
         await recordStructuredLedgerEntryInTransaction(tx, evidenceLedgerInput);
@@ -13067,8 +13800,22 @@ async function startServer() {
     }
 
     try {
-      // Harvest first: a provider failure must never delete existing seed records.
-      const harvested = await harvestRealBusinesses(city, niche);
+      // Search first through the governed runtime. A failed provider call never purges seeds.
+      const territoryRun = await executeRegisteredTool({
+        toolId: 'territory_search',
+        input: { city: city.trim(), niche: niche.trim(), limit: 50 },
+        identity: {
+          workspaceId: contractorId,
+          actor: { type: 'human', id: contractorId, permissions: [] },
+          correlationId: crypto.randomUUID(),
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      if (territoryRun.status !== 'ok') {
+        const message = 'reason' in territoryRun ? territoryRun.reason : territoryRun.status;
+        return res.status(503).json({ success: false, error: `Google Places territory search unavailable: ${message}` });
+      }
+      const harvested = presentTerritorySearch(territoryRun.output as TerritorySearchToolOutput).results;
       const committed = await pgDb.transaction(async tx => {
         let purgedCount = 0;
         if (purgeMock) {
@@ -13084,39 +13831,45 @@ async function startServer() {
 
         for (const hl of harvested) {
           const id = crypto.randomUUID();
-          const rawEmail = hl.email ? String(hl.email) : null;
+          const rawEmail = null;
           const rawPhone = hl.phone ? String(hl.phone) : null;
-          const sourceVerified = hl.verificationStatus === 'VERIFIED' && !hl.isSynthetic;
-          const verifiedEmail = sourceVerified ? rawEmail : null;
-          const verifiedPhone = sourceVerified ? rawPhone : null;
-          const emailEncrypted = verifiedEmail ? encrypt(verifiedEmail) : null;
-          const phoneEncrypted = verifiedPhone ? encrypt(verifiedPhone) : null;
+          const emailEncrypted = null;
+          const phoneEncrypted = rawPhone ? encrypt(rawPhone) : null;
 
           const [addedLead] = await tx.insert(leads).values({
             id,
             contractorId,
             businessName: hl.businessName,
-            ownerName: sourceVerified ? (hl.ownerName || null) : null,
-            email: verifiedEmail ? '[ENCRYPTED]' : null,
-            phone: verifiedPhone ? '[ENCRYPTED]' : null,
+            ownerName: null,
+            email: null,
+            phone: rawPhone ? '[ENCRYPTED]' : null,
             emailEncrypted,
             phoneEncrypted,
-            isSynthetic: Boolean(hl.isSynthetic),
-            sourceType: hl.sourceType || 'live_harvest',
+            isSynthetic: false,
+            sourceType: 'google_places',
             city: hl.city || city,
             niche: hl.serviceType || niche,
             source: 'harvested_intelligence',
             status: 'new',
             urgencyScore: null,
             predictedLtv: null,
-            notes: hl.notes ? `AI-generated research note (not independently verified): ${hl.notes}` : 'AI-assisted discovery candidate; independently verified details are not available.',
-            websiteUrl: sourceVerified ? hl.websiteUrl : null,
+            notes: hl.notes || 'Google Places listing. Human verification is required before outreach.',
+            websiteUrl: hl.websiteUrl || null,
             performanceScore: null,
             sslStatus: null,
-            reviewCount: null,
-            verificationStatus: (hl as any).verificationStatus || (hl.isSynthetic ? 'FABRICATED_REJECTED' : 'UNVERIFIED_STAGING'),
-            dnsVerified: (hl as any).dnsVerified !== undefined ? Boolean((hl as any).dnsVerified) : false,
-            groundingEvidence: (hl as any).groundingEvidence || null,
+            reviewCount: hl.reviewCount ?? null,
+            googleRating: hl.googleRating ?? null,
+            reviewScore: hl.googleRating ?? null,
+            verificationStatus: 'UNVERIFIED_STAGING',
+            dnsVerified: false,
+            groundingEvidence: {
+              ...(hl.groundingEvidence || {}),
+              latitude: hl.latitude,
+              longitude: hl.longitude,
+              locationSource: hl.locationSource,
+              googleMapsUrl: hl.googleMapsUrl,
+              googlePlacesRunId: territoryRun.runId,
+            },
           }).returning();
 
           await tx.insert(leadEvents).values({
@@ -13124,7 +13877,7 @@ async function startServer() {
             leadId: addedLead.id,
             eventType: 'LeadCreated',
             newStage: 'new',
-            notes: `AI-assisted discovery candidate; verification status: ${(hl as any).verificationStatus || 'UNVERIFIED_STAGING'}.`
+            notes: 'Google Places listing. Human verification is required before outreach; technical checks have not been run.'
           });
 
           const ledgerInput: StructuredLedgerInput = {
@@ -13134,7 +13887,7 @@ async function startServer() {
             entityId: addedLead.id,
             actor: 'HAL Territory Intelligence Harvester',
             details: `Recorded discovery candidate: ${addedLead.businessName} (${addedLead.city}); verification status: ${addedLead.verificationStatus || 'UNVERIFIED_STAGING'}.`,
-            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'harvested_intelligence' }
+            metadata: { city: addedLead.city, niche: addedLead.niche, source: 'google_places', toolRunId: territoryRun.runId, evidenceIds: hl.groundingEvidence?.evidenceIds || [] }
           };
           ledgerInputs.push(ledgerInput);
           await recordStructuredLedgerEntryInTransaction(tx, ledgerInput);
@@ -13205,6 +13958,9 @@ async function startServer() {
         harvestedCount: savedLeads.length,
         queuedTasks,
         verifiedCount: savedLeads.filter(lead => lead.verificationStatus === 'VERIFIED' && !lead.isSynthetic).length,
+        toolRunId: territoryRun.runId,
+        provider: 'Google Places Text Search',
+        evidenceRecordCount: territoryRun.evidence.length,
         unverifiedCount: savedLeads.filter(lead => lead.verificationStatus !== 'VERIFIED' || lead.isSynthetic).length,
         syntheticCount: savedLeads.filter(lead => lead.isSynthetic).length,
         purgedMock: Boolean(purgeMock),
@@ -13995,15 +14751,11 @@ async function startServer() {
   });
 
 
-  // ─── API CATCH-ALL (Guarantees NO HTML is ever returned for API routes) ───
-  app.all('/api/*', (req, res) => {
-    res.status(404).json({
-      success: false,
-      error: `API endpoint not found: ${req.method} ${req.path}`
-    });
-  });
+  // The shared API 404 and error handlers sit after all domain routes and before SPA middleware.
+  registerApiErrorHandlers(app);
 
   // ─── VITE DEV SERVER & STATIC FILES MIDDLEWARE ───────────────────────────
+  let closeVite: () => Promise<void> = async () => {};
   if (process.env.NODE_ENV !== 'production') {
     // Development Mode: Mount Vite dev server middleware AFTER all API routes
     const { createServer: createViteServer } = await import('vite');
@@ -14011,6 +14763,7 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    closeVite = () => vite.close();
     app.use(vite.middlewares);
   } else {
     // Production Mode: Serve compiled front-end bundles
@@ -14021,8 +14774,13 @@ async function startServer() {
     });
   }
   
-  app.listen(PORT, '0.0.0.0', () => {
+  const httpServer = listenHttpServer(app, PORT, '0.0.0.0', () => {
     console.log(`[HALBiz Server] Running on port http://0.0.0.0:${PORT}`);
+  });
+
+  registerGracefulShutdown(httpServer, async () => {
+    await closeVite();
+    await getApplicationPostgresPool().end();
   });
 }
 

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState } from 'react';
 import { Mail, Send, Copy, Check, X, ExternalLink } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
@@ -63,7 +64,7 @@ export const ShareToEmailModal: React.FC<ShareToEmailModalProps> = ({
     }
     setIsSending(true);
     try {
-      const res = await fetch('/api/email/send-test', {
+      const res = await apiFetch('/api/email/send-test', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

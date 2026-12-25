@@ -63,7 +63,9 @@ describe('runtime persistence boundary', () => {
 
   it('does not create a new local JSON genesis store in PostgreSQL-ledger mode', () => {
     const databaseSource = readFileSync(resolve(process.cwd(), 'src/db/db.ts'), 'utf8');
-    expect(databaseSource).toContain("const postgresLedgerMode = process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true'");
+    expect(databaseSource).toContain("const postgresLedgerMode = process.env.NODE_ENV === 'production' ||");
+    expect(databaseSource).toContain("process.env.APP_ENV === 'production' ||");
+    expect(databaseSource).toContain("process.env.HAL_STRUCTURED_LEDGER_POSTGRES_ENABLED === 'true';");
     expect(databaseSource).toContain("} else if (!postgresLedgerMode) {");
     expect(databaseSource).toContain("&& (!postgresLedgerMode || this.legacyStorePresent)");
     expect(databaseSource).toContain('public hasLegacyStore(): boolean');

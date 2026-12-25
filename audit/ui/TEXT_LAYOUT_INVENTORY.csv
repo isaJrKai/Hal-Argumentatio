@@ -1,0 +1,7 @@
+file,line,class_or_rule,content_type,current_risk,replacement,test
+src/index.css,legacy base,.metric-label 10px,metric label,below 12px,12px shared token,frontend typography contract
+src/index.css,legacy base,.label 10px,form and metadata label,below 12px,12px shared token,frontend typography contract
+src/index.css,legacy base,.btn-primary 11px,primary action,below 13px,13px shared action style,frontend typography contract
+src/index.css,legacy base,.badge 10px,status badge,below 12px,12px shared badge style,frontend typography contract
+src/App.tsx,legacy JSX,text-[8px] through text-[11px],microcopy and control labels,legacy classes below minimum,12px clamp and wrap utilities,Playwright viewport matrix
+src/components,feature JSX,truncate and whitespace-nowrap,record names and generated content,long user text may be hidden,explicit wrap and ellipsis utilities,Playwright long-text fixture

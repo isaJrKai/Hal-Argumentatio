@@ -1,3 +1,5 @@
+import type { PageSpeedAuditSummary, WebsitePageAudit } from './services/websiteAudit';
+
 export interface Lead {
   id: string;
   contractorId: string;
@@ -6,6 +8,7 @@ export interface Lead {
   email?: string;
   phone?: string;
   city: string;
+  niche?: string;
   latitude?: number | null;
   longitude?: number | null;
   serviceType: string;
@@ -15,9 +18,10 @@ export interface Lead {
   predictedLtvUsd: number | null;
   notes?: string;
   isSynthetic?: boolean;
-  sourceType?: 'live_harvest' | 'ai_discovery_unverified' | 'synthetic_fallback' | 'manual' | 'google_ads' | 'spreadsheet_import' | 'openstreetmap_poi' | 'unknown';
+  sourceType?: 'live_harvest' | 'google_places' | 'ai_discovery_unverified' | 'synthetic_fallback' | 'manual' | 'google_ads' | 'spreadsheet_import' | 'openstreetmap_poi' | 'unknown';
   verificationStatus?: 'VERIFIED' | 'UNVERIFIED_STAGING' | 'FABRICATED_REJECTED';
   dnsVerified?: boolean;
+  businessIdentityConfirmed?: boolean;
   groundingEvidence?: {
     hostname?: string;
     dnsResolved?: boolean;
@@ -25,6 +29,27 @@ export interface Lead {
     sslSecured?: boolean;
     phoneValid?: boolean;
     isDummyPhone?: boolean;
+    businessIdentityConfirmed?: boolean;
+    identityConfirmation?: {
+      method?: 'human_review';
+      confirmed?: boolean;
+      sourceUrl?: string;
+      notes?: string;
+      confirmedBy?: string;
+      confirmedAt?: string;
+      identityHash?: string;
+    } | null;
+    network?: {
+      hostname?: string;
+      dnsResolved?: boolean;
+      httpReachable?: boolean;
+      httpStatus?: number;
+      sslSecured?: boolean;
+      phoneValid?: boolean;
+      isDummyPhone?: boolean;
+      reasons?: string[];
+      verifiedAt?: string;
+    } | null;
     reasons?: string[];
     verifiedAt?: string;
     source?: string;
@@ -277,6 +302,11 @@ export interface TechAuditReport {
   mobileSpeedScore: number | null;
   desktopSpeedScore: number | null;
   seoHealthScore: number | null;
+  seoScoreSource?: 'lighthouse_mobile' | 'homepage_checklist' | 'unavailable';
+  technicalSeoStatus?: 'measured_homepage' | 'unavailable' | 'not_reachable';
+  technicalSeoAudit?: WebsitePageAudit | null;
+  pageSpeedAudit?: PageSpeedAuditSummary | null;
+  measurementLimitations?: string[];
   mobileViewportOptimized: boolean | null;
   hasGoogleMapsEmbed: boolean | null;
   estimatedLostLeadsMonthly: number | null;
@@ -285,7 +315,7 @@ export interface TechAuditReport {
   httpReachable: boolean;
   httpStatus: number | null;
   measurementStatus: 'measured' | 'partial' | 'unreachable';
-  pageSpeedStatus: 'not_configured' | 'measured';
+  pageSpeedStatus: 'not_configured' | 'measured' | 'partial' | 'unavailable';
   identifiedVulnerabilities: string[];
   recommendedFixes: string[];
   generatedAt: string;

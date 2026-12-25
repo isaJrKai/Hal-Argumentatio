@@ -1,3 +1,4 @@
+import { apiFetch } from './apiClient';
 /// <reference types="vite/client" />
 import { auth, isFirebaseConfigured } from './firebaseClient';
 export { auth };
@@ -148,7 +149,7 @@ export interface CalendarEvent {
 export const listCalendarEvents = async (token: string): Promise<CalendarEvent[]> => {
   const timeMin = new Date().toISOString();
   const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin)}&maxResults=10&singleEvents=true&orderBy=startTime`;
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     headers: { Authorization: `Bearer ${token}` }
   });
   if (!res.ok) {
@@ -178,7 +179,7 @@ export const sendGmailMessage = async (
     .replace(/\//g, '_')
     .replace(/=+$/, '');
 
-  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+  const res = await apiFetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,

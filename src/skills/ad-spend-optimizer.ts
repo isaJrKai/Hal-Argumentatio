@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const adSpendOptimizerSkill: Skill = {
@@ -75,31 +76,12 @@ Please compile the report following this strict structure:
         systemPrompt,
         0.1
       );
-    } catch (err) {
-      console.error('NEMOTRON call failed during Ad Optimizer execute. Using fallback.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### COST ACCRUAL ASSESSMENT
-The current acquisition metrics indicate a Cost Per Lead (CPL) of **$${costPerLead}**. With a budget of **$${monthlyBudget}**, this returns **${expectedLeads} leads/month**. The lead-to-job conversion rate of **${(conversionRate * 100).toFixed(0)}%** yields **${expectedJobs} completed jobs**, generating **$${grossRevenue} gross revenue** (${(adSpendRoi * 100).toFixed(0)}% ROI). 
-
-The primary friction point is the **Conversion Rate**. At **${(conversionRate * 100).toFixed(0)}%**, you are losing up to 85% of inbound inquiries due to delays in lead response or lack of automated text-back systems.
-
-### OPTIMAL RE-ALLOCATION RATIOS
-To maximize customer acquisition value, we recommend restructuring the budget as follows:
-- **Local Services Ads (LSA) (50%)**: Direct $${(monthlyBudget * 0.5).toFixed(0)} to pay-per-booked-job campaigns. This lowers booking risk.
-- **Google Search Ads (30%)**: Allocate $${(monthlyBudget * 0.3).toFixed(0)} for high-intent transactional keywords (e.g. "emergency services near me").
-- **Speed Optimization & Local SEO (20%)**: Reinvest $${(monthlyBudget * 0.2).toFixed(0)} into page speed and review capture pipelines to lift organic traffic and conversion rates.
-
-### 90-DAY FORECAST MATRIX (WITH +5% CONVERSION RATE UPLIFT)
-| Metric | Current State | Proposed (+5% Conversion Uplift) | Net Delta |
-| :--- | :--- | :--- | :--- |
-| **Monthly Budget** | $${monthlyBudget} | $${monthlyBudget} | $0 |
-| **Leads Sourced** | ${expectedLeads} | ${expectedLeads} | 0 |
-| **Conversion Rate** | ${(conversionRate * 100).toFixed(1)}% | ${(conversionRate * 100 + 5).toFixed(1)}% | +5.0% |
-| **Jobs Completed** | ${expectedJobs} | ${Math.floor(expectedLeads * (conversionRate + 0.05))} | +${Math.floor(expectedLeads * (conversionRate + 0.05)) - expectedJobs} |
-| **Gross Revenue** | $${grossRevenue} | $${Math.floor(expectedLeads * (conversionRate + 0.05)) * averageContractValue} | +$${(Math.floor(expectedLeads * (conversionRate + 0.05)) * averageContractValue) - grossRevenue} |
-| **Net ROI** | ${(adSpendRoi * 100).toFixed(0)}% | ${(((Math.floor(expectedLeads * (conversionRate + 0.05)) * averageContractValue) - monthlyBudget) / monthlyBudget * 100).toFixed(0)}% | +${((((Math.floor(expectedLeads * (conversionRate + 0.05)) * averageContractValue) - monthlyBudget) / monthlyBudget) - adSpendRoi).toFixed(2).replace('-', '')}% |`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

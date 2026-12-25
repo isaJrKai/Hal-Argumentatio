@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import { useState } from 'react';
 import { SchedulerJob, Recommendation } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -48,7 +49,7 @@ export default function HalOpsPanel({
   const handleRunJob = async (jobName: string) => {
     setRunningJob(jobName);
     try {
-      const res = await fetch('/api/scheduler', {
+      const res = await apiFetch('/api/scheduler', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -67,7 +68,7 @@ export default function HalOpsPanel({
 
   const handleRecommendationAction = async (id: string, action: 'approve' | 'reject') => {
     try {
-      const res = await fetch(`/api/recommendations/${id}/${action}`, {
+      const res = await apiFetch(`/api/recommendations/${id}/${action}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -84,7 +85,7 @@ export default function HalOpsPanel({
   const runSimulation = async () => {
     setSimRunning(true);
     try {
-      const res = await fetch('/api/ai/simulate-outreach', {
+      const res = await apiFetch('/api/ai/simulate-outreach', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

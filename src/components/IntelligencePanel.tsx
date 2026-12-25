@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { Forecast, LearningInsight } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -59,7 +60,7 @@ export default function IntelligencePanel({
 }: IntelligencePanelProps) {
   const { toast } = useToast();
   const { activeIndustry, activeNiche, activeCity } = useBusinessContext();
-  const [subTab, setSubTab] = useState<'chat' | 'forecasts' | 'calculators' | 'audit'>('chat');
+  const [subTab, setSubTab] = useState<'chat' | 'forecasts' | 'calculators' | 'audit'>('forecasts');
   const [outcomesData, setOutcomesData] = useState<any[]>([]);
   const [outcomesSummary, setOutcomesSummary] = useState<any>(null);
   const [loadingOutcomes, setLoadingOutcomes] = useState(false);
@@ -70,7 +71,7 @@ export default function IntelligencePanel({
       if (!authToken) return;
       setLoadingOutcomes(true);
       try {
-        const res = await fetch('/api/revenue/outcomes', {
+        const res = await apiFetch('/api/revenue/outcomes', {
           headers: { 'Authorization': `Bearer ${authToken}` }
         });
         if (res.ok) {
@@ -93,7 +94,7 @@ export default function IntelligencePanel({
   const handleMeasureOutcomes = async () => {
     const authToken = token || localStorage.getItem('halbiz_auth_token') || '';
     try {
-      const res = await fetch('/api/revenue/outcomes/measure', {
+      const res = await apiFetch('/api/revenue/outcomes/measure', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
@@ -117,9 +118,9 @@ export default function IntelligencePanel({
   // Grounding state
   const [enableGrounding, setEnableGrounding] = useState(false);
   const [lastInferenceLabel, setLastInferenceLabel] = useState('');
-  const [activeAi, setActiveAi] = useState<'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
+  const [activeAi, setActiveAi] = useState<'auto' | 'gemini' | 'nemotron' | 'anthropic' | 'openai'>(() => {
     const saved = localStorage.getItem('hal_active_ai');
-    return (saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
+    return (saved === 'auto' || saved === 'gemini' || saved === 'nemotron' || saved === 'anthropic' || saved === 'openai') ? saved : 'gemini';
   });
   
   // Chat state
@@ -160,7 +161,7 @@ export default function IntelligencePanel({
       const effectiveToken = token || localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
       if (!effectiveToken) return;
       try {
-        const res = await fetch('/api/intelligence/chat/history', {
+        const res = await apiFetch('/api/intelligence/chat/history', {
           headers: {
             'Authorization': `Bearer ${effectiveToken}`
           }
@@ -204,7 +205,7 @@ export default function IntelligencePanel({
     setSending(true);
 
     try {
-      const res = await fetch('/api/intelligence/chat', {
+      const res = await apiFetch('/api/intelligence/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -246,7 +247,7 @@ export default function IntelligencePanel({
   const handleClearHistory = async () => {
     if (!window.confirm("Are you sure you want to permanently clear your chat history?")) return;
     try {
-      const res = await fetch('/api/intelligence/chat/history', {
+      const res = await apiFetch('/api/intelligence/chat/history', {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -279,7 +280,7 @@ export default function IntelligencePanel({
   const handleDeleteMessage = async (id: string) => {
     if (id === 'init') return;
     try {
-      const res = await fetch(`/api/intelligence/chat/messages/${encodeURIComponent(id)}`, {
+      const res = await apiFetch(`/api/intelligence/chat/messages/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -328,7 +329,7 @@ export default function IntelligencePanel({
   const handleCreateForecast = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/scheduler', {
+      const res = await apiFetch('/api/scheduler', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -380,17 +381,6 @@ export default function IntelligencePanel({
 
         {/* Dual navigation sub-tabs */}
         <div className="bg-bg-raised border border-border-dim p-1 rounded-sm flex shrink-0 self-start md:self-auto gap-0.5">
-          <button
-            onClick={() => setSubTab('chat')}
-            className={`px-4 py-1.5 text-[10px] font-mono uppercase tracking-wider rounded-sm transition-all flex items-center gap-1.5 ${
-              subTab === 'chat'
-                ? 'bg-accent text-black font-bold shadow'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            Ask HAL
-          </button>
           <button
             onClick={() => setSubTab('forecasts')}
             className={`px-4 py-1.5 text-[10px] font-mono uppercase tracking-wider rounded-sm transition-all flex items-center gap-1.5 ${
@@ -462,6 +452,26 @@ export default function IntelligencePanel({
                 <div className="flex items-center gap-3">
                   {/* Model provider */}
                   <div className="flex items-center gap-1 bg-bg-base/60 border border-border-dim rounded-md p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveAi('auto');
+                        localStorage.setItem('hal_active_ai', 'auto');
+                        toast({
+                          variant: 'success',
+                          title: 'Automatic routing selected',
+                          description: 'HAL chooses the first available provider and falls back when a service is unavailable.'
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase transition-all ${
+                        activeAi === 'auto'
+                          ? 'bg-accent/15 text-accent border border-accent/20'
+                          : 'text-text-tertiary hover:text-text-secondary border border-transparent'
+                      }`}
+                      title="HAL automatically chooses an available AI provider for each conversation."
+                    >
+                      Auto
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -542,6 +552,26 @@ export default function IntelligencePanel({
                     >
                       Nemotron
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveAi('openai');
+                        localStorage.setItem('hal_active_ai', 'openai');
+                        toast({
+                          variant: 'success',
+                          title: 'OpenAI selected',
+                          description: 'OpenAI is selected as the preferred provider. HAL falls back to other configured providers if it is unavailable.'
+                        });
+                      }}
+                      className={`px-2 py-1 rounded text-[9px] font-mono font-bold uppercase transition-all ${
+                        activeAi === 'openai'
+                          ? 'bg-positive/10 text-positive border border-positive/20'
+                          : 'text-text-tertiary hover:text-text-secondary border border-transparent'
+                      }`}
+                      title="OpenAI is selected for HAL chat when a workspace or deployment credential is available."
+                    >
+                      OpenAI
+                    </button>
                   </div>
 
                   {lastInferenceLabel && (
@@ -573,7 +603,7 @@ export default function IntelligencePanel({
                   </button>
 
                   <span className="text-[9px] font-mono text-text-tertiary hidden xl:inline">
-                    PROVIDER: {activeAi === 'gemini' ? 'GOOGLE GEMINI' : 'NVIDIA NEMOTRON'}
+                    SELECTED ROUTE: {activeAi === 'auto' ? 'AUTO ROUTING' : activeAi === 'gemini' ? 'GOOGLE GEMINI' : activeAi === 'anthropic' ? 'ANTHROPIC CLAUDE' : activeAi === 'openai' ? 'OPENAI' : 'NVIDIA NEMOTRON'}
                   </span>
                 </div>
               </div>

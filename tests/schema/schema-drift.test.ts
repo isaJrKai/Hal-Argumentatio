@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import * as schema from '../../src/db/schema';
+
+const drizzleSchemaSource = readFileSync('src/db/schema.ts', 'utf8');
+const postgresBootstrapSource = readFileSync('src/db/postgres.ts', 'utf8');
 
 describe('Database: Schema Drift & Table Invariant Tests', () => {
   const expectedTables = [
@@ -56,6 +60,15 @@ describe('Database: Schema Drift & Table Invariant Tests', () => {
     expect(Object.keys(table)).toContain('metric');
     expect(Object.keys(table)).toContain('lesson');
     expect(Object.keys(table)).toContain('confidenceShift');
+  });
+
+  it('aligns outbox idempotency with tenant-scoped uniqueness in Drizzle and PostgreSQL bootstrap', () => {
+    expect(schema.communicationsOutbox.idempotencyKey.notNull).toBe(true);
+    expect(drizzleSchemaSource).toContain("uniqueIndex('communications_outbox_tenant_idempotency_idx')");
+    expect(drizzleSchemaSource).not.toContain("idempotencyKey: text('idempotency_key').notNull().unique()");
+    expect(postgresBootstrapSource).toContain('communications_outbox_tenant_idempotency_idx');
+    expect(postgresBootstrapSource).toContain('ON communications_outbox (contractor_id, idempotency_key)');
+    expect(postgresBootstrapSource).toContain('DROP CONSTRAINT IF EXISTS communications_outbox_idempotency_key_key');
   });
 
   it('allows direct-recipient communications history without a lead foreign key', () => {

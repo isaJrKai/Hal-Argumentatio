@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Key, 
@@ -26,7 +27,8 @@ import {
   Sparkles,
   Globe,
   BookOpen,
-  Sliders
+  Sliders,
+  ChevronDown
 } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
 import { IndustryProfile } from '../config/industryTaxonomy';
@@ -109,7 +111,7 @@ export default function SettingsPanel({
   const [publicLinkError, setPublicLinkError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/public-link/status')
+    apiFetch('/api/public-link/status')
       .then(res => res.json())
       .then(data => {
         if (data && data.mode) setPublicLinkMode(data.mode);
@@ -121,7 +123,7 @@ export default function SettingsPanel({
   const handleUpdatePublicLinkMode = async (newMode: 'safe_sandbox' | 'disabled' | 'open') => {
     setPublicLinkLoading(true);
     try {
-      const res = await fetch('/api/public-link/mode', {
+      const res = await apiFetch('/api/public-link/mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ mode: newMode })
@@ -194,7 +196,7 @@ export default function SettingsPanel({
     setResetSuccess(null);
 
     try {
-      const res = await fetch('/api/system/campaign-reset', {
+      const res = await apiFetch('/api/system/campaign-reset', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -240,7 +242,7 @@ export default function SettingsPanel({
     setPostgresTesting(true);
     setPostgresStatus(null);
     try {
-      const res = await fetch('/api/system/postgres-connect', {
+      const res = await apiFetch('/api/system/postgres-connect', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -264,7 +266,7 @@ export default function SettingsPanel({
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       };
-      const previewResponse = await fetch('/api/system/postgres-sync', {
+      const previewResponse = await apiFetch('/api/system/postgres-sync', {
         method: 'POST',
         headers,
         body: JSON.stringify({ mode: 'preview' })
@@ -291,7 +293,7 @@ export default function SettingsPanel({
         return;
       }
 
-      const commitResponse = await fetch('/api/system/postgres-sync', {
+      const commitResponse = await apiFetch('/api/system/postgres-sync', {
         method: 'POST',
         headers,
         body: JSON.stringify({ mode: 'commit', confirm: true })
@@ -321,6 +323,7 @@ export default function SettingsPanel({
   // Real connector API keys configuration state
   const [connectorKeys, setConnectorKeys] = useState({
     gemini: '',
+    nvidia: '',
     openai: '',
     anthropic: '',
     googleMaps: '',
@@ -339,6 +342,11 @@ export default function SettingsPanel({
     probe?: string;
     consumers?: string[];
   }>>({});
+  const [assistantProviderPreference, setAssistantProviderPreference] = useState(() => {
+    if (typeof window === 'undefined') return 'auto';
+    const saved = window.localStorage.getItem('hal_active_ai');
+    return saved && ['gemini', 'nemotron', 'anthropic', 'openai', 'dual'].includes(saved) ? saved : 'auto';
+  });
   const [connectorSaving, setConnectorSaving] = useState<Record<string, boolean>>({});
   const [googleAdsSyncing, setGoogleAdsSyncing] = useState(false);
   const [googleAdsSyncResult, setGoogleAdsSyncResult] = useState<string | null>(null);
@@ -346,7 +354,7 @@ export default function SettingsPanel({
     setGoogleAdsSyncing(true); setGoogleAdsSyncResult(null);
     try {
       const authToken=token||localStorage.getItem('halbiz_auth_token')||localStorage.getItem('token')||'';
-      const response=await fetch('/api/forecasting/google-ads/sync',{method:'POST',headers:{Authorization:`Bearer ${authToken}`}});
+      const response=await apiFetch('/api/forecasting/google-ads/sync',{method:'POST',headers:{Authorization:`Bearer ${authToken}`}});
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.error||'Google Ads history sync failed.');
       setGoogleAdsSyncResult(result.message||`Imported ${result.imported||0} records.`);
@@ -360,10 +368,34 @@ export default function SettingsPanel({
     localStorage.removeItem('halbiz_postgres_url');
   }, []);
 
+  useEffect(() => {
+    const fetchCreds = async (retry = 1) => {
+      try {
+        const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
+        const response = await apiFetch('/api/connectors/credentials', {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+        });
+        const data = await response.json().catch(() => null);
+        if (response.ok && data && typeof data === 'object' && !data.error) {
+          setConnectorConfigured(data.configured && typeof data.configured === 'object' ? data.configured : {});
+        } else if (retry > 0) {
+          window.setTimeout(() => { void fetchCreds(retry - 1); }, 600);
+        }
+      } catch (error) {
+        if (retry > 0) {
+          window.setTimeout(() => { void fetchCreds(retry - 1); }, 600);
+        } else {
+          console.warn('Connector credentials sync pending:', error);
+        }
+      }
+    };
+    void fetchCreds();
+  }, []);
+
   const refreshConnectorHealth = async (retry = 1): Promise<void> => {
     try {
       const authToken = token || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const response = await fetch('/api/connectors/health', {
+      const response = await apiFetch('/api/connectors/health', {
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
       });
       const data = await response.json().catch(() => null);
@@ -385,12 +417,16 @@ export default function SettingsPanel({
       setConnectorConfigured(configured);
     } catch (error) {
       if (retry > 0) {
-        await new Promise(resolve => setTimeout(resolve, 600));
+        await new Promise(resolve => window.setTimeout(resolve, 600));
         return refreshConnectorHealth(retry - 1);
       }
       console.warn('Connector health refresh failed:', error);
     }
   };
+
+  useEffect(() => {
+    void refreshConnectorHealth();
+  }, []);
 
   const connectorStatusLabel = (service: string): string => {
     const status = connectorHealth[service];
@@ -444,7 +480,7 @@ export default function SettingsPanel({
     setConnectorSaving(prev => ({ ...prev, [service]: true }));
     setConnectorKeySuccess(null);
     try {
-      const res = await fetch('/api/connectors/credentials', {
+      const res = await apiFetch('/api/connectors/credentials', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -486,7 +522,7 @@ export default function SettingsPanel({
     }
     setPasswordSaving(true);
     try {
-      const response = await fetch('/api/auth/change-password', {
+      const response = await apiFetch('/api/auth/change-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -980,9 +1016,21 @@ export default function SettingsPanel({
 
       {/* DIRECT INTEGRATION GATEWAY: POSTGRESQL & JWT SECURITY */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0">
-        <details className={`border rounded-lg ${cardBg}`}>
-          <summary className="cursor-pointer list-none p-5 font-mono text-xs font-bold uppercase tracking-wider">Advanced · PostgreSQL connection diagnostics</summary>
-          <div className="px-5 pb-5">
+        <details className={`group border rounded-lg overflow-hidden ${cardBg}`}>
+          <summary
+            aria-controls="postgres-connection-diagnostics"
+            className="flex min-h-12 w-full cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-bg-subtle/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5"
+          >
+            <span className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+              <span className="font-mono text-xs font-bold uppercase tracking-wider text-text-primary">Advanced</span>
+              <span className="min-w-0 break-words text-xs font-sans font-normal normal-case tracking-normal text-text-secondary">PostgreSQL connection diagnostics</span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-text-secondary transition-transform duration-200 group-open:rotate-180"
+            />
+          </summary>
+          <div id="postgres-connection-diagnostics" className="border-t border-border-dim px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
         {/* PostgreSQL Database Section */}
         <div className={`border rounded-lg p-5 space-y-6 ${cardBg}`}>
           <div className="flex flex-wrap items-center gap-2 border-b pb-3 border-inherit">
@@ -1098,8 +1146,39 @@ export default function SettingsPanel({
         <p className="text-xs text-inherit opacity-80 leading-relaxed font-sans">
           Add credentials only for integrations that your workspace is authorized to use. Saved secrets are encrypted server-side. A saved key is not proof of provider connectivity or an enabled feature.
         </p>
-        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Workspace administrators can add or replace provider credentials. Other workspace members can use providers that have been configured and verified.</p>
-        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini, Anthropic, and OpenAI are supported by HAL chat when a valid tenant credential is saved. OpenAI additionally requires the deployment model setting HAL_OPENAI_MODEL. Select the provider in Intelligence chat; System Health distinguishes configured credentials from verified live inference.</p>
+        <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Gemini, NVIDIA Nemotron, Claude and OpenAI can be used by HAL's central assistant through the authenticated server routes. Workspace keys are encrypted and take precedence for that workspace; deployment keys remain available as defaults.</p>
+
+        <div className={`mt-4 p-4 rounded-xl border ${innerBg} ${borderCol} space-y-2`}>
+          <label htmlFor="hal-assistant-provider" className="block text-xs font-semibold text-text-primary">HAL assistant model preference</label>
+          <select
+            id="hal-assistant-provider"
+            value={assistantProviderPreference}
+            onChange={(event) => {
+              const value = event.target.value;
+              setAssistantProviderPreference(value);
+              try {
+                if (value === 'auto') localStorage.removeItem('hal_active_ai');
+                else localStorage.setItem('hal_active_ai', value);
+              } catch {
+                setConnectorKeySuccess('This browser could not save the model preference. Automatic routing remains available.');
+              }
+            }}
+            className={`w-full max-w-sm rounded-lg border p-2.5 text-sm text-text-primary focus:outline-none focus:border-accent ${innerBg} ${borderCol}`}
+          >
+            <option value="auto">Automatic — HAL chooses an available model</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="nemotron">NVIDIA Nemotron</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="openai">OpenAI</option>
+            <option value="dual">Gemini + Nemotron</option>
+          </select>
+          <p className="text-[11px] leading-relaxed text-text-secondary">
+            This is a preference, not a credential. HAL verifies that the selected provider is configured and falls back to another available provider when needed. Choose Automatic to let HAL route each conversation.
+          </p>
+          <p className="text-[11px] leading-relaxed text-text-tertiary">
+            A selected provider is tried first. If it is unavailable, HAL falls back to other configured providers. API keys are never returned to the browser.
+          </p>
+        </div>
 
           {connectorKeySuccess && (
             <div className="p-3 bg-accent/10 border border-accent/20 text-accent text-xs rounded-sm font-mono leading-relaxed font-bold uppercase tracking-wider flex items-center gap-2">
@@ -1111,6 +1190,7 @@ export default function SettingsPanel({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-sans">
             {([
               { id: 'gemini', label: 'Google Gemini', placeholder: 'Google AI Studio API key', env: 'GEMINI_API_KEY', brand: 'googlegemini' },
+              { id: 'nvidia', label: 'NVIDIA Nemotron', placeholder: 'NVIDIA NIM API key', env: 'NVIDIA_API_KEY', brand: 'nvidia' },
               { id: 'openai', label: 'OpenAI', placeholder: 'OpenAI API key', env: 'OPENAI_API_KEY', brand: 'openai' },
               { id: 'anthropic', label: 'Anthropic Claude', placeholder: 'Anthropic API key', env: 'ANTHROPIC_API_KEY', brand: 'anthropic' }
             ] as const).map(provider => (
@@ -1135,7 +1215,7 @@ export default function SettingsPanel({
                     {connectorSaving[provider.id] ? 'Saving…' : 'Save credential'}
                   </button>
                 </div>
-                <span className="text-[11px] text-text-secondary block">{connectorStatusDetail(provider.id)}</span>
+                <span className="text-[11px] text-text-secondary block">Stored encrypted. HAL uses this workspace key for live assistant requests; System Health can test provider access.</span>
               </div>
             ))}
             <div className={`border p-4 rounded-xl space-y-2 ${innerBg} ${borderCol}`}>
@@ -1166,8 +1246,7 @@ export default function SettingsPanel({
                   {connectorSaving.googleMaps ? 'Saving…' : 'Save credential'}
                 </button>
               </div>
-              <span className="text-[11px] text-inherit opacity-60 block">Server-side credential: GOOGLE_MAPS_API_KEY or GOOGLE_PLACES_API_KEY</span>
-              <p className="text-[11px] text-text-secondary leading-relaxed">{connectorStatusDetail('googleMaps')}</p>
+              <p className="text-[11px] text-inherit opacity-70 leading-relaxed">Saved encrypted in this workspace and used server-side for Google Places prospect discovery. The key is never sent back to the browser.</p>
             </div>
 
             {/* Google Ads */}

@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   ShieldCheck, 
@@ -105,7 +106,7 @@ export const HalRoadmapPhase2View: React.FC = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase2/status', {
+      const res = await apiFetch('/api/roadmap/phase2/status', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -130,7 +131,7 @@ export const HalRoadmapPhase2View: React.FC = () => {
     try {
       setIsVerifying(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase2/verify', {
+      const res = await apiFetch('/api/roadmap/phase2/verify', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -153,7 +154,7 @@ export const HalRoadmapPhase2View: React.FC = () => {
     try {
       setIsAuditingCompetitors(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase2/audit-competitors', {
+      const res = await apiFetch('/api/roadmap/phase2/audit-competitors', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -187,7 +188,7 @@ export const HalRoadmapPhase2View: React.FC = () => {
     try {
       setIsHarvesting(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase2/harvest-territory', {
+      const res = await apiFetch('/api/roadmap/phase2/harvest-territory', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

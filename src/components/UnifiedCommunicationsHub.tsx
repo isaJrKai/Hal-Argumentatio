@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { WhatsAppIcon } from './icons/WhatsAppIcon';
 import { 
@@ -27,11 +28,13 @@ import {
 import { Lead } from '../types';
 import { useBusinessContext } from '../context/BusinessContext';
 import { useToast } from '../context/ToastContext';
+import { openHalAssistantWithContext, redactAssistantContactDetails } from '../lib/halAssistantContext';
 
 interface UnifiedCommunicationsHubProps {
   leads: Lead[];
   token: string | null;
   onRefresh?: () => void;
+  initialLeadId?: string | null;
 }
 
 interface BridgeStatus {
@@ -50,9 +53,11 @@ interface BridgeStatus {
     deliveredCount: number;
     openRate: number | null;
     status: string;
+    liveDispatchSupported?: boolean;
   };
   sms: {
     enabled: boolean;
+    liveDispatchSupported?: boolean;
     virtualNumber: string;
     deliveredCount: number;
     slaResponseSec: number | null;
@@ -66,12 +71,12 @@ interface BridgeStatus {
   };
 }
 
-export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh }) => {
+export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> = ({ leads, token, onRefresh, initialLeadId }) => {
   const { regionalProfile, activeNiche, workspaceConfig } = useBusinessContext();
   const { showToast } = useToast();
 
-  const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('whatsapp');
-  const [selectedLead, setSelectedLead] = useState<Lead | null>(leads[0] || null);
+  const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'sms' | 'calendar'>('email');
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(() => leads.find(lead => lead.id === initialLeadId) || leads[0] || null);
   const [searchQuery, setSearchQuery] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -83,10 +88,27 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [dispatchHistory, setDispatchHistory] = useState<any[]>([]);
 
+  const liveDispatchAvailable = activeChannel === 'email'
+    ? Boolean(bridges?.email.liveDispatchSupported)
+    : activeChannel === 'sms'
+      ? Boolean(bridges?.sms.liveDispatchSupported)
+      : false;
+  const liveDispatchBlockedReason = activeChannel === 'whatsapp'
+    ? 'WhatsApp outbound is not implemented. Drafts and simulations only.'
+    : activeChannel === 'sms'
+      ? 'Live SMS requires a verified Twilio sender, enabled workspace SMS policy and HTTPS callbacks.'
+      : activeChannel === 'calendar'
+        ? 'Calendar booking is not dispatched from this composer.'
+        : 'A verified Resend sender is not configured for this workspace.';
+
+  useEffect(() => {
+    if (dispatchMode === 'live' && !liveDispatchAvailable) setDispatchMode('simulation');
+  }, [activeChannel, dispatchMode, liveDispatchAvailable]);
+
   // Fetch Bridge Status
   const fetchBridges = async () => {
     try {
-      const res = await fetch('/api/outreach/bridges/status', {
+      const res = await apiFetch('/api/outreach/bridges/status', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -99,7 +121,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   // Fetch Dispatch History
   const fetchHistory = async () => {
     try {
-      const res = await fetch('/api/dispatch/history', {
+      const res = await apiFetch('/api/dispatch/history', {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -113,6 +135,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     fetchBridges();
     fetchHistory();
   }, []);
+
+  // A lead selected in Find is carried into Engage, where it remains a draft recipient.
+  useEffect(() => {
+    if (!initialLeadId) return;
+    const handoffLead = leads.find(lead => lead.id === initialLeadId);
+    if (handoffLead && handoffLead.id !== selectedLead?.id) setSelectedLead(handoffLead);
+  }, [initialLeadId, leads, selectedLead?.id]);
 
   // Update draft when channel or selected lead changes
   useEffect(() => {
@@ -141,7 +170,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     if (!selectedLead) return;
     setIsDrafting(true);
     try {
-      const res = await fetch('/api/outreach/draft-ai', {
+      const res = await apiFetch('/api/outreach/draft-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -157,18 +186,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.draft) {
-          if (data.draft.subject) setSubject(data.draft.subject);
-          if (data.draft.body) setMessage(data.draft.body);
-          showToast({
-            title: 'AI Copy Generated',
-            message: `AI draft generated; provider and model are configured at runtime.`,
-            type: 'success'
-          });
-        }
-      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Draft request failed (HTTP ${res.status}).`);
+      if (!data.draft) throw new Error('The drafting service returned no draft.');
+      if (data.draft.subject) setSubject(data.draft.subject);
+      if (data.draft.body) setMessage(data.draft.body);
+      showToast({
+        title: 'AI Copy Generated',
+        message: 'Draft generated. Review it before use; it has not been sent.',
+        type: 'success'
+      });
     } catch (err) {
       showToast({
         title: 'Drafting Error',
@@ -196,7 +223,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
     setIsDispatching(true);
     const idempotencyKey = crypto.randomUUID();
     try {
-      const res = await fetch('/api/outreach/dispatch', {
+      const res = await apiFetch('/api/outreach/dispatch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -227,9 +254,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       }
 
       showToast({
-        title: data.mode === 'live' ? 'Email submitted to Resend' : 'Simulation recorded',
+        title: data.mode === 'live'
+          ? (activeChannel === 'sms' ? 'SMS submitted to Twilio' : 'Email submitted to Resend')
+          : 'Simulation recorded',
         message: data.mode === 'live'
-          ? `Resend accepted the email request for ${recipient}. Recipient delivery is not yet confirmed.`
+          ? (activeChannel === 'sms'
+            ? `Twilio accepted the SMS request for ${recipient}. Recipient delivery is not yet confirmed.`
+            : `Resend accepted the email request for ${recipient}. Recipient delivery is not yet confirmed.`)
           : `Prepared a ${activeChannel.toUpperCase()} message for ${recipient}. No external message was sent.`,
         type: 'success'
       });
@@ -257,19 +288,19 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
   return (
     <div className="space-y-6">
       {/* ─── TOP BRIDGE CONNECTION TELEMETRY STRIP ─── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-3 border-y border-border-dim/70">
         {/* WhatsApp Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-emerald-500/15 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <span className="text-emerald-600 dark:text-emerald-400">
                 <WhatsAppIcon className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">WhatsApp Business</span>
+              <span className="text-xs font-bold text-text-primary">WhatsApp</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
               <span className={bridges?.whatsapp.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.whatsapp.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>Outbound unavailable</span>
             </span>
           </div>
           <div>
@@ -277,21 +308,21 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               {bridges?.whatsapp.replyRate == null ? '—' : `${bridges.whatsapp.replyRate}%`}
             </div>
             <div className="text-[11px] text-text-secondary mt-0.5">
-              Reply rate unavailable · {bridges?.whatsapp.deliveredCount ?? 0} delivered
+              Outbound unavailable · drafts and simulations only
             </div>
           </div>
         </div>
 
         {/* Email Sequence Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-sky-500/15 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <span className="text-sky-600 dark:text-sky-400">
                 <Mail className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Email Sequences</span>
+              <span className="text-xs font-bold text-text-primary">Email</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-sky-600 dark:text-sky-400 font-mono">
               <span className={bridges?.email.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>{bridges?.email.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
             </span>
@@ -307,17 +338,21 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Twilio SMS Bridge Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-amber-500/15 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400">
+              <span className="text-amber-600 dark:text-amber-400">
                 <Phone className="w-4 h-4" />
               </span>
-              <span className="text-xs font-bold text-text-primary">Twilio SMS / Voice</span>
+              <span className="text-xs font-bold text-text-primary">SMS</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-mono">
               <span className={bridges?.sms.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
-              <span>{bridges?.sms.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
+              <span>{bridges?.sms.status === 'configured_verified' ? 'Live ready' :
+                bridges?.sms.status === 'sender_verification_required' ? 'Verify sender' :
+                bridges?.sms.status === 'disabled_by_workspace' ? 'Disabled in settings' :
+                bridges?.sms.status === 'callback_configuration_required' ? 'Callbacks required' :
+                'Not configured'}</span>
             </span>
           </div>
           <div>
@@ -331,15 +366,15 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Calendar Sync Card */}
-        <div className="p-4 rounded-xl bg-bg-raised border border-border-dim flex flex-col justify-between space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="py-3 border-b border-border-dim/60 flex flex-col justify-between space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-purple-500/15 dark:bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <span className="text-purple-600 dark:text-purple-400">
                 <Calendar className="w-4 h-4" />
               </span>
               <span className="text-xs font-bold text-text-primary">Calendar Booking</span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-purple-600 dark:text-purple-400 font-mono">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-1 text-[11px] text-purple-600 dark:text-purple-400 font-mono">
               <span className={bridges?.calendar.enabled ? "w-2 h-2 rounded-full bg-amber-500" : "w-2 h-2 rounded-full bg-slate-500"}></span>
               <span>{bridges?.calendar.status === 'configured_unverified' ? 'Configured · unverified' : 'Not configured'}</span>
             </span>
@@ -359,7 +394,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Left Column: Targeted Prospect Directory (5 cols) */}
-        <div className="lg:col-span-5 rounded-2xl bg-bg-raised border border-border-dim p-4 space-y-4">
+        <div className="lg:col-span-5 min-w-0 space-y-4 py-3">
           <div className="flex items-center justify-between pb-2 border-b border-border-dim">
             <div>
               <h3 className="text-sm font-bold text-text-primary">Harvested Prospect Directory</h3>
@@ -395,10 +430,10 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                   <div
                     key={ld.id}
                     onClick={() => setSelectedLead(ld)}
-                    className={`p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-3 ${
+                    className={`px-2 py-3 border-b border-border-dim/60 border-l-2 transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                       isSelected
-                        ? 'bg-amber-500/10 border-amber-500/60 shadow-sm'
-                        : 'bg-bg-base/60 border-border-dim hover:border-border-default'
+                        ? 'bg-amber-500/5 border-l-amber-500'
+                        : 'bg-transparent border-l-transparent hover:bg-bg-subtle/40'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
@@ -428,15 +463,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
         </div>
 
         {/* Right Column: Multi-Channel Composer & Dispatch Studio (7 cols) */}
-        <div className="lg:col-span-7 rounded-2xl bg-bg-raised border border-border-dim p-5 space-y-4">
+        <div className="lg:col-span-7 min-w-0 space-y-4 py-3 lg:border-l lg:border-border-dim lg:pl-6">
           {/* Channel Selector Tab Bar */}
-          <div className="flex items-center justify-between pb-3 border-b border-border-dim">
-            <div className="flex p-0.5 bg-bg-base border border-border-dim rounded-xl text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border-dim">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" role="group" aria-label="Draft channel">
               <button
                 type="button"
                 onClick={() => setActiveChannel('whatsapp')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  activeChannel === 'whatsapp' ? 'bg-emerald-600 text-white shadow' : 'text-text-secondary hover:text-text-primary'
+                aria-pressed={activeChannel === 'whatsapp'}
+                className={`inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-0 py-2 border-b-2 font-medium transition-colors cursor-pointer ${
+                  activeChannel === 'whatsapp' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
               >
                 <WhatsAppIcon className="w-3.5 h-3.5" />
@@ -445,32 +481,34 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               <button
                 type="button"
                 onClick={() => setActiveChannel('email')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  activeChannel === 'email' ? 'bg-sky-600 text-white shadow' : 'text-text-secondary hover:text-text-primary'
+                aria-pressed={activeChannel === 'email'}
+                className={`inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-0 py-2 border-b-2 font-medium transition-colors cursor-pointer ${
+                  activeChannel === 'email' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5" />
-                <span>Email Cadence</span>
+                <span>Email</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveChannel('sms')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  activeChannel === 'sms' ? 'bg-amber-600 text-white shadow' : 'text-text-secondary hover:text-text-primary'
+                aria-pressed={activeChannel === 'sms'}
+                className={`inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-0 py-2 border-b-2 font-medium transition-colors cursor-pointer ${
+                  activeChannel === 'sms' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
               >
                 <Phone className="w-3.5 h-3.5" />
-                <span>Twilio SMS</span>
+                <span>SMS</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveChannel('calendar')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                  activeChannel === 'calendar' ? 'bg-purple-600 text-white shadow' : 'text-text-secondary hover:text-text-primary'
-                }`}
+                disabled
+                title="Calendar booking is handled separately and is not available in this dispatch composer."
+                aria-label="Calendar"
+                className="inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-0 py-2 border-b-2 border-transparent font-medium text-text-tertiary opacity-60 cursor-not-allowed"
               >
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Booking</span>
+                <span>Calendar</span>
               </button>
             </div>
 
@@ -478,16 +516,26 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               type="button"
               disabled={isDrafting}
               onClick={handleAiDraft}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-accent-contrast font-black text-xs transition flex items-center gap-1.5 shadow cursor-pointer disabled:opacity-50"
+              className="inline-flex min-h-9 shrink-0 whitespace-nowrap items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors cursor-pointer disabled:opacity-50"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>{isDrafting ? 'Drafting...' : 'AI Polish with Gemini'}</span>
             </button>
           </div>
 
+          {activeChannel === 'whatsapp' && (
+            <div role="status" className="rounded-lg border border-border-dim bg-bg-base px-3 py-2 text-xs text-text-secondary">
+              WhatsApp outbound is not implemented. You can prepare a draft or record a simulation; no WhatsApp message will be sent.
+            </div>
+          )}
+          {activeChannel === 'sms' && !liveDispatchAvailable && (
+            <div role="status" className="rounded-lg border border-border-dim bg-bg-base px-3 py-2 text-xs text-text-secondary">
+              Live SMS is unavailable until this workspace has an enabled SMS policy, verified Twilio sender and HTTPS status/inbound callbacks. Simulation remains available.
+            </div>
+          )}
           {/* Active Target Banner */}
           {selectedLead && (
-            <div className="p-3 rounded-xl bg-bg-base border border-border-dim flex items-center justify-between text-xs">
+            <div className="py-3 border-y border-border-dim/60 flex items-center justify-between gap-3 text-xs">
               <div>
                 <span className="text-[10px] text-text-tertiary uppercase tracking-wider block font-semibold">Recipient</span>
                 <span className="font-bold text-text-primary">{selectedLead.businessName}</span>
@@ -501,6 +549,32 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               </div>
             </div>
           )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => openHalAssistantWithContext({
+                title: 'Outreach draft review',
+                source: 'outreach',
+                prompt: [
+                  'Review the current outreach draft for clarity, relevance, accuracy and tone. Suggest improvements and return a revised draft if useful.',
+                  'Draft-only request: do not send, schedule, simulate or dispatch anything. Do not create a contact record or change CRM status.',
+                  'Do not infer private recipient data. The recipient address and phone number are intentionally excluded.',
+                  `Channel: ${activeChannel}`,
+                  `Business: ${selectedLead?.businessName || 'not selected'}`,
+                  `City: ${selectedLead?.city || 'not recorded'}`,
+                  `Trade: ${selectedLead?.serviceType || 'not recorded'}`,
+                  `CRM status: ${selectedLead?.status || 'not recorded'}`,
+                  `Subject: ${redactAssistantContactDetails(subject).slice(0, 240) || 'not set'}`,
+                  `Draft body: ${redactAssistantContactDetails(message).slice(0, 4200) || 'empty'}`,
+                  `Operator guidance: ${redactAssistantContactDetails(customInstructions).slice(0, 800) || 'none'}`,
+                ].join('\n'),
+              })}
+              className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-accent hover:text-text-primary transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> Ask HAL to review draft
+            </button>
+          </div>
 
           {/* Subject Line (For Email / Calendar) */}
           {(activeChannel === 'email' || activeChannel === 'calendar') && (
@@ -519,12 +593,13 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
           {/* Message Body */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold text-text-secondary">Message Content</label>
+              <label htmlFor="engage-message-content" className="text-[11px] font-semibold text-text-secondary">Message Content</label>
               <span className="text-[10px] font-mono text-text-tertiary">
                 Variables: {'{{businessName}} · {{city}} · {{ownerName}}'}
               </span>
             </div>
             <textarea
+              id="engage-message-content"
               rows={8}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -541,25 +616,33 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
               onChange={(e) => setCustomInstructions(e.target.value)}
               className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-bg-base border border-border-dim text-text-primary placeholder-text-tertiary focus:outline-none focus:border-amber-400"
             />
-            <div className="flex items-center gap-1 rounded-lg border border-border-dim bg-bg-base p-1">
-            <button type="button" onClick={() => setDispatchMode('simulation')} className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'simulation' ? 'bg-bg-overlay text-text-primary' : 'text-text-secondary'}`}>Simulation</button>
-            <button type="button" onClick={() => setDispatchMode('live')} disabled={activeChannel !== 'email'} title={activeChannel === 'email' ? 'Send a real email through Resend' : 'Live sending is currently implemented for email only'} className={`px-3 py-1.5 rounded-md text-[11px] font-semibold ${dispatchMode === 'live' ? 'bg-amber-500 text-white' : 'text-text-secondary'} disabled:opacity-40 disabled:cursor-not-allowed`}>Live email</button>
+            <div className="flex items-center gap-4 border-b border-border-dim/70">
+            <button type="button" onClick={() => setDispatchMode('simulation')} className={`px-0 py-2 border-b-2 text-xs font-semibold ${dispatchMode === 'simulation' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'}`}>Simulation</button>
+            <button
+              type="button"
+              onClick={() => setDispatchMode('live')}
+              disabled={!liveDispatchAvailable}
+              title={liveDispatchAvailable ? (activeChannel === 'sms' ? 'Submit a consented SMS through the verified Twilio sender' : 'Submit an email through the configured Resend sender') : liveDispatchBlockedReason}
+              className={`px-0 py-2 border-b-2 text-xs font-semibold ${dispatchMode === 'live' ? 'border-accent text-accent' : 'border-transparent text-text-secondary hover:text-text-primary'} disabled:opacity-40 disabled:cursor-not-allowed`}
+            >
+              Live {activeChannel === 'sms' ? 'SMS' : activeChannel === 'email' ? 'email' : 'unavailable'}
+            </button>
           </div>
           <button
             type="button"
-            disabled={isDispatching || (dispatchMode === 'live' && activeChannel !== 'email')}
+            disabled={isDispatching || (dispatchMode === 'live' && !liveDispatchAvailable)}
             onClick={handleDispatch}
-            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-accent-contrast font-black text-xs transition flex items-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
+            className="px-4 py-2 rounded-sm bg-accent hover:bg-accent/90 text-accent-contrast font-semibold text-xs transition-colors flex items-center gap-2 shadow-none cursor-pointer disabled:opacity-50"
           >
             {isDispatching ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>{dispatchMode === 'live' ? 'Submitting email...' : 'Recording simulation...'}</span>
+                <span>{dispatchMode === 'live' ? (activeChannel === 'sms' ? 'Submitting SMS...' : 'Submitting email...') : 'Recording simulation...'}</span>
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                <span>{dispatchMode === 'live' ? 'Send real email' : 'Record simulated dispatch'}</span>
+                <span>{dispatchMode === 'live' ? (activeChannel === 'sms' ? 'Send real SMS' : 'Send real email') : 'Record simulated dispatch'}</span>
               </>
             )}
           </button>
@@ -568,7 +651,7 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
       </div>
 
       {/* ─── LIVE DISPATCH & CONVERSION AUDIT LEDGER ─── */}
-      <div className="rounded-2xl bg-bg-raised border border-border-dim p-5 space-y-3">
+      <div className="border-t border-border-dim/70 pt-4 space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-border-dim">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -602,7 +685,16 @@ export const UnifiedCommunicationsHub: React.FC<UnifiedCommunicationsHubProps> =
                 <div className="flex items-center gap-4 text-[11px]">
                   <span className="text-text-secondary font-mono hidden sm:inline">{item.providerId || 'Simulation only'}</span>
                   <span className="text-text-secondary font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' : item.status === 'submitted' ? 'Submitted to provider' : item.status === 'failed' ? 'Failed' : 'Simulation recorded'}
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {item.status === 'delivered' ? 'Delivered' :
+                      item.status === 'submitted' ? 'Submitted to provider' :
+                      item.status === 'processing' ? 'Sending' :
+                      item.status === 'queued' ? 'Scheduled' :
+                      item.status === 'retrying' ? 'Retry scheduled' :
+                      item.status === 'suppressed' ? 'Not sent: consent/policy' :
+                      item.status === 'failed' ? 'Failed' :
+                      item.status === 'dead_letter' ? 'Needs support review' :
+                      item.status === 'requires_manual_reconciliation' || item.status === 'unknown' ? 'Delivery status needs review' :
+                      'Simulation recorded'}
                   </span>
                   <span className="text-text-tertiary font-mono text-[10px]">
                     {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

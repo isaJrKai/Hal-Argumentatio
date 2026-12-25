@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const serverSource = readFileSync('server.ts', 'utf8');
+const healthRoutesSource = readFileSync('src/app/routes/healthRoutes.ts', 'utf8');
 
 function routeBetween(startMarker: string, endMarker: string): string {
   const start = serverSource.indexOf(startMarker);
@@ -17,7 +18,7 @@ describe('PostgreSQL-authoritative read failure behavior', () => {
     routeBetween("app.get('/api/campaigns'", "app.get('/api/campaigns/:id/performance'"),
     routeBetween("app.get('/api/recommendations'", "app.post('/api/recommendations/:id/approve'"),
     routeBetween("app.get('/api/forecasts'", "app.get('/api/learning-insights'"),
-    routeBetween("app.get('/api/learning-insights'", "// ─── SKILL SYSTEM ENDPOINTS"),
+    routeBetween("app.get('/api/learning-insights'", "registerToolRoutes(app, authenticate);"),
     routeBetween("app.get('/api/scheduler/jobs'", "app.post('/api/scheduler'")
   ];
 
@@ -31,7 +32,8 @@ describe('PostgreSQL-authoritative read failure behavior', () => {
   });
 
   it('includes password-reset storage in application readiness checks', () => {
-    const readinessRoute = routeBetween("app.get('/api/ready'", '// Public Link & Community Sandbox Status & Controls');
-    expect(readinessRoute).toContain("to_regclass('public.password_reset_tokens')");
+    expect(serverSource).toContain('registerHealthRoutes(app,');
+    expect(healthRoutesSource).toContain("'password_reset_tokens'");
+    expect(healthRoutesSource).toContain('to_regclass');
   });
 });

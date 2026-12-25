@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const pricingMarginCalculatorSkill: Skill = {
@@ -120,21 +121,12 @@ Please outline a 3-step action plan to maximize gross margins without compromisi
         systemPrompt,
         0.2
       );
-    } catch (err) {
-      console.error('NEMOTRON calculation failed, using fallback report.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### ACTION PLAN FOR MARGIN OPTIMIZATION
-
-1. **Implement Retainer-Based Billing with Built-In Hour Caps:**
-   - Transition overseas clients from fluid hourly billings to fixed-price monthly retainers with predefined hour caps (e.g. 30 hours per week). Any overage is charged at a premium rate. This stabilizes cash flow and guarantees profit spread.
-
-2. **Upsell High-Leverage Automation Add-ons:**
-   - Bundle low-maintenance software automations with raw talent placements. Incorporating workflow scripts can justify a higher markup while actually reducing the manual hours remote workers have to spend on repetitive chores, elevating client perceived value.
-
-3. **Recruit from High-Competency, Competitive Geographies:**
-   - Focus sourcing efforts specifically on regional hubs with top-tier technical universities and reliable infrastructure, ensuring high quality control, near-zero churn, and long client retention rates.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

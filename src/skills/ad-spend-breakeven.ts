@@ -1,4 +1,5 @@
 import { Skill } from './types';
+import { ToolUnavailableError } from './errors';
 import { generateResponse } from '../services/nemotron';
 
 export const adSpendBreakevenSkill: Skill = {
@@ -106,23 +107,12 @@ Draft a highly persuasive, numbers-driven proposal brief proving why this budget
         systemPrompt,
         0.2
       );
-    } catch (err) {
-      console.error('NEMOTRON calculations failed, using fallback report.', err);
+    } catch (error) {
+      throw new ToolUnavailableError('configured AI provider', error instanceof Error ? error.message : 'Provider request failed.');
     }
 
-    if (!reportText) {
-      reportText = `### PROPOSAL BRIEF: MATHEMATICAL PROJECTIONS
-
-Dear Executive,
-
-Based on your target parameters, committing to a **$${adSpend} monthly spend** carries a highly optimized risk profile. With an average cost per lead of **$${costPerLead}**, the campaign generates **${leads.toFixed(0)} top-funnel leads**. 
-
-Assuming a conservative **${meetRate}% lead-to-meeting rate** and a standard **${dRate}% closing rate**, we anticipate converting **${closedDeals.toFixed(1)} new closed deals** with an average contract value of **$${dValue}**. This generates a gross pipeline value of **$${grossRevenue.toLocaleString()}** and a solid **${roas.toFixed(1)}x Return on Ad Spend**.
-
-**Risk Mitigation Metrics:**
-To satisfy a absolute risk-neutral commitment, we have calculated your precise break-even threshold. Adjusting for your **${sMargin}% gross profit margin**, you only need to close **${breakEvenDealsNeeded.toFixed(1)} deals** out of the expected campaign leads to completely offset both your marketing budget and delivery fulfillment costs. This represents a minuscule **${(breakEvenDealsNeeded / leads * 100).toFixed(1)}% necessary conversion rate** of incoming leads to be entirely break-even. 
-
-We recommend proceeding with this allocation.`;
+    if (reportText.trim().length === 0) {
+      throw new ToolUnavailableError('configured AI provider', 'Provider returned an empty response.');
     }
 
     return {

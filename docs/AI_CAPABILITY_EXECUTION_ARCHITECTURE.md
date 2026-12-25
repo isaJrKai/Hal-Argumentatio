@@ -1,56 +1,80 @@
 # HAL Provider-Agnostic Capability Execution
 
+**Updated:** 12 December 2026
+
 ## Architecture contract
 
-HAL providers (Claude, Gemini and Nemotron) are interchangeable reasoning engines on the current shared tool surface. Nous Hermes remains a provider fallback only; it joins the shared capability surface after its authenticated MCP bridge is implemented. They do not own business permissions, tenant identity, or execution state. HAL owns those concerns through a shared capability registry, authenticated server-side execution callbacks, durable Work Queue tasks, Work History receipts, and approval gates.
+HAL providers supply reasoning. HAL owns tenant identity, business permissions, policy, execution state, work tasks, approval records and receipts. Provider tools are filtered from a shared capability registry, then revalidated by server-side dispatchers. A model cannot select or override the authenticated tenant.
 
-The registry in `src/services/ai/capabilityRegistry.ts` is the single catalogue for capabilities exposed to provider tool calling. Each capability records its stable ID, purpose, category, risk, status, and backing HAL dispatcher tools. Provider adapters receive the same active tool definitions; the server callback supplies the authenticated contractor ID. A model cannot select or override tenant scope.
+The registry at `src/services/ai/capabilityRegistry.ts` is the provider-visible catalogue. Active capability entries must map to real tools in `src/services/mcp/dispatcher.ts`. A registry entry does not by itself prove that a connected provider key is present or that a business operation succeeded.
 
-## Currently active capability groups
+## Currently exposed capability groups
 
-- Workspace context: bounded read of the authenticated tenant's business activity.
-- Work Queue: create/list work and execute only the existing bounded Hermes task path.
-- Financial intelligence: recorded financial health and deterministic what-if simulation.
-- Marketing intelligence: recorded campaign anomaly analysis.
-- Operating loop: inspect loop context and attach evidence.
-- Website connectivity: run a public DNS lookup and pinned, non-redirecting HTTP/TLS HEAD probe; optionally update an owned lead's SSL status and append Work History evidence.
+- **Workspace context:** bounded read of the authenticated tenant's business activity.
+- **Work Queue:** create and inspect tenant-owned work tasks; execute only the existing policy-checked Hermes task path.
+- **Financial intelligence:** calculations from recorded tenant financial data and deterministic what-if simulation.
+- **Marketing intelligence:** screening of recorded campaign performance for anomaly signals.
+- **Operating loop:** read loop context and attach evidence to an authenticated tenant loop.
+- **Territory search:** search business candidates by location and niche. Search does not automatically import a prospect or contact it.
+- **Website connectivity:** bounded public DNS and pinned HTTP/TLS evidence with explicit limitations.
 
-The registry does not create new powers by itself. Every active entry must map to a real dispatcher implementation. Existing dispatcher validation, task ownership, approval checks, and audit events remain authoritative.
+Provider tool execution always uses the authenticated server callback. Existing dispatcher input validation, tenant ownership checks, task policies, approvals and evidence events remain authoritative.
 
-## Planned website execution capabilities
+## Website audit: UI versus AI tool surface
 
-The full website-review workflow remains planned. The active `websites.audit.connectivity` capability is intentionally narrow: it measures public DNS and pinned HTTP/TLS reachability only. It does not crawl page content or claim PageSpeed, Lighthouse, SEO, mobile, accessibility, or conversion findings.
+The repository now contains two different levels of website inspection, and they must not be conflated:
 
-The following entries are deliberately marked `planned` and expose no provider tools yet:
+### Active authenticated application workflow
 
-1. **Full website audit** — safely crawl and inspect a public website, report exactly which measurements ran, and distinguish measured facts from inferred recommendations.
-2. **Website redesign** — use business context and verified site evidence to produce a versioned draft in Landing Page Studio. Claude, Gemini and Nemotron should be selectable as reasoning providers through the same execution contract. Hermes can join after its tenant-scoped MCP bridge is delivered. Iteration must preserve the source evidence and draft history.
-3. **Website publishing** — require an explicit human approval tied to the exact artifact/version hash. Publishing must be a separate executor, not a side effect of generation or saving a draft.
+`POST /api/audit/website` is used by the authenticated application, including the territory/map prospect workflow. It performs:
 
-## Execution lifecycle
+- Public DNS and HTTP/TLS reachability checks with address validation and bounded requests.
+- Homepage HTML inspection: title, meta description, canonical URL, H1 structure, viewport declaration, document language, robots directives, structured data, links and image alt text.
+- Root `robots.txt` and `sitemap.xml` inspection.
+- A bounded sample of up to four same-origin sitemap pages, respecting the inspected robots exclusions.
+- Google PageSpeed Insights / Lighthouse mobile and desktop requests for performance, SEO, accessibility and best-practices categories, when those measurements are returned.
 
-A future long-running capability should follow this lifecycle:
+The route reports exactly which measurements were available. It does not measure search rankings, organic traffic, real-user field metrics, conversions, lead-loss or revenue impact. A failed or rate-limited PageSpeed request is `unavailable`; HAL must not invent replacement scores.
 
-`requested → queued → running → awaiting_approval (when required) → completed | failed | cancelled`
+### Provider-visible website tools
 
-Each transition must be tenant-scoped and recorded with a correlation ID. Jobs should expose bounded progress and structured outputs. Retries must be idempotent or guarded by a durable claim. Approval must bind to the exact action and artifact version; changing the artifact invalidates prior approval.
+The registry exposes only `websites.audit.connectivity` as an active AI tool. `websites.audit.full` remains `planned` and is not given to provider tool calling. This keeps the full HTML/sitemap/PageSpeed workflow inside the bounded application route until its AI-facing executor, policy and tenant-isolation tests are explicitly delivered.
 
-## Security invariants
+## Landing-page and new site-builder distinction
 
-- Tenant IDs come only from the authenticated server session.
-- Provider tool schemas are generated from the registry, but execution is always revalidated by the dispatcher.
-- No arbitrary URL fetch, shell, filesystem, SQL, or unrestricted browser capability is exposed to a model.
-- External communication, spend, contracts, deletion, and publishing remain approval-gated.
-- Tool success is reported only after a confirmed execution receipt.
-- Planned capabilities are not exposed until their executors and tenant-isolation tests exist.
+The existing Landing Page Studio has authenticated generate/save/publish routes. Saved artifacts are tenant-owned; lead-grounded pages require current network/grounding evidence and human confirmation of the business identity. The server renders from validated configuration and binds publication to the saved version hash. Saving a draft is not approval to publish.
+
+A separate typed site-builder engine exists under `src/siteBuilder/`. It provides registered skills, profile/context validation, pipeline and rendering code, truth checks and a version-bound publishing governance contract. The current `WEBSITE_PUBLISH_CAPABILITY` declares:
+
+- `enabledByDefault: false`
+- `routeMounted: false`
+- `requiresApproval: true`
+- `approvalBinding: site_version.content_hash`
+
+Those modules are not proof that the new site-builder publisher is available in the production UI/API. Do not expose it as a live publishing executor until its route, persistence adapter, deployment executor, approval binding and browser/integration acceptance tests are connected.
+
+## Execution lifecycle and safety invariants
+
+A future long-running capability should follow:
+
+`requested → queued → running → awaiting_approval → completed | failed | cancelled`
+
+Every transition must be tenant-scoped and recorded with a correlation ID. Long-running work must use idempotent commands or durable fenced claims. Approval must bind to the exact action and artifact version; modifying the payload invalidates prior approval.
+
+- Tenant identity comes only from authenticated server context.
+- Tool schemas may be generated from the registry, but dispatchers revalidate inputs and permissions.
+- No arbitrary shell, filesystem, SQL or unrestricted browser capability is exposed to a model.
+- External communications, spend, contracts, deletion and publishing remain policy/approval gated.
+- External provider acceptance is not delivery. Ambiguous provider outcomes require reconciliation, not blind retry.
+- Tool success is reported only after the corresponding execution receipt or provider result has been persisted.
+- Planned capabilities are not exposed until their executor and tenant-isolation coverage exist.
 
 ## Delivery sequence
 
-1. Central registry and provider-neutral tool exposure (this change).
-2. Expand website audit beyond the active DNS/HTTP/TLS connectivity probe, with SSRF protections and measured coverage.
-3. Provider-neutral landing-page draft generation and revision, with artifact ownership and version receipts.
-4. Durable job progress and review UI for multi-step agent work.
-5. Explicit version-bound publishing approval and publish receipt.
-6. Connect the same capability interface to the private Nous runtime through a short-lived tenant-scoped bridge.
+1. Maintain the provider-neutral registry and server-owned dispatch boundary.
+2. Keep the UI's measured website audit distinct from the provider-visible connectivity tool; add a full audit tool only after a policy-checked executor is ready.
+3. Continue migrating legacy Landing Page Studio behaviour into the typed site-builder pipeline without removing the current working draft path.
+4. Connect version-bound publishing only after the route, quality evidence, tenant ownership, approval and deployment receipt are all wired and tested.
+5. Preserve the same tenant and approval contract for any Nous Hermes agent-runtime integration.
 
-This change establishes the registry and does not claim that the planned website audit/redesign/publishing workflow is already operational.
+This document describes the capability architecture at the inspected revision. Provider credentials and successful real-world business outcomes require separate verification.

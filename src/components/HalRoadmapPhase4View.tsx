@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Bot, 
@@ -51,7 +52,7 @@ export const HalRoadmapPhase4View: React.FC = () => {
     setIsLoading(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase4/status', {
+      const res = await apiFetch('/api/roadmap/phase4/status', {
         headers: {
           'Authorization': `Bearer ${token}`
         }
@@ -79,7 +80,7 @@ export const HalRoadmapPhase4View: React.FC = () => {
     setIsExecutingConsensus(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase4/run-consensus', {
+      const res = await apiFetch('/api/roadmap/phase4/run-consensus', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ topic: newTopic })
@@ -108,7 +109,7 @@ export const HalRoadmapPhase4View: React.FC = () => {
     setIsRecalibrating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase4/recalibrate-weights', {
+      const res = await apiFetch('/api/roadmap/phase4/recalibrate-weights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }
       });
@@ -127,7 +128,7 @@ export const HalRoadmapPhase4View: React.FC = () => {
     setIsArbitrating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase4/execute-arbitrage', {
+      const res = await apiFetch('/api/roadmap/phase4/execute-arbitrage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ arbitrageId: arbId })
@@ -153,7 +154,7 @@ export const HalRoadmapPhase4View: React.FC = () => {
     setIsArbitrating(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || localStorage.getItem('hal_auth_token') || '';
-      const res = await fetch('/api/roadmap/phase4/arbitrage/evaluate', {
+      const res = await apiFetch('/api/roadmap/phase4/arbitrage/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({

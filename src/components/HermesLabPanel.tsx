@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -198,7 +199,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchEngineStatus = async () => {
     try {
-      const res = await fetch('/api/hermes/status', {
+      const res = await apiFetch('/api/hermes/status', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -212,7 +213,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchCatalog = async () => {
     try {
-      const res = await fetch('/api/hermes/catalog', {
+      const res = await apiFetch('/api/hermes/catalog', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -235,7 +236,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchArtifacts = async () => {
     try {
-      const res = await fetch('/api/hermes/artifacts', {
+      const res = await apiFetch('/api/hermes/artifacts', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -253,7 +254,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchDiagnostics = async () => {
     try {
-      const res = await fetch('/api/hermes/diagnostics', {
+      const res = await apiFetch('/api/hermes/diagnostics', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -267,7 +268,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const fetchMessages = async () => {
     try {
-      const res = await fetch('/api/hermes/chat', {
+      const res = await apiFetch('/api/hermes/chat', {
         headers: getAuthHeaders()
       });
       if (res.ok) {
@@ -317,7 +318,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
-      const res = await fetch('/api/hermes/chat', {
+      const res = await apiFetch('/api/hermes/chat', {
         method: 'POST',
         headers: getAuthHeaders({
           'Content-Type': 'application/json'
@@ -377,6 +378,37 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
     setPromptOverride(tool.defaultPrompt || '');
   };
 
+  const waitForHermesTask = async (taskId: string) => {
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      const response = await apiFetch('/api/work-tasks?limit=100', {
+        headers: getAuthHeaders()
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(body.error || 'Unable to check Hermes task progress.');
+      }
+      const task = Array.isArray(body.tasks)
+        ? body.tasks.find((item: any) => item.id === taskId)
+        : null;
+      if (!task) {
+        throw new Error('The Hermes task is not visible in this workspace queue.');
+      }
+      if (task.status === 'completed') return task;
+      if (task.status === 'failed') {
+        throw new Error(task.errorMessage || 'Hermes could not complete this task. Check its execution receipt in Work Queue.');
+      }
+      if (task.status === 'awaiting_approval') {
+        throw new Error('This task is waiting for human approval in Work Queue.');
+      }
+      if (task.status === 'cancelled') {
+        throw new Error('This Hermes task was cancelled.');
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    return null;
+  };
+
   const handleExecuteTool = async () => {
     if (!selectedTool || executing) return;
     setExecuting(true);
@@ -392,7 +424,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
     try {
       // Every Lab generation now enters the durable queue before Hermes executes it.
-      const queueResponse = await fetch('/api/work-tasks', {
+      const queueResponse = await apiFetch('/api/work-tasks', {
         method: 'POST',
         headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -420,7 +452,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
         });
         return;
       }
-      if (queued.task.status !== 'queued') {
+      if (!['queued', 'running'].includes(queued.task.status)) {
         toast({
           title: 'Hermes task not started',
           message: `The existing task is currently ${queued.task.status}. Check Work Queue for its execution state.`,
@@ -429,34 +461,28 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
         return;
       }
 
-      const executionResponse = await fetch('/api/mcp', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id: `hermes-lab-${queued.task.id}`,
-          method: 'tools/call',
-          params: {
-            name: 'hal_execute_hermes_work_task',
-            arguments: { taskId: queued.task.id }
-          }
-        })
-      });
-      const execution = await executionResponse.json().catch(() => ({}));
-      if (!executionResponse.ok || execution.error) {
-        throw new Error(execution.error?.message || 'Hermes could not execute the queued task. Check Work Queue for its current state.');
+      // The persistent Hermes queue worker owns execution. The UI only observes
+      // the durable task and receipt; it does not race the worker with a second claim.
+      const completedTask = await waitForHermesTask(queued.task.id);
+      if (!completedTask) {
+        toast({
+          title: 'Hermes is still working',
+          message: 'The task remains in Work Queue. You can leave this screen and return to its recorded result.',
+          type: 'info'
+        });
+        return;
       }
 
-      const result = execution.result?.structuredData;
-      if (!result?.success || !result?.receipt?.artifactId) {
-        throw new Error('Hermes returned no verified artifact receipt. Check Work Queue before retrying.');
+      const result = completedTask.output;
+      if (!result?.artifactId) {
+        throw new Error('Hermes completed without a verified artifact receipt. Check Work Queue before retrying.');
       }
 
       await fetchArtifacts();
-      const artifactResponse = await fetch('/api/hermes/artifacts', { headers: getAuthHeaders() });
+      const artifactResponse = await apiFetch('/api/hermes/artifacts', { headers: getAuthHeaders() });
       const artifactData = await artifactResponse.json().catch(() => ({}));
       const savedArtifact = Array.isArray(artifactData.artifacts)
-        ? artifactData.artifacts.find((artifact: LabArtifact) => artifact.id === result.receipt.artifactId)
+        ? artifactData.artifacts.find((artifact: LabArtifact) => artifact.id === result.artifactId)
         : null;
       if (!savedArtifact) {
         throw new Error('Hermes completed the task, but the saved artifact could not be reloaded. The execution receipt is in Work Queue.');
@@ -574,7 +600,7 @@ export default function HermesLabPanel({ token }: { token: string | null }) {
 
   const triggerDiagnosticScan = async () => {
     try {
-      const res = await fetch('/api/hermes/diagnostics/scan', {
+      const res = await apiFetch('/api/hermes/diagnostics/scan', {
         method: 'POST',
         headers: getAuthHeaders()
       });

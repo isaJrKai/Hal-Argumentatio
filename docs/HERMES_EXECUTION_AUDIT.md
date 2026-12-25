@@ -76,3 +76,17 @@ Gemini and Nemotron remain model providers used by conversational function-calli
 ## Verification boundary
 
 The PostgreSQL integration tests cover atomic one-winner claims, tenant isolation, approval and attempt limits, attempt-scoped heartbeats, and stale-lease failure receipts. These tests run against the CI PostgreSQL service. They do not constitute a live production database or browser E2E test. Production execution remains unverified until an operator performs the acceptance workflow against the deployed app and confirms the corresponding task, artifact and Work History records.
+
+ 
+## Production execution update — 13 December 2026
+
+The earlier finding above records the state of the executor when that audit was written. The production branch now includes a supervised Hermes queue poller in the existing orchestration-worker process:
+
+- `scripts/run-orchestration-worker.ts` starts both the established multi-step workflow worker and the Hermes Work Queue worker after database migration/readiness checks.
+- `src/services/hermesQueueWorker.ts` polls only queued `hermes_lab_asset` and `hermes_agent_task` tasks explicitly assigned to Hermes. It does not claim Gemini/Nemotron provider-only tasks.
+- Approval is checked before execution; the worker calls the existing `hal_execute_hermes_work_task` dispatcher, which retains the atomic tenant-scoped claim, attempt fencing, heartbeat, idempotency/recovery and authoritative task receipt.
+- The queue worker processes one Hermes task at a time by default, ordered by priority and age, and publishes a `hermes-task-queue` heartbeat. Unsupported work remains queued for a supported owner; it is not relabelled as running.
+- The Hermes Lab UI now observes the durable task receipt rather than issuing a second execution claim. The Work Queue refreshes while Hermes tasks are queued or running.
+- The official Nous Hermes API server remains an optional conversational provider fallback. It is not the queue worker and its production endpoint is not assumed to be configured.
+
+This is implementation evidence, not yet production acceptance evidence. The acceptance gate remains a successful live deployment, a healthy `hermes-task-queue` heartbeat, and a real authenticated task that completes with a tenant-scoped receipt and artifact/message association.

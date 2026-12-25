@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import {
   Zap,
@@ -107,7 +108,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsLoadingQueue(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/outbox-queue', {
+      const res = await apiFetch('/api/roadmap/phase3/outbox-queue', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -125,7 +126,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsDispatchingLive(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/live-dispatch', {
+      const res = await apiFetch('/api/roadmap/phase3/live-dispatch', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -177,7 +178,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/status', {
+      const res = await apiFetch('/api/roadmap/phase3/status', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -200,7 +201,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsVerifying(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/verify', {
+      const res = await apiFetch('/api/roadmap/phase3/verify', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -223,7 +224,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsTriggeringSequence(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/trigger-sequence', {
+      const res = await apiFetch('/api/roadmap/phase3/trigger-sequence', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -253,7 +254,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsProcessingOutbox(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/process-outbox', {
+      const res = await apiFetch('/api/roadmap/phase3/process-outbox', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -276,7 +277,7 @@ export const HalRoadmapPhase3View: React.FC = () => {
     try {
       setIsRunningScheduler(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/run-scheduler', {
+      const res = await apiFetch('/api/roadmap/phase3/run-scheduler', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

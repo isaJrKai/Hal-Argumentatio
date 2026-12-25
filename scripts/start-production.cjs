@@ -44,8 +44,14 @@ function startWorker() {
     }, delay);
   });
 
-  worker.once('spawn', () => {
-    workerRestartDelayMs = 5000;
+  const thisWorker = worker;
+  const stableWorkerTimer = setTimeout(() => {
+    if (worker === thisWorker) workerRestartDelayMs = 5000;
+  }, 60000);
+  stableWorkerTimer.unref();
+
+  worker.once('exit', () => {
+    clearTimeout(stableWorkerTimer);
   });
 }
 

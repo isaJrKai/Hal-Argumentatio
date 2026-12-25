@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import {
   Send,
@@ -111,7 +112,7 @@ export const LiveOutboxDeliveryBridge: React.FC = () => {
   const fetchVerifiedLeads = async () => {
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token') || '';
-      const res = await fetch('/api/leads', {
+      const res = await apiFetch('/api/leads', {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       if (!res.ok) throw new Error(`Lead request failed (${res.status})`);
@@ -140,7 +141,7 @@ export const LiveOutboxDeliveryBridge: React.FC = () => {
     try {
       setIsLoadingQueue(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/outbox-queue', {
+      const res = await apiFetch('/api/roadmap/phase3/outbox-queue', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -166,7 +167,7 @@ export const LiveOutboxDeliveryBridge: React.FC = () => {
 
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/live-dispatch', {
+      const res = await apiFetch('/api/roadmap/phase3/live-dispatch', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -201,7 +202,7 @@ export const LiveOutboxDeliveryBridge: React.FC = () => {
     setIsDrainingOutbox(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase3/process-outbox', {
+      const res = await apiFetch('/api/roadmap/phase3/process-outbox', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

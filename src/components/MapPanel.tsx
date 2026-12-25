@@ -1,6 +1,11 @@
+import { apiFetch } from '../lib/apiClient';
+import { openHalAssistantWithContext } from '../lib/halAssistantContext';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Lead } from '../types';
 import LeadMap, { type TerritorySearchCandidate } from './LeadMap';
+
+const territoryCandidateKey = (candidate: TerritorySearchCandidate) =>
+  `${candidate.businessName.trim().toLowerCase()}|${candidate.city.trim().toLowerCase()}|${(candidate.websiteUrl || '').trim().toLowerCase()}|${candidate.latitude ?? ''},${candidate.longitude ?? ''}`;
 import { 
   saveLeadsToIndexedDB, 
   getLeadsFromIndexedDB, 
@@ -70,6 +75,8 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
   const [territoryResults, setTerritoryResults] = useState<TerritorySearchCandidate[]>([]);
   const [territorySearchStatus, setTerritorySearchStatus] = useState<string | null>(null);
   const [isSearchingTerritory, setIsSearchingTerritory] = useState(false);
+  const [auditingCandidateId, setAuditingCandidateId] = useState<string | null>(null);
+  const [websiteAuditByCandidate, setWebsiteAuditByCandidate] = useState<Record<string, any>>({});
 
 
   // IndexedDB Caching & Offline Fallback state
@@ -125,7 +132,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     try {
       for (let index = 0; index < batches.length; index++) {
         setGeocodingProgress(`Geoapify batch ${index + 1}/${batches.length} · ${batches[index].length} businesses`);
-        const response = await fetch('/api/leads/geocode', {
+        const response = await apiFetch('/api/leads/geocode', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -216,7 +223,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
   const logEvent = async (action: string, details: string) => {
     if (!token) return;
     try {
-      await fetch('/api/system/audit-logs', {
+      await apiFetch('/api/system/audit-logs', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -259,14 +266,16 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     setTerritorySearchStatus(`Searching for ${niche} in ${city}…`);
     setTerritoryResults([]);
     try {
-      const response = await fetch('/api/maps/territory-search', {
+      const response = await apiFetch('/api/maps/territory-search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ city, niche, limit: 30, activeAi: localStorage.getItem('hal_active_ai') || 'gemini' })
+        body: JSON.stringify({ city, niche, limit: 50 })
       });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Territory search failed.');
-      const results = Array.isArray(data.results) ? data.results : [];
+      const results = Array.isArray(data.results)
+        ? data.results.map((item: TerritorySearchCandidate) => ({ ...item, toolRunId: data.toolRunId }))
+        : [];
       setTerritoryResults(results);
       setTerritorySearchStatus(`${results.length} candidates · ${results.filter((item: TerritorySearchCandidate) => item.latitude != null && item.longitude != null).length} located · Reviews ${data.providers?.reviews || 'unavailable'}`);
       if (!results.length) setTerritorySearchStatus(`No candidates found for ${niche} in ${city}. Try a broader trade or nearby city.`);
@@ -278,13 +287,62 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
     }
   }, [token, cityFilter]);
 
+  const handleAuditCandidateWebsite = useCallback(async (candidate: TerritorySearchCandidate) => {
+    if (!token) {
+      setTerritorySearchStatus('Sign in to audit prospect websites.');
+      return;
+    }
+    if (!candidate.websiteUrl) {
+      setTerritorySearchStatus(`${candidate.businessName} has no sourced website URL to audit.`);
+      return;
+    }
+    const candidateKey = territoryCandidateKey(candidate);
+    setAuditingCandidateId(candidateKey);
+    try {
+      const response = await apiFetch('/api/audit/website', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          url: candidate.websiteUrl,
+          businessName: candidate.businessName,
+          city: candidate.city,
+          niche: candidate.serviceType
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || data.success === false) throw new Error(data.error || 'Website audit failed.');
+      setWebsiteAuditByCandidate(current => ({ ...current, [candidateKey]: data }));
+      const auditSummary = {
+        seoScore: typeof data.seoHealthScore === 'number' ? data.seoHealthScore : null,
+        seoScoreSource: data.seoScoreSource || 'unavailable',
+        pageSpeedStatus: data.pageSpeedStatus || 'unavailable',
+        mobilePerformanceScore: typeof data.pageSpeedAudit?.mobile?.performanceScore === 'number' ? data.pageSpeedAudit.mobile.performanceScore : null,
+        accessibilityScore: typeof data.pageSpeedAudit?.mobile?.accessibilityScore === 'number' ? data.pageSpeedAudit.mobile.accessibilityScore : null,
+        issueCount: Array.isArray(data.identifiedVulnerabilities) ? data.identifiedVulnerabilities.length : 0,
+        pagesCrawled: typeof data.technicalSeoAudit?.pagesCrawled === 'number' ? data.technicalSeoAudit.pagesCrawled : 0,
+        issues: Array.isArray(data.identifiedVulnerabilities) ? data.identifiedVulnerabilities.slice(0, 4) : []
+      };
+      setTerritoryResults(current => current.map(item =>
+        territoryCandidateKey(item) === candidateKey ? { ...item, websiteAuditSummary: auditSummary } : item
+      ));
+      const seo = data.seoHealthScore == null ? 'not measured' : `${data.seoHealthScore}/100`;
+      setTerritorySearchStatus(`Inspected ${candidate.businessName}: technical SEO ${seo}; PageSpeed status ${data.pageSpeedStatus || 'unknown'}.`);
+    } catch (error: any) {
+      setTerritorySearchStatus(error?.message || 'Website audit failed.');
+    } finally {
+      setAuditingCandidateId(null);
+    }
+  }, [token]);
+
   const handleImportTerritoryResult = useCallback(async (candidate: TerritorySearchCandidate) => {
     if (!token) throw new Error('Sign in before importing prospects.');
-    const response = await fetch('/api/leads/ingest', {
+    const response = await apiFetch('/api/leads/ingest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         leads: [{
+          toolRunId: candidate.toolRunId,
+          placeId: candidate.placeId,
           businessName: candidate.businessName,
           city: candidate.city,
           serviceType: candidate.serviceType,
@@ -299,6 +357,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           groundingEvidence: {
             ...(candidate.groundingEvidence || {}),
             source: 'hal_territory_search',
+            ...(websiteAuditByCandidate[territoryCandidateKey(candidate)]?.technicalSeoAudit ? { websiteTechnicalAudit: websiteAuditByCandidate[territoryCandidateKey(candidate)].technicalSeoAudit } : {}),
             latitude: candidate.latitude,
             longitude: candidate.longitude,
             locationSource: candidate.locationSource,
@@ -338,7 +397,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       setTerritorySearchStatus(`${candidate.businessName} already exists in CRM or was skipped as a duplicate.`);
     }
     logEvent('MAP_TERRITORY_PROSPECT_IMPORTED', `Imported ${candidate.businessName} from territory search.`);
-  }, [token]);
+  }, [token, websiteAuditByCandidate]);
 
   // Add a point while drawing polygon
   const handleAddZonePoint = (point: { lat: number; lng: number }) => {
@@ -480,7 +539,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
       for (const leadId of selectedLeadIds) {
         const lead = displayLeads.find(item => item.id === leadId);
         if (!lead) continue;
-        const response = await fetch('/api/work-tasks', {
+        const response = await apiFetch('/api/work-tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({
@@ -527,6 +586,43 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const verificationCounts = filteredLeads.reduce<Record<string, number>>((counts, lead) => {
+                const key = lead.verificationStatus || 'not recorded';
+                counts[key] = (counts[key] || 0) + 1;
+                return counts;
+              }, {});
+              const coverage = filteredLeads.slice(0, 30).map(lead => ({
+                business: lead.businessName,
+                city: lead.city,
+                trade: lead.serviceType,
+                status: lead.status,
+                verification: lead.verificationStatus || 'not recorded',
+                dnsVerified: Boolean(lead.dnsVerified),
+                websiteRecorded: Boolean(lead.websiteUrl),
+                synthetic: Boolean(lead.isSynthetic || lead.sourceType === 'synthetic_fallback'),
+              }));
+              openHalAssistantWithContext({
+                title: 'Territory and prospect review',
+                source: 'territory-map',
+                prompt: [
+                  'Review this filtered prospect and territory summary. Identify geographic gaps, verification quality issues and next research priorities. Distinguish counted records from unverified or synthetic entries.',
+                  'Analysis only. Do not discover, import, queue, contact or modify prospects from this hand-off.',
+                  `City filter: ${cityFilter}`,
+                  `Status filter: ${statusFilter}`,
+                  `Filtered prospects: ${filteredLeads.length}`,
+                  `Mapped prospects: ${mappedLeadsForMap.length}`,
+                  `Verification counts: ${JSON.stringify(verificationCounts)}`,
+                  'Sample of filtered records (maximum 30): ' + JSON.stringify(coverage),
+                ].join('\n'),
+              });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent/15"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Ask HAL
+          </button>
           {!isOnline && (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-500">
               <WifiOff className="w-4 h-4" />
@@ -555,6 +651,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           <div className="flex flex-wrap items-center gap-2">
             {/* Zone Filter Dropdown */}
             <select
+              aria-label="Filter by service area"
               value={activeZoneId}
               onChange={(e) => setActiveZoneId(e.target.value)}
               className="bg-bg-subtle border border-border-dim rounded-sm px-2.5 py-1 text-xs text-text-primary focus:outline-none focus:border-brand"
@@ -607,6 +704,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
                   className="bg-bg-subtle border border-border-dim rounded-sm px-2 py-1 text-xs text-text-primary placeholder:text-text-dim w-36"
                 />
                 <select
+                  aria-label="New service area colour"
                   value={newZoneColor}
                   onChange={(e) => setNewZoneColor(e.target.value)}
                   className="bg-bg-subtle border border-border-dim rounded-sm px-2 py-1 text-xs text-text-primary"
@@ -688,6 +786,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-text-secondary uppercase">City</label>
             <select
+              aria-label="Filter map by city"
               value={cityFilter}
               onChange={(e) => {
                 setCityFilter(e.target.value);
@@ -697,18 +796,34 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               className="w-full bg-bg-subtle border border-border-dim hover:border-text-secondary/30 rounded-sm p-2 text-xs text-text-primary focus:outline-none focus:border-brand transition-colors cursor-pointer"
             >
               <option value="all">All cities</option>
-              {Object.keys(cityCounts).map(city => (
-                <option key={city} value={city.toLowerCase()}>
-                  {(city || 'TERRITORY').toUpperCase()} ({cityCounts[city]} leads)
-                </option>
-              ))}
-            </select>
+              {['North America', 'Africa', 'Europe', 'China', 'Middle East', 'Other markets'].map(region => {
+                const regionCities = CITIES_CONFIG.filter((city, index, items) => {
+                  const unique = items.findIndex(item => item.name === city.name) === index;
+                  const cityRegion = city.marketRegion || (city.country === 'USA' || city.country === 'Canada' ? 'North America' : 'Other markets');
+                  return unique && cityRegion === region;
+                });
+                return regionCities.length ? (
+                  <optgroup key={region} label={region}>
+                    {regionCities.map(city => (
+                      <option key={city.id} value={city.name.toLowerCase()}>{city.name} · {city.country}</option>
+                    ))}
+                  </optgroup>
+                ) : null;
+              })}
+              {Object.keys(cityCounts)
+                .filter(city => !CITIES_CONFIG.some(configured => configured.name.toLowerCase() === city.toLowerCase()))
+                .sort((a, b) => a.localeCompare(b))
+                .map(city => (
+                  <option key={city.toLowerCase()} value={city.toLowerCase()}>{city} · CRM</option>
+                ))}
+              </select>
           </div>
 
           {/* Status Selector */}
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold text-text-secondary uppercase">Prospect status</label>
             <select
+              aria-label="Filter map by prospect status"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -761,6 +876,7 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
               </span>
             </label>
             <select
+              aria-label="Map data overlay"
               value={activeOverlay}
               onChange={(e) => {
                 setActiveOverlay(e.target.value);
@@ -776,6 +892,54 @@ export default function MapPanel({ leads, token, onOpenWorkQueue }: MapPanelProp
           </div>
         </div>
       </div>
+
+      {territoryResults.length > 0 && (
+        <details className="bg-bg-raised border border-border-dim rounded-sm p-3">
+          <summary className="cursor-pointer text-xs font-mono font-bold text-text-primary">
+            DISCOVERED BUSINESSES · {territoryResults.length} candidates · inspect websites before importing
+          </summary>
+          <div className="mt-3 divide-y divide-border-dim/50">
+            {territoryResults.map(candidate => {
+              const candidateKey = territoryCandidateKey(candidate);
+              const audit = websiteAuditByCandidate[candidateKey];
+              const technical = audit?.technicalSeoAudit;
+              const mobilePageSpeed = audit?.pageSpeedAudit?.mobile;
+              const desktopPageSpeed = audit?.pageSpeedAudit?.desktop;
+              return (
+                <div key={candidateKey} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-text-primary truncate">{candidate.businessName}</p>
+                    <p className="text-[10px] text-text-secondary">{candidate.city} · {candidate.serviceType} · {candidate.websiteUrl || 'No website found'}</p>
+                    {audit && (
+                      <p className="mt-1 text-[10px] text-text-secondary">
+                        {audit.dnsResolved ? 'DNS verified' : 'DNS not verified'} · {audit.sslStatus} TLS · {audit.seoScoreSource === 'lighthouse_mobile' ? 'Lighthouse SEO' : 'Homepage checklist'} {audit.seoHealthScore == null ? 'not measured' : `${audit.seoHealthScore}/100`}
+                      </p>
+                    )}
+                    {technical?.issues?.length > 0 && <p className="text-[10px] text-amber-400 mt-1">{technical.issues.slice(0, 3).join(' · ')}</p>}
+                    {technical && <p className="text-[9px] text-text-dim mt-1">{technical.pagesCrawled} pages inspected · homepage plus bounded sitemap sample</p>}
+                    {audit && (
+                      <div className="text-[9px] text-text-dim mt-1 space-y-0.5">
+                        <p>PageSpeed: {audit.pageSpeedStatus || 'unavailable'} · mobile performance {mobilePageSpeed?.performanceScore == null ? '—' : `${mobilePageSpeed.performanceScore}/100`} · accessibility {mobilePageSpeed?.accessibilityScore == null ? '—' : `${mobilePageSpeed.accessibilityScore}/100`} · desktop {desktopPageSpeed?.performanceScore == null ? '—' : `${desktopPageSpeed.performanceScore}/100`}</p>
+                        {mobilePageSpeed?.metrics && <p>Mobile lab: LCP {mobilePageSpeed.metrics.largestContentfulPaintMs == null ? '—' : `${(mobilePageSpeed.metrics.largestContentfulPaintMs / 1000).toFixed(1)}s`} · CLS {mobilePageSpeed.metrics.cumulativeLayoutShift == null ? '—' : mobilePageSpeed.metrics.cumulativeLayoutShift.toFixed(2)} · TBT {mobilePageSpeed.metrics.totalBlockingTimeMs == null ? '—' : `${Math.round(mobilePageSpeed.metrics.totalBlockingTimeMs)}ms`}</p>}
+                        {mobilePageSpeed?.opportunities?.length > 0 && <p className="text-amber-400">{mobilePageSpeed.opportunities.slice(0, 2).join(' · ')}</p>}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleAuditCandidateWebsite(candidate)}
+                    disabled={!candidate.websiteUrl || auditingCandidateId === candidateKey}
+                    className="shrink-0 rounded-sm border border-brand/50 px-3 py-1.5 text-[10px] font-mono font-bold text-brand disabled:opacity-40"
+                  >
+                    {auditingCandidateId === candidateKey ? 'AUDITING…' : audit ? 'RECHECK SITE' : 'AUDIT WEBSITE'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[9px] text-text-dim">Technical SEO checks cover the homepage only. PageSpeed, Core Web Vitals, full-site crawling, rankings, traffic and conversion are not measured.</p>
+        </details>
+      )}
 
       {/* PRIMARY GRID - LIST + MAP */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 min-w-0">

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const app = readFileSync('src/App.tsx', 'utf8');
+const navigation = readFileSync('src/app/navigation.ts', 'utf8');
+const chrome = readFileSync('src/components/ui/WorkspaceChrome.tsx', 'utf8');
 const entry = readFileSync('src/main.tsx', 'utf8');
 const vite = readFileSync('vite.config.ts', 'utf8');
 const mapWrapper = readFileSync('src/components/MapPanelWithProvider.tsx', 'utf8');
@@ -27,10 +29,12 @@ describe('frontend loading and accessibility architecture', () => {
     expect(styles).toContain('prefers-reduced-motion: reduce');
   });
 
-  it('makes core workspaces, including Maps, available in the mobile navigation', () => {
-    expect(app).toContain("group: 'CORE WORKSPACES'");
-    expect(app).toContain("label: 'Maps & Lead Intelligence'");
-    expect(app).toContain("label: 'Prospects'");
+  it('keeps six workspaces and five primary mobile destinations', () => {
+    for (const group of ['Home', 'Find', 'Engage', 'Build', 'Deliver', 'Operate']) expect(navigation).toContain(`group: '${group}'`);
+    expect(chrome).toContain('Primary mobile navigation');
+    expect(chrome).toContain("label: 'Deliver', tab: 'delivery'");
+    for (const tab of ['overview', 'leads', 'communications', 'landing-studio', 'delivery']) expect(chrome).toContain(`tab: '${tab}'`);
+    expect(app).toContain('aria-current={active ?');
   });
 
   it('uses a mobile chat-history drawer and gives the map priority on small screens', () => {

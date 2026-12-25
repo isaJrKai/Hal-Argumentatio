@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState } from 'react';
 import {
   ShieldCheck,
@@ -60,7 +61,7 @@ export default function HalStage1GatheringConsole({
     setError(null);
 
     try {
-      const res = await fetch(`/api/hal/loops/${loopId}/stage1/gather`, {
+      const res = await apiFetch(`/api/hal/loops/${loopId}/stage1/gather`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

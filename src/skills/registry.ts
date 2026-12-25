@@ -1,3 +1,4 @@
+import { SkillNotFoundError } from './errors';
 import { Skill } from './types';
 import { websiteAuditSkill } from './website-audit';
 import { outreachSkill } from './outreach';
@@ -16,10 +17,6 @@ import { automationOpsProductSkill } from './automation-ops-product';
 import { pricingMarginCalculatorSkill } from './pricing-margin-calculator';
 import { adSpendBreakevenSkill } from './ad-spend-breakeven';
 import { listSubscriptionPricingSkill } from './list-subscription-pricing';
-import { jupyterLiveKernelSkill } from './jupyter-live-kernel';
-import { xurlSkill } from './xurl';
-import { dueDiligenceUnderwritingSkill } from './due-diligence-underwriting';
-import { complianceScreenerSkill } from './compliance-screener';
 import { maTargetIntelSkill } from './ma-target-intel';
 import { patentLandscapeSkill } from './patent-landscape';
 
@@ -41,10 +38,6 @@ const SKILLS_REGISTRY: Record<string, Skill> = {
   [pricingMarginCalculatorSkill.id]: pricingMarginCalculatorSkill,
   [adSpendBreakevenSkill.id]: adSpendBreakevenSkill,
   [listSubscriptionPricingSkill.id]: listSubscriptionPricingSkill,
-  [jupyterLiveKernelSkill.id]: jupyterLiveKernelSkill,
-  [xurlSkill.id]: xurlSkill,
-  [dueDiligenceUnderwritingSkill.id]: dueDiligenceUnderwritingSkill,
-  [complianceScreenerSkill.id]: complianceScreenerSkill,
   [maTargetIntelSkill.id]: maTargetIntelSkill,
   [patentLandscapeSkill.id]: patentLandscapeSkill,
 };
@@ -78,7 +71,7 @@ export function unregisterCustomSkill(id: string): boolean {
 export async function executeSkill(id: string, inputs: Record<string, any>, contractorId: string): Promise<any> {
   const skill = getSkillById(id);
   if (!skill) {
-    throw new Error(`Skill with ID "${id}" is not registered in HALBiz.`);
+    throw new SkillNotFoundError(id);
   }
 
   // Validate inputs

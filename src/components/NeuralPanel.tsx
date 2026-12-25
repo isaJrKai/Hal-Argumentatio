@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect, useRef } from 'react';
 import { Network, Database, TrendingUp, Shield, RefreshCw, Brain, Focus, Fingerprint, Code2, ZoomIn, ZoomOut, Maximize, Activity, Clock } from 'lucide-react';
 import * as d3 from 'd3';
@@ -46,7 +47,7 @@ export default function NeuralPanel() {
     try {
       const authToken = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
       const params = new URLSearchParams({ city: activeCity, niche: activeNiche });
-      const res = await fetch(`/api/neural/network?${params.toString()}`, {
+      const res = await apiFetch(`/api/neural/network?${params.toString()}`, {
         headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
       });
       if (!res.ok) {
@@ -82,7 +83,7 @@ export default function NeuralPanel() {
       // A configured endpoint alone is never represented as a verified prediction.
       if (data.telemetry) {
         try {
-          const forecastResponse = await fetch('/api/ai/test-timesfm', {
+          const forecastResponse = await apiFetch('/api/ai/test-timesfm', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',

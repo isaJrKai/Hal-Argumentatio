@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Shield, 
@@ -129,7 +130,7 @@ export const HalRoadmapPhase1: React.FC<{ initialPhase?: number }> = ({ initialP
     try {
       setLoading(true);
       const token = localStorage.getItem('halbiz_auth_token') || localStorage.getItem('token') || '';
-      const res = await fetch('/api/roadmap/phase1/status', {
+      const res = await apiFetch('/api/roadmap/phase1/status', {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -162,7 +163,7 @@ export const HalRoadmapPhase1: React.FC<{ initialPhase?: number }> = ({ initialP
     try {
       setIsAuditing(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase1/verify', {
+      const res = await apiFetch('/api/roadmap/phase1/verify', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -185,7 +186,7 @@ export const HalRoadmapPhase1: React.FC<{ initialPhase?: number }> = ({ initialP
     try {
       setIsSimulating(true);
       const token = localStorage.getItem('token') || localStorage.getItem('halbiz_auth_token');
-      const res = await fetch('/api/roadmap/phase1/simulate-transaction', {
+      const res = await apiFetch('/api/roadmap/phase1/simulate-transaction', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

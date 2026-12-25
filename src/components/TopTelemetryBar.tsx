@@ -1,19 +1,5 @@
 import React from 'react';
-import {
-  Search,
-  Bell,
-  Map,
-  Users,
-  Send,
-  TrendingUp,
-  Cpu,
-  Download,
-  LogOut,
-  Activity,
-  ListTodo,
-  Compass,
-  Bot
-} from 'lucide-react';
+import { Search, Bell, Download, LogOut, Sparkles } from 'lucide-react';
 import { useBusinessContext } from '../context/BusinessContext';
 
 interface TopTelemetryBarProps {
@@ -23,12 +9,7 @@ interface TopTelemetryBarProps {
   contractorName?: string;
   companyLogo?: string | null;
   unreadNotificationsCount?: number;
-  notifications?: any[];
-  markAllNotificationsRead?: () => void;
-  onMarkNotificationRead?: (notificationId: string) => void;
-  showNotifications?: boolean;
-  onToggleNotifications?: () => void;
-  onCloseNotifications?: () => void;
+  onOpenAssistant?: () => void;
   onToggleTheme?: () => void;
   onOpenMobileMenu?: () => void;
   theme?: 'dark' | 'light';
@@ -44,12 +25,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
   contractorName = 'Workspace',
   companyLogo,
   unreadNotificationsCount = 0,
-  notifications = [],
-  markAllNotificationsRead,
-  onMarkNotificationRead,
-  showNotifications = false,
-  onToggleNotifications,
-  onCloseNotifications,
+  onOpenAssistant,
   onToggleTheme,
   onOpenMobileMenu,
   theme = 'dark',
@@ -59,25 +35,11 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
 }) => {
   const { workspaceConfig, activeCity, supportedCities, setActiveCity, setCity } = useBusinessContext();
 
-  // Top Workspace Tabs (AutoCAD Master Panels)
-  const topNavTabs = [
-    { id: 'overview', label: 'Overview', icon: Activity },
-    { id: 'work-history', label: 'Activity', icon: Activity },
-    { id: 'work-queue', label: 'Tasks', icon: ListTodo },
-    { id: 'leads', label: 'Prospects', icon: Compass },
-    { id: 'board', label: 'Sales Pipeline', icon: Users },
-    { id: 'map', label: 'Maps', icon: Map },
-    { id: 'campaigns', label: 'Outreach & Messages', icon: Send },
-    { id: 'revenue-intelligence', label: 'Financials', icon: TrendingUp },
-    { id: 'hermes-lab', label: 'Business assistant', icon: Cpu },
-    { id: 'chat', label: 'Chat', icon: Bot },
-  ];
-
   return (
-    <div className="w-full bg-bg-raised border-b border-border-dim text-text-primary select-none z-30 shrink-0 transition-colors duration-200">
+    <div className="w-full bg-bg-base border-b border-border-dim text-text-primary z-30 shrink-0 transition-colors duration-200">
       
       {/* ─── ROW 1: PRIMARY BRAND & GLOBAL SEARCH ─── */}
-      <div className="min-h-12 sm:h-13 px-2.5 sm:px-5 flex items-center justify-between border-b border-border-dim gap-2 sm:gap-3">
+      <div className="min-h-12 sm:h-13 px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-3">
         
         {/* Left: Mobile hamburger + Brand */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
@@ -97,7 +59,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           <div
             role="button"
             tabIndex={0}
-            aria-label="Go to HALBiz overview"
+            
             onClick={() => setActiveTab('overview')}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
@@ -108,7 +70,7 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
             className="flex items-center gap-2.5 cursor-pointer group"
           >
             <div className="flex items-center gap-2.5">
-              <img src="/hal-mark.svg" alt="HAL" className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ring-1 ring-border-dim/80 shadow-sm" />
+              <img src="/hal-mark.svg" alt="HAL" className="w-7 h-7 sm:w-8 sm:h-8 object-contain" />
               <span className="text-base sm:text-lg font-semibold tracking-tight text-text-primary font-display">HAL<span className="text-accent">Biz</span></span>
             </div>
             <div className="hidden sm:block h-3.5 w-px bg-border-dim" />
@@ -119,104 +81,94 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
         </div>
 
         {/* Global Search Bar (⌘K) */}
-        <div 
+        <button
+          type="button"
           data-tour="global-search"
+          title="Search prospects, deals or tools"
+          aria-label="Search ⌘K"
           onClick={onOpenCommandPalette}
-          className="flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-subtle hover:bg-bg-base border border-border-default hover:border-accent/60 rounded-lg px-2.5 sm:px-3 py-1.5 transition-all cursor-pointer shadow-xs group min-w-0 min-h-9"
+          className="hal-global-search-control flex-1 max-w-lg mx-1 sm:mx-4 flex items-center justify-between bg-bg-raised hover:bg-bg-subtle border border-border-dim hover:border-border-default rounded-lg px-2.5 sm:px-3 py-1.5 transition-colors cursor-pointer shadow-none group min-w-0 min-h-9 font-sans text-left"
         >
-          <div className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
-            <Search className="w-3.5 h-3.5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
-            <span className="hidden sm:inline text-xs font-sans truncate">Search prospects, deals or tools</span><span className="sm:hidden text-xs font-sans truncate">Search</span>
-          </div>
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 text-[10px] font-mono font-semibold bg-bg-raised text-text-secondary rounded border border-border-dim shrink-0">
+          <span className="flex items-center gap-2 text-text-secondary group-hover:text-text-primary min-w-0">
+            <Search className="w-5 h-5 text-text-tertiary group-hover:text-accent transition-colors shrink-0" />
+            <span className="hidden sm:inline text-sm font-sans truncate">Search</span>
+          </span>
+          <kbd aria-hidden="true" className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-border-dim bg-bg-base px-2 py-1 text-[10px] font-mono font-medium text-text-secondary shrink-0">
             ⌘K
           </kbd>
-        </div>
+        </button>
 
         {/* Right Status Cluster */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden lg:block">
+            <label htmlFor="workspace-territory" className="sr-only">Workspace city</label>
+            <select
+              id="workspace-territory"
+              aria-label="Workspace city"
+              value={activeCity}
+              onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
+              className="max-w-[160px] px-2 py-2 rounded-none text-sm font-sans font-medium bg-transparent text-text-primary border-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 cursor-pointer"
+            >
+              {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+            </select>
+          </div>
+
           
           {/* Download App Action - Disappears after download */}
           {!isAppInstalled && onInstallClick && (
             <button
               id="download-app-header-btn"
               onClick={onInstallClick}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/85 text-black text-xs font-mono font-bold transition-all cursor-pointer shadow-sm hover:shadow active:scale-95 group shrink-0"
+              className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md bg-accent hover:bg-accent/85 text-accent-contrast text-xs font-sans font-semibold transition-colors cursor-pointer shadow-none group shrink-0"
               title="Download & Install HAL Desktop or Mobile App (Disappears once downloaded)"
             >
-              <Download className="w-3.5 h-3.5 text-black group-hover:translate-y-0.5 transition-transform" />
+              <Download className="w-5 h-5 text-accent-contrast group-hover:translate-y-0.5 transition-transform" />
               <span className="hidden sm:inline">DOWNLOAD APP</span>
               <span className="sm:hidden">DOWNLOAD</span>
             </button>
           )}
 
-          {/* Notifications */}
-          <div className="relative">
-            <button
-              onClick={onToggleNotifications}
-              className="relative p-2 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-subtle border border-transparent hover:border-border-dim transition-all cursor-pointer"
-              title="Company Notifications & Alerts"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadNotificationsCount > 0 && (
-                <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-negative text-white rounded-full text-[8px] font-mono font-bold flex items-center justify-center shadow-xs">
-                  {unreadNotificationsCount}
-                </span>
-              )}
-            </button>
+          {/* HAL is available globally without becoming a navigation destination. */}
+          <button
+            type="button"
+            onClick={onOpenAssistant}
+            className="inline-flex items-center gap-2 rounded-md border-0 bg-transparent hover:bg-bg-subtle px-2.5 py-2 text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+            title="Ask HAL (Ctrl/⌘ + J)"
+            aria-label="Ask HAL"
+          >
+            <Sparkles className="w-4 h-4 text-accent" />
+            <span className="hidden sm:inline text-xs font-medium">Ask HAL</span>
+          </button>
 
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-88 border border-border-default rounded-xl shadow-2xl p-4 space-y-3 z-50 text-xs bg-bg-raised text-text-primary backdrop-blur-xl">
-                <div className="flex justify-between items-center border-b border-border-dim pb-2">
-                  <span className="font-sans text-xs font-bold text-text-primary uppercase tracking-wide">Company Updates</span>
-                  {markAllNotificationsRead && (
-                    <button
-                      onClick={markAllNotificationsRead}
-                      className="text-[10px] text-accent hover:underline cursor-pointer"
-                    >
-                      Mark all as read
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {notifications.length > 0 ? (
-                    notifications.map((notif: any, i: number) => (
-                      <button
-                        key={notif.id || i}
-                        type="button"
-                        onClick={() => notif.id && onMarkNotificationRead?.(notif.id)}
-                        aria-label={`Mark notification as read: ${notif.title || 'System notification'}`}
-                        className={`w-full text-left p-2.5 rounded border space-y-1 transition-colors ${notif.read ? 'bg-bg-subtle border-border-dim' : 'bg-accent-dim/40 border-accent/30'}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-text-primary text-xs">{notif.title || 'System Notification'}</span>
-                          {!notif.read && <span className="mt-1 w-1.5 h-1.5 rounded-full bg-accent shrink-0" aria-hidden="true" />}
-                        </div>
-                        <div className="text-[11px] text-text-secondary">{notif.message || notif.text}</div>
-                        <span className="text-[10px] text-text-tertiary">{notif.read ? 'Read' : 'Select to mark as read'}</span>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="text-center py-4 text-text-tertiary text-xs">
-                      No notifications to show.
-                    </div>
-                  )}                </div>
-              </div>
+          {/* Notifications are global: one bell, one inbox, no duplicate sidebar destination. */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('notifications')}
+            className="relative p-2 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-subtle transition-colors cursor-pointer"
+            title="Notifications and follow-ups"
+            aria-label={`Notifications, ${unreadNotificationsCount} items need attention`}
+          >
+            <Bell className="w-5 h-5" />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute top-1 right-1 min-w-3.5 h-3.5 px-0.5 bg-negative text-white rounded-full text-[8px] font-mono font-bold flex items-center justify-center shadow-xs">
+                {unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount}
+              </span>
             )}
-          </div>
+          </button>
 
           {/* Account Profile */}
-          <div className="flex items-center gap-2 pl-2 border-l border-border-dim text-xs">
+          <div className="flex items-center gap-2 pl-2 text-xs">
             {companyLogo ? (
               <img 
                 src={companyLogo} 
                 alt="Logo" 
-                className="w-6 h-6 rounded object-cover border border-border-dim shadow-xs shrink-0" 
+                className="w-6 h-6 rounded-sm object-cover border-0 shadow-none shrink-0" 
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="w-6 h-6 rounded bg-accent-dim border border-accent/30 flex items-center justify-center text-accent font-bold text-xs font-mono shrink-0">
+              <div className="w-6 h-6 rounded-sm bg-accent-dim border-0 flex items-center justify-center text-accent font-semibold text-xs font-sans shrink-0">
                 {(contractorName || 'HAL').charAt(0).toUpperCase()}
               </div>
             )}
@@ -227,54 +179,16 @@ export const TopTelemetryBar: React.FC<TopTelemetryBarProps> = ({
           {onLogout && (
             <button
               onClick={onLogout}
-              className="p-1.5 rounded-lg text-text-tertiary hover:text-negative hover:bg-bg-subtle transition-all cursor-pointer"
+              className="p-2 rounded-md text-text-tertiary hover:text-negative hover:bg-bg-subtle transition-colors cursor-pointer"
               title="Sign Out"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-5 h-5" />
             </button>
           )}
         </div>
       </div>
 
-      {/* ─── ROW 2: PRIMARY WORKSPACE TABS (DOMAINS) ─── */}
-      <div className="hidden md:flex px-3 sm:px-5 items-center justify-between border-b border-border-dim bg-bg-base transition-colors duration-200">
-        <div id="hal-primary-workspace-tabs" className="flex flex-nowrap items-center gap-1 no-scrollbar py-0.5 min-w-0 overflow-x-auto">
-          {topNavTabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
 
-            return (
-              <button
-                key={tab.id}
-                data-tour={'tab-' + tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-sans whitespace-nowrap shrink-0 border-b-2 transition-all cursor-pointer ${
-                  isActive
-                    ? 'border-accent text-accent bg-accent-dim font-bold'
-                    : 'border-transparent text-text-secondary hover:text-text-primary hover:border-border-default font-medium'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-accent' : 'text-text-tertiary'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="hidden md:flex items-center gap-2 pl-4 border-l border-border-dim shrink-0">
-          <label htmlFor="workspace-territory" className="sr-only">Workspace city</label>
-          <select
-            id="workspace-territory"
-            aria-label="Workspace city"
-            value={activeCity}
-            onChange={(event) => (setActiveCity ? setActiveCity(event.target.value) : setCity?.(event.target.value))}
-            className="max-w-[160px] px-2.5 py-2 rounded-md text-xs font-sans font-medium bg-bg-raised text-text-primary border border-border-dim focus:outline-none focus:border-accent cursor-pointer"
-          >
-            {Array.from(new Set([activeCity, ...(supportedCities || [])])).map((city) => (
-              <option key={city} value={city}>{city}</option>
-            ))}
-          </select>
-        </div>
-      </div>
 
 
     </div>

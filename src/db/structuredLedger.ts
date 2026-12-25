@@ -153,6 +153,61 @@ export async function appendStructuredLedgerEntry(
 }
 
 /**
+ * Create the genesis record once when the durable PostgreSQL chain is empty.
+ * The check and insert share the same transaction-scoped advisory lock used by
+ * every writer, so concurrent application instances cannot create duplicates.
+ */
+export async function ensureStructuredLedgerGenesis(poolOverride?: Pool): Promise<boolean> {
+  const pool = getPool(poolOverride);
+  return withClient(pool, async (client) => {
+    await client.query('BEGIN');
+    try {
+      await client.query('SELECT pg_advisory_xact_lock($1, $2)', [LEDGER_LOCK_CLASS, LEDGER_LOCK_ID]);
+      const latest = await client.query<{ sequence_number: string }>(
+        'SELECT sequence_number FROM structured_ledger_entries ORDER BY sequence_number DESC LIMIT 1',
+      );
+      if (latest.rows.length > 0) {
+        await client.query('COMMIT');
+        return false;
+      }
+
+      const input: LedgerInput = {
+        contractorId: 'system_genesis',
+        eventType: 'genesis_block',
+        entityType: 'system_architecture',
+        entityId: 'hal_foundation_phase1',
+        actor: 'HAL Constitution Engine',
+        details: 'Genesis Block initialized for HAL Roadmap Phase 1: Foundation (Structured Ledger, Secure Storage, Basic Pipeline)',
+        metadata: { version: '1.0.0', phase: 'Foundation', algorithm: 'SHA-256' },
+      };
+      const payloadJson = payloadFor(input);
+      const payloadHash = hash(payloadJson);
+      const createdAt = new Date().toISOString();
+      const id = 'led_system_genesis_v1';
+      const entryHash = hash(`1:${ZERO_HASH}:${payloadHash}:${input.actor}:${createdAt}`);
+
+      await client.query(
+        `INSERT INTO structured_ledger_entries (
+          id, contractor_id, sequence_number, event_type, entity_type, entity_id,
+          actor, payload_json, payload_hash, prev_hash, entry_hash, details,
+          metadata, created_at
+        ) VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::timestamptz)`,
+        [
+          id, input.contractorId, input.eventType, input.entityType, input.entityId,
+          input.actor, payloadJson, payloadHash, ZERO_HASH, entryHash,
+          input.details ?? null, JSON.stringify(input.metadata ?? null), createdAt,
+        ],
+      );
+      await client.query('COMMIT');
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
+/**
  * Append inside an existing Drizzle transaction so a business mutation and its
  * cryptographic audit record commit or roll back together. The caller owns the
  * transaction boundary; the global advisory lock is held until that transaction

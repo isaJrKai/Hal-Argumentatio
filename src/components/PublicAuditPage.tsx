@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/apiClient';
 import React, { useState, useEffect } from 'react';
 import { 
   Building2, 
@@ -76,7 +77,7 @@ export default function PublicAuditPage({ auditId, onNavigateToLogin }: PublicAu
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/public/audit/${auditId}`);
+        const res = await apiFetch(`/api/public/audit/${auditId}`);
         if (!res.ok) {
           throw new Error('Audit report not found or the link has expired.');
         }
@@ -106,7 +107,7 @@ export default function PublicAuditPage({ auditId, onNavigateToLogin }: PublicAu
 
     setBookingSubmitting(true);
     try {
-      const res = await fetch(`/api/public/audit/${data.id}/book`, {
+      const res = await apiFetch(`/api/public/audit/${data.id}/book`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
