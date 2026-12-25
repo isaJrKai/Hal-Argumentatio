@@ -99,6 +99,5 @@ jobs:
           retention-days: 14
       - name: Audit production dependency advisories
         run: bun audit --prod --audit-level=high
-      - name: Report full dependency audit
-        if: always()
-        run: bun audit || true
+      - name: Fail on all dependency advisories
+        run: bun audit --audit-level=low
